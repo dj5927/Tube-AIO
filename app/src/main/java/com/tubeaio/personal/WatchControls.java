@@ -15,10 +15,12 @@ final class WatchControls {
  private final TextView resolution,elapsed,duration;
  private final ImageButton play,previous,next,expand,audio;
  private final SeekBar seek;
+ private final Runnable retry;
  private Player player;
  private boolean enabled,dragging,large,wasPlaying;
  private final Runnable hide=()->{if(!dragging&&player!=null&&player.getPlayWhenReady())setVisible(false);};
- WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext){
+ WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry){
+  this.retry=retry;
   Context c=host.getContext();layer=new FrameLayout(c);
   host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
   layer.setVisibility(View.GONE);
@@ -119,7 +121,7 @@ final class WatchControls {
  void show(){if(enabled){setVisible(true);layer.postDelayed(hide,2600);}}
  void tap(){if(!enabled)return;if(visible())setVisible(false);else show();}
  private void togglePlayback(){
-  if(player==null)return;
+  if(player==null||player.getPlayerError()!=null){retry.run();return;}
   if(player.getPlaybackState()==Player.STATE_ENDED){player.seekTo(0);player.play();}
   else if(player.getPlayWhenReady())player.pause();else player.play();
   show();
@@ -128,7 +130,7 @@ final class WatchControls {
   player=p;
   if(!enabled)return;
   resolution.setText(live?"실시간":pixels>0?pixels+"p":"");
-  boolean playing=p!=null&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED;
+  boolean playing=p!=null&&p.getPlayerError()==null&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED;
   if(playing&&!wasPlaying&&visible()){layer.removeCallbacks(hide);layer.postDelayed(hide,2600);}
   wasPlaying=playing;
   play.setImageAlpha(playing&&p.getPlaybackState()==Player.STATE_BUFFERING?0:255);

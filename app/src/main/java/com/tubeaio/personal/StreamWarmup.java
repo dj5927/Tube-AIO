@@ -20,7 +20,13 @@ final class StreamWarmup {
  boolean isWarm(String url){
   Entry e=cache.get(key(url));return e!=null&&SystemClock.elapsedRealtime()-e.at<150000;
  }
- void invalidate(String url){cache.remove(key(url));}
+ StreamInfo refresh(String url)throws Exception{
+  String k=key(url);cache.remove(k);
+  // A prefetch may still be running with the expired address. Do not join it.
+  StreamInfo fresh=Extractor.info(url);
+  if(Extractor.audio(fresh)!=null||!Extractor.qualities(fresh).isEmpty())cache.put(k,new Entry(fresh));
+  return fresh;
+ }
  StreamInfo get(String url)throws Exception{
   String k=key(url);
   Entry e=cache.get(k);if(e!=null&&SystemClock.elapsedRealtime()-e.at<150000)return e.info;

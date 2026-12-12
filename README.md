@@ -11,7 +11,7 @@
 
 [Releases](https://github.com/dj5927/Tube-AIO/releases)에는 최신 개인 시험 APK만 둡니다. 기존 0.24.0과 같은 테스트 서명으로 설치 데이터를 유지하며 업데이트할 수 있습니다.
 
-**0.26.0:** 롱폼 재생 버튼 양옆에 이전·다음 영상 버튼을 추가했습니다. 쇼츠는 기존과 같습니다. 설정에서 [비공개 GitHub OTA](docs/ota.md)를 확인할 수 있습니다.
+**0.27.0:** 백그라운드에서 멈춘 영상의 정보와 위치를 복구합니다. 일시적인 연결 문제는 제한된 횟수로 다시 연결합니다. [비공개 GitHub OTA](docs/ota.md)는 설정에서 사용합니다.
 
 ## 빌드
 
@@ -28,5 +28,5 @@ gradle assembleDebug lintDebug
 ## 구성
 
 - `app/src/main`: 앱 소스와 리소스
-- [빌드 검증 기록](docs/build-0.26.0.txt) · [소스 파일 지문](docs/source-0.26.0.sha256)
+- [빌드 검증 기록](docs/build-0.27.0.txt) · [소스 파일 지문](docs/source-0.27.0.sha256)
 - [외부 라이브러리 및 소스](THIRD_PARTY_NOTICES.md)

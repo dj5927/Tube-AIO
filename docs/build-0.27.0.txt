@@ -1,0 +1,8 @@
+Tube AIO 0.27.0 personal test (versionCode 27)
+APK SHA-256: 86334796cefb2abc9ebd81385e2f6d9cc06ab69f77e9120dcefb1a04722dd05e
+Signing certificate SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Source snapshot manifest SHA-256: 56af1bb328d2827de1127bb09b598716e3f6c8853e105744a3d7d049e696f1c6
+Permissions and declared dependencies vs 0.26.0: unchanged
+Gradle assembleDebug lintDebug from release source checkout: PASS
+Android API 36 emulator: background pause/return, activity recreation and process restart with position: PASS
+Android API 36 emulator: transport outage with buffered media, refresh and same-position recovery: PASS

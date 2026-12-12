@@ -15,6 +15,7 @@ import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.common.Player;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.Image;
 import org.schabi.newpipe.extractor.localization.*;
@@ -60,7 +61,12 @@ public class MainActivity extends Activity {
  private float touchX,touchY,seekX,seekY,lastSeekX,lastSeekY;
  private boolean shortGesture,shortNavGesture,shortScrubGesture,panCommit,longCandidate,longGesture,longSettling; private ShortPan shortPan;
  private int shortDirection,recoveries;
- private long stalledAt;
+ private long stalledAt,healthyAt,streamChange;
+ private Future<?> recoveryJob;
+ private boolean reconnecting,recoveryFailed,resumed;
+ private Runnable pendingPlayback;
+ private PlaybackBookmark restoring;
+ private static final int MAX_RECOVERIES=3;
  private long lastSeekTap,seekDownAt;
  private int lastSeekZone;
  private Integer orientationBeforeFull;
@@ -95,8 +101,12 @@ public class MainActivity extends Activity {
    extendPlayingShorts();
    if(changedPlayback){
     setIfChanged(now,PlaybackService.title);
-    if(PlaybackService.player.getPlayerError()!=null)
-     setIfChanged(watchStatus,"재생 오류: "+PlaybackService.player.getPlayerError().getErrorCodeName());
+    var error=PlaybackService.player.getPlayerError();
+    if(!reconnecting&&error!=null&&(recoveryFailed||!PlaybackRecovery.transport(error)))
+     setIfChanged(watchStatus,"연결이 끊겼어. 재생 버튼을 누르면 다시 연결해.");
+    if(error==null&&PlaybackService.player.getPlaybackState()==Player.STATE_READY&&recoveryFailed){
+     recoveryFailed=false;watchStatus.setText("");
+    }
    }
   } else {
    mini.setVisibility(View.GONE);
@@ -168,7 +178,7 @@ public class MainActivity extends Activity {
   view.setUseController(false);view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
   view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
   videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
-  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1));
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback);
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
@@ -217,7 +227,11 @@ public class MainActivity extends Activity {
   refreshNav();root.requestFocus();
   FollowJob.schedule(this);
   ui.post(monitor);
-  if(!handleIntent(getIntent()))selectTab(HOME);
+  boolean returning=PlaybackService.RETURN_TO_PLAYER.equals(getIntent().getAction());
+  if(state==null&&!returning&&handleIntent(getIntent()))return;
+  selectTab(HOME);
+  if(returning||state==null||state.getBoolean("player_visible"))
+   restoreFromCheckpoint();
  }
  private static void setIfChanged(TextView view,String text){if(!TextUtils.equals(view.getText(),text))view.setText(text);}
  private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -290,6 +304,7 @@ public class MainActivity extends Activity {
  }
  private void toggleMini(){
   var p=PlaybackService.player;if(p==null)return;
+  if(p.getPlayerError()!=null){retryPlayback();return;}
   if(p.getPlaybackState()==androidx.media3.common.Player.STATE_ENDED){p.seekTo(0);p.play();}
   else if(p.getPlayWhenReady())p.pause();else p.play();
   updateMini();
@@ -323,8 +338,8 @@ public class MainActivity extends Activity {
   if(preloadJob!=null)preloadJob.cancel(false);
   PlayerBytes.cancel();changedPlayback=false;shortEndPending=false;swipeWhenMoreArrives=false;
   current=null;localizedTitle=null;audioTrackKey=null;shortQueue=null;shortIndex=-1;shortPlayback=false;clearLongQueue();
-  var p=PlaybackService.player;
-  if(p!=null){p.stop();p.clearMediaItems();}
+  cancelRecovery();pendingPlayback=null;restoring=null;currentUrl=null;
+  PlaybackService.clearPlayback(this);
   stopService(new Intent(this,PlaybackService.class));
   if(wasWatching&&results.getChildCount()==0)selectTab(HOME);else displayWatch(false);
   mini.setVisibility(View.GONE);
@@ -429,7 +444,8 @@ public class MainActivity extends Activity {
   ui.removeCallbacks(fadeShortSignal);shortSignal.animate().cancel();shortSignal.setVisibility(View.INVISIBLE);
  }
  private void toggleShort(){
-  if(current==null||PlaybackService.player==null||!changedPlayback)return;
+  if(PlaybackService.player==null||PlaybackService.player.getPlayerError()!=null){retryPlayback();return;}
+  if(!changedPlayback)return;
   var player=PlaybackService.player;
   boolean ended=player.getPlaybackState()==androidx.media3.common.Player.STATE_ENDED;
   if(ended){shortEndPending=false;player.seekTo(0);}
@@ -589,7 +605,9 @@ public class MainActivity extends Activity {
    int previous=orientationBeforeFull;orientationBeforeFull=null;setRequestedOrientation(previous);
   }
  }
- private void setFull(boolean yes){resetLongMotion();full=yes;displayWatch(watching);}
+ private void setFull(boolean yes){
+  resetLongMotion();full=yes;displayWatch(watching);if(watching)PlaybackService.changeFullscreen(yes);
+ }
  @Override public void onConfigurationChanged(Configuration c){
   super.onConfigurationChanged(c);
   if(longSettling||watch.getTranslationY()!=0)resetLongMotion();
@@ -1787,6 +1805,9 @@ public class MainActivity extends Activity {
   open(url,audio,reel,at,historyOpen,knownKind,false);
  }
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue){
+  open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue,null);
+ }
+ private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText("YouTube 링크를 입력해 줘.");return;}
   closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();
@@ -1795,35 +1816,42 @@ public class MainActivity extends Activity {
   commentCount.setText("");commentPreview.setText("댓글 보기");resetAvatar(commentPreviewAvatar);
   commentPreviewAvatar.setVisibility(View.GONE);
   shortComments.setText("—");shortComments.setContentDescription("댓글 보기");longComments.setText("댓글");
-  long token=++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
+  ++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
+  pendingPlayback=null;restoring=resume;cancelRecovery();
+  boolean attached=resume!=null&&resume.matches(PlaybackService.active());
+  StreamInfo attachedInfo=attached?PlaybackService.activeInfo(resume):null;
+  if(resume==null)PlaybackService.clearPlayback(this);
   shortQueue=reel;shortIndex=at>=0&&reel!=null?at:-1;
   shortPlayback=(reel!=null&&at>=0)||(u.getPath()!=null&&u.getPath().startsWith("/shorts/"))||Boolean.TRUE.equals(knownKind);
   currentHistoryKind=shortPlayback?Boolean.TRUE:knownKind;
   boolean checkHistoryKind=historyOpen&&!audio&&currentHistoryKind==null&&!"music.youtube.com".equals(host);
-  full=shortPlayback||(keepLongQueue&&watching&&full);
+  full=shortPlayback||(resume!=null&&resume.full())||(keepLongQueue&&watching&&full);
   if(!keepLongQueue)clearLongQueue();else{nextRelated=null;refreshLongNavigation();}
   lastSeekTap=0;
-  musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=false;
+  musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=resume!=null&&resume.audioOnly();
   audioSwitch.setVisibility(View.GONE);musicQuality.setVisibility(View.GONE);watchDownload.setEnabled(true);
   stats.setText("");fullTitle.setText("불러오는 중…");fullChannel.setText("");fullLikes.setText("—");
-  bindPlaybackFollow(null,"","",null);changedPlayback=false;shortEndPending=false;swipeWhenMoreArrives=false;current=null;audioTrackKey=null;localizedTitle=null;watchControls.setAudioOptions(false,null);stalledAt=0;recoveries=0;PlayerBytes.cancel();if(PlaybackService.player!=null){PlaybackService.player.stop();PlaybackService.player.clearMediaItems();}
-  related.removeAllViews();byline.setText("");resetAvatar(creatorAvatar);resetAvatar(shortAvatar);now.setText("영상 불러오는 중…");watchStatus.setText("");displayWatch(true);watchScroll.scrollTo(0,0);hideKeyboard();
+  bindPlaybackFollow(null,"","",null);changedPlayback=attached;shortEndPending=false;swipeWhenMoreArrives=false;current=null;currentUrl=url;
+  audioTrackKey=resume==null?null:resume.audioTrack();localizedTitle=null;localizedCreator=null;
+  watchControls.setAudioOptions(false,null);PlayerBytes.cancel();
+  related.removeAllViews();byline.setText("");resetAvatar(creatorAvatar);resetAvatar(shortAvatar);now.setText("영상 불러오는 중…");watchStatus.setText("");if(resume!=null&&!resume.title().isEmpty()){now.setText(resume.title());fullTitle.setText(resume.title());}
+  displayWatch(true);watchScroll.scrollTo(0,0);hideKeyboard();
   long started=SystemClock.elapsedRealtime();final boolean warm=streamWarmup.isWarm(url);
   playbackJob=playbackIO.submit(()->{
    if(checkHistoryKind){
     Boolean recovered=HistoryVideoKind.lookup(shortVideoKey(url));
     if(Thread.currentThread().isInterrupted())return;
     if(recovered!=null)ui.post(()->{
-     if(!valid(token)||openSeries!=series)return;
+     if(!validPlayback(openSeries))return;
      currentHistoryKind=recovered;
      if(recovered){shortPlayback=true;full=true;musicContext=false;displayWatch(true);}
     });
    }
    try{
-    StreamInfo info=streamWarmup.get(url);
+    StreamInfo info=attachedInfo!=null?attachedInfo:resume!=null?streamWarmup.refresh(url):streamWarmup.get(url);
     android.util.Log.d("TubeTiming","stream info "+(SystemClock.elapsedRealtime()-started)+"ms warm="+warm);
     ui.post(()->{
-     if(!valid(token)||openSeries!=series)return;
+     if(!validPlayback(openSeries))return;
      if(checkHistoryKind&&currentHistoryKind==null&&info.isShortFormContent()){
       currentHistoryKind=true;shortPlayback=true;full=true;musicContext=false;displayWatch(true);
      }
@@ -1832,7 +1860,13 @@ public class MainActivity extends Activity {
      localizedTitle=titleCache.get(ContentLocale.current().toLanguageTag()+":"+key);
      now.setText(displayTitle(info));byline.setText(info.getUploaderName());fillSocial(info);
      if(localizedTitle==null)scheduleLocalizedTitle(info,key,openSeries);
-     bindLongQueue(info,url);startCurrent(false);remember(info,musicContext);if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
+     bindLongQueue(info,url);
+     if(resume!=null&&resume.matches(PlaybackService.active())){
+      changedPlayback=true;setObservedPlayer(PlaybackService.player);syncAudioOptions();
+     }else if(resume!=null)startAt(resume.position(),false);
+     else startCurrent(false);
+     if(resume==null)remember(info,musicContext);
+     if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
      if(shortQueue!=null){
       LinearLayout row=row();related.addView(row);
       if(shortIndex>0)button(row,"이전 쇼츠",()->jumpShort(-1),false);
@@ -1843,7 +1877,12 @@ public class MainActivity extends Activity {
       renderRelated(related,distinct(info.getRelatedItems()),0,musicContext);
      }
     });
-   }catch(Exception e){ui.post(()->{if(valid(token)&&openSeries==series){now.setText("재생할 수 없음");fullTitle.setText("재생할 수 없음");watchStatus.setText("영상 정보를 불러오지 못했어.");LinearLayout r=row();related.addView(r);button(r,"다시 시도",()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
+   }catch(Exception e){ui.post(()->{if(validPlayback(openSeries)){
+    if(resume!=null){
+     watchStatus.setText("이전 재생 정보를 아직 못 불러왔어. 재생 버튼으로 다시 시도해.");
+     button(related,"다시 시도",()->restore(resume),false);return;
+    }
+    now.setText("재생할 수 없음");fullTitle.setText("재생할 수 없음");watchStatus.setText("영상 정보를 불러오지 못했어.");LinearLayout r=row();related.addView(r);button(r,"다시 시도",()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
     String id=shortVideoKey(url);
     if(id.matches("[A-Za-z0-9_-]{11}")){
      if(shortPlayback)showShortFailure(id,()->open(url,audio,reel,at,historyOpen,knownKind));
@@ -1852,6 +1891,23 @@ public class MainActivity extends Activity {
    }});}
   });
  }
+ private boolean validPlayback(long ticket){return ticket==series&&!isDestroyed()&&!isFinishing();}
+ private void restoreFromCheckpoint(){
+  PlaybackBookmark point=PlaybackService.active();
+  if(point==null)point=PlaybackBookmark.read(this);
+  if(point!=null)restore(point);
+ }
+ private void restore(PlaybackBookmark point){
+  open(point.url(),point.music(),null,-1,false,point.shorts(),false,point);
+ }
+ @Override protected void onResume(){
+  super.onResume();resumed=true;
+  Runnable pending=pendingPlayback;pendingPlayback=null;
+  if(pending!=null){pending.run();return;}
+  if(watching&&changedPlayback&&PlaybackService.player==null&&!reconnecting)restoreFromCheckpoint();
+ }
+ @Override protected void onPause(){PlaybackService.checkpoint();resumed=false;super.onPause();}
+ @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("player_visible",watching);super.onSaveInstanceState(out);}
  private View shortFailure;
  private void showShortFailure(String id,Runnable retry){
   LinearLayout box=column();box.setGravity(Gravity.CENTER);box.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -2038,36 +2094,74 @@ public class MainActivity extends Activity {
    });
   },650);
  }
- private void watchForStall(){
+ private void cancelRecovery(){
+  if(recoveryJob!=null)recoveryJob.cancel(true);
+  recoveryJob=null;reconnecting=false;recoveryFailed=false;recoveries=0;stalledAt=healthyAt=0;
+  ++streamChange;
+ }
+ private void retryPlayback(){
   var player=PlaybackService.player;
-  if(!changedPlayback||current==null||player==null||PlaybackService.live||recoveries>0||!player.getPlayWhenReady()){
-   stalledAt=0;return;
+  if(current==null||player==null){
+   PlaybackBookmark point=restoring!=null?restoring:PlaybackBookmark.read(this);
+   if(point!=null)restore(point);
+   return;
   }
-  if(player.getPlaybackState()!=androidx.media3.common.Player.STATE_BUFFERING&&player.getPlayerError()==null){
-   stalledAt=0;return;
-  }
+  if(reconnecting)return;
+  recoveries=0;recoveryFailed=false;
+  if(!player.getPlayWhenReady())player.play();
+  reconnect(player,true);
+ }
+ private void watchForStall(){
+  var p=PlaybackService.player;
+  if(!changedPlayback||current==null||p==null||reconnecting)return;
   long now=SystemClock.elapsedRealtime();
-  if(stalledAt==0){stalledAt=now;return;}
-  if(now-stalledAt<(player.getPlayerError()!=null?1200:14000))return;
-  recoveries++;stalledAt=0;
-  final long ticket=series;
-  final long resumeAt=Math.max(0,player.getCurrentPosition());
+  if(p.isPlaying()){
+   if(healthyAt==0)healthyAt=now;
+   if(now-healthyAt>=20000)recoveries=0;
+  }else healthyAt=0;
+  boolean wanted=p.getPlayerError()==null?p.getPlayWhenReady():PlaybackService.wantsPlay();
+  var error=p.getPlayerError();
+  if(recoveries>=MAX_RECOVERIES){
+   if(error!=null||p.getPlaybackState()==Player.STATE_BUFFERING){
+    if(!recoveryFailed)watchStatus.setText("연결을 복구하지 못했어. 재생 버튼을 다시 눌러 줘.");
+    recoveryFailed=true;
+   }
+   stalledAt=0;return;
+  }
+  if(!wanted){stalledAt=0;return;}
+  if(error!=null&&!PlaybackRecovery.transport(error)){stalledAt=0;return;}
+  if(error==null&&p.getPlaybackState()!=Player.STATE_BUFFERING){stalledAt=0;return;}
+  if(stalledAt==0)stalledAt=now;
+  long backoff=error==null?18000:PlaybackRecovery.status(error)==429?8000:750L<<recoveries;
+  if(now-stalledAt>=backoff)reconnect(p,false);
+ }
+ private void reconnect(Player player,boolean manual){
+  if(currentUrl==null||current==null||reconnecting)return;
+  recoveries++;reconnecting=true;recoveryFailed=false;stalledAt=healthyAt=0;
+  final long ticket=series,change=streamChange;
   final String url=currentUrl;
-  if(url==null)return;
-  watchStatus.setText("스트림 연결을 다시 확인하고 있어…");
-  PlayerBytes.cancel();streamWarmup.invalidate(url);
-  playbackIO.submit(()->{
+  if(watching)watchStatus.setText("연결을 다시 잡는 중…");
+  android.util.Log.d("TubeRecovery","refresh attempt="+recoveries+" http="+PlaybackRecovery.status(player.getPlayerError()));
+  PlayerBytes.cancel();
+  recoveryJob=playbackIO.submit(()->{
    try{
-    StreamInfo fresh=streamWarmup.get(url);
+    StreamInfo fresh=streamWarmup.refresh(url);
     ui.post(()->{
-     if(isDestroyed()||series!=ticket||PlaybackService.player==null||!PlaybackService.player.getPlayWhenReady())return;
-      var p=PlaybackService.player;
-      if(p.getPlayerError()==null&&p.getPlaybackState()!=androidx.media3.common.Player.STATE_BUFFERING){recoveries=0;return;}
-      current=fresh;
-      startAt(Math.max(resumeAt,p.getCurrentPosition()));
+     if(!validPlayback(ticket)||streamChange!=change)return;
+     reconnecting=false;
+     if(PlaybackService.player!=player)return;
+     if(!manual&&player.getPlayerError()==null&&player.getPlaybackState()!=Player.STATE_BUFFERING){
+      watchStatus.setText("");return;
+     }
+     boolean resume=player.getPlayerError()==null?player.getPlayWhenReady():PlaybackService.wantsPlay();
+     current=fresh;
+     startAt(Math.max(0,player.getCurrentPosition()),resume);
     });
-   }catch(Exception e){
-    ui.post(()->{if(!isDestroyed()&&series==ticket)watchStatus.setText("연결을 복구하지 못했어. 영상을 다시 열어봐.");});
+   }catch(Exception failure){
+    ui.post(()->{if(validPlayback(ticket)&&streamChange==change){
+     reconnecting=false;recoveryFailed=manual||recoveries>=MAX_RECOVERIES;
+     if(recoveryFailed)watchStatus.setText("연결을 복구하지 못했어. 재생 버튼을 다시 눌러 줘.");
+    }});
    }
   });
  }
@@ -2288,9 +2382,24 @@ public class MainActivity extends Activity {
   var p=PlaybackService.player;boolean existing=preserve&&changedPlayback&&p!=null;
   startAt(existing?p.getCurrentPosition():0,!existing||p.getPlayWhenReady());
  }
- private void startAt(long pos){startAt(pos,true);}
+ private void syncAudioOptions(){
+  AudioStream a=AudioTracks.pick(current,audioTrackKey);
+  SortedSet<Integer> available=Extractor.qualities(current);
+  watchControls.setAudioOptions(a!=null&&AudioTracks.choices(current).size()>1,a==null?null:AudioTracks.label(a));
+  audioSwitch.setVisibility(musicContext&&a!=null&&!available.isEmpty()?View.VISIBLE:View.GONE);
+  audioSwitch.setText(playingMusic?"영상":"음원만");
+  watchDownload.setEnabled(!isLive(current));
+ }
  private void startAt(long pos,boolean playWhenReady){
    if(current==null)return;
+   if(!resumed&&!PlaybackService.available()){
+    long ticket=series;pendingPlayback=()->{if(validPlayback(ticket))startAt(pos,playWhenReady);};return;
+   }
+   if(reconnecting){
+    if(recoveryJob!=null)recoveryJob.cancel(true);reconnecting=false;
+   }
+   ++streamChange;
+   String publicUrl=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
    String owner=localizedCreator!=null?localizedCreator:current.getUploaderName();
   PlaybackService.artist=owner==null?"":owner;
   PlaybackService.artwork=thumb(current.getThumbnails());
@@ -2300,7 +2409,7 @@ public class MainActivity extends Activity {
    if(url==null||!url.startsWith("https://")){
     watchStatus.setText("방송이 시작되지 않았거나 재생 주소를 찾을 수 없어.");return;
    }
-   PlaybackService.playLive(this,displayTitle(current),url);
+   PlaybackService.playLive(this,bookmark(publicUrl,0),current,displayTitle(current),url,playWhenReady);
    changedPlayback=true;watchStatus.setText("실시간 · 방송 화질 자동");return;
   }
   AudioStream a=AudioTracks.pick(current,audioTrackKey);
@@ -2317,11 +2426,14 @@ public class MainActivity extends Activity {
   String mpd=ladder!=null?ladder:v!=null&&v.isVideoOnly()?VideoModes.segmented(current,v):null;
   boolean separateAudio=a!=null;
   String audioMpd=separateAudio?VideoModes.segmented(current,a):null;
-  PlaybackService.play(this,displayTitle(current),v==null?null:v.getContent(),separateAudio?a.getContent():null,
+  PlaybackService.play(this,bookmark(publicUrl,pos),current,displayTitle(current),v==null?null:v.getContent(),separateAudio?a.getContent():null,
       v==null?0:Extractor.height(v),pos,musicContext,separateAudio?AudioTracks.bitrate(a):0,mpd,audioMpd,adaptive,ladder!=null,playWhenReady,shortPlayback&&shortRepeat);
   changedPlayback=true;
   watchStatus.setText(playingMusic?(available.isEmpty()?"이 곡은 영상 없이 음원으로 재생돼.":"음원만 재생"):
       (adaptive&&ladder==null?"이 영상은 자동 전환을 지원하지 않아 안정적인 화질로 재생해.":""));
+ }
+ private PlaybackBookmark bookmark(String url,long pos){
+  return url==null?null:new PlaybackBookmark(url,displayTitle(current),Math.max(0,pos),shortPlayback,musicContext,playingMusic,full,audioTrackKey);
  }
  private void remember(StreamInfo i,boolean audio){
   try{
@@ -2490,7 +2602,12 @@ public class MainActivity extends Activity {
   if(tab!=HOME||!query.getText().toString().isEmpty()){selectTab(HOME);return;}
   super.onBackPressed();
  }
- @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleIntent(i);}
+ @Override protected void onNewIntent(Intent i){
+  super.onNewIntent(i);setIntent(i);
+  if(PlaybackService.RETURN_TO_PLAYER.equals(i.getAction())){
+   if(current!=null&&PlaybackService.active()!=null)openMini();else restoreFromCheckpoint();
+  }else handleIntent(i);
+ }
  private boolean handleIntent(Intent i){
   if(!Intent.ACTION_SEND.equals(i.getAction()))return false;
   String s=i.getStringExtra(Intent.EXTRA_TEXT);
@@ -2499,5 +2616,5 @@ public class MainActivity extends Activity {
   if(!m.find())return false;
   open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }
