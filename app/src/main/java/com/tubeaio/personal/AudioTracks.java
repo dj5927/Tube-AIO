@@ -1,0 +1,55 @@
+package com.tubeaio.personal;
+
+import java.util.*;
+import org.schabi.newpipe.extractor.stream.*;
+
+final class AudioTracks {
+ private AudioTracks(){}
+ static String key(AudioStream stream){
+  String id=stream.getAudioTrackId();
+  if(id!=null&&!id.trim().isEmpty())return "id:"+id;
+  Locale language=stream.getAudioLocale();
+  String name=stream.getAudioTrackName();
+  String role=stream.getAudioTrackType()==null?"":stream.getAudioTrackType().name();
+  return "lang:"+(language==null?name==null?"":name.trim():language.toLanguageTag())+":"+role;
+ }
+ static List<AudioStream> choices(StreamInfo info){
+  LinkedHashMap<String,AudioStream> best=new LinkedHashMap<>();
+  for(AudioStream a:info.getAudioStreams()){
+   if(!Extractor.direct(a))continue;
+   AudioStream previous=best.get(key(a));
+   if(previous==null||bitrate(a)>bitrate(previous))best.put(key(a),a);
+  }
+  List<AudioStream> choices=new ArrayList<>(best.values());
+  choices.sort(Comparator.comparingInt(AudioTracks::rank).thenComparing(AudioTracks::label));
+  return choices;
+ }
+ static AudioStream pick(StreamInfo info,String key){
+  List<AudioStream> items=choices(info);
+  for(AudioStream item:items)if(key!=null&&key.equals(key(item)))return item;
+  return items.isEmpty()?null:items.get(0);
+ }
+ private static int rank(AudioStream a){
+  AudioTrackType role=a.getAudioTrackType();
+  if(role==AudioTrackType.ORIGINAL)return 0;
+  if(role==null)return 1;
+  if(role==AudioTrackType.DUBBED)return 2;
+  return 3;
+ }
+ static int bitrate(AudioStream a){
+  if(a.getAverageBitrate()>0)return a.getAverageBitrate();
+  return a.getBitrate()>0?Math.round(a.getBitrate()/1000f):0;
+ }
+ static String label(AudioStream a){
+  String name=a.getAudioTrackName();
+  Locale language=a.getAudioLocale();
+  String label=language!=null&&!language.getLanguage().isEmpty()?language.getDisplayName(Locale.KOREAN):name==null?"":name.trim();
+  AudioTrackType role=a.getAudioTrackType();
+  if(label.isEmpty())label=role==AudioTrackType.ORIGINAL?"원본 음성":"기본 음성";
+  else if(role==AudioTrackType.ORIGINAL)label+=" · 원본";
+  if(role==AudioTrackType.DUBBED)label+=" · 더빙";
+  else if(role==AudioTrackType.DESCRIPTIVE)label+=" · 화면 해설";
+  else if(role==AudioTrackType.SECONDARY)label+=" · 다른 음성";
+  return label;
+ }
+}

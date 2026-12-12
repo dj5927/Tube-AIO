@@ -1,0 +1,7 @@
+Tube AIO 0.25.0 personal test (versionCode 25)
+APK SHA-256: 55792E46A3F4E4E1FA6DC61D9502D18A55A87EF52FFDB1D961771AD5004A0930
+Signing certificate SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Source snapshot manifest SHA-256: F9564709359C6DB206914B9CD544FD8C126D834A9B1C8681643E05B2B357B03F
+Permissions vs 0.24.0: unchanged
+Declared dependencies vs 0.24.0: unchanged
+Gradle assembleDebug lintDebug: PASS

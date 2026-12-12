@@ -1,0 +1,125 @@
+package com.tubeaio.personal;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.*;
+import android.view.*;
+import android.widget.*;
+import androidx.media3.common.Player;
+import java.util.Locale;
+
+final class WatchControls {
+ private final FrameLayout layer;
+ private final TextView resolution,elapsed,duration;
+ private final ImageButton play,expand,audio;
+ private final SeekBar seek;
+ private Player player;
+ private boolean enabled,dragging,large,wasPlaying;
+ private final Runnable hide=()->{if(!dragging&&player!=null&&player.getPlayWhenReady())setVisible(false);};
+ WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio){
+  Context c=host.getContext();layer=new FrameLayout(c);
+  host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
+  layer.setVisibility(View.GONE);
+  LinearLayout bar=row(c);bar.setPadding(dp(5),0,dp(14),0);bar.setBackground(shade(true));
+  ImageButton dismiss=action(c,NavIcon.CLOSE,"동영상 닫기",close);
+  bar.addView(dismiss,new LinearLayout.LayoutParams(dp(48),dp(43)));
+  bar.addView(new View(c),new LinearLayout.LayoutParams(0,1,1));
+  audio=action(c,NavIcon.AUDIO,"음성 트랙",selectAudio);
+  audio.setVisibility(View.GONE);bar.addView(audio,new LinearLayout.LayoutParams(dp(45),dp(43)));
+  resolution=label(c,13);bar.addView(resolution);
+  layer.addView(bar,new FrameLayout.LayoutParams(-1,dp(43),Gravity.TOP));
+
+  play=action(c,NavIcon.PLAY,"재생",this::togglePlayback);
+  layer.addView(play,new FrameLayout.LayoutParams(dp(66),dp(62),Gravity.CENTER));
+
+  LinearLayout bottom=row(c);bottom.setPadding(dp(12),0,dp(3),0);bottom.setBackground(shade(false));
+  elapsed=label(c,12);duration=label(c,12);bottom.addView(elapsed);
+  seek=new SeekBar(c);seek.setContentDescription("재생 위치");seek.setMax(1000);
+  int red=0xffff5369;
+  seek.setProgressTintList(ColorStateList.valueOf(red));seek.setThumbTintList(ColorStateList.valueOf(red));
+  seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x55ffffff));
+  seek.setSecondaryProgressTintList(ColorStateList.valueOf(0xa5ffffff));
+  seek.setSplitTrack(false);seek.setPadding(dp(10),0,dp(10),0);
+  bottom.addView(seek,new LinearLayout.LayoutParams(0,dp(46),1));bottom.addView(duration);
+  expand=action(c,NavIcon.EXPAND,"전체화면",fullscreen);
+  bottom.addView(expand,new LinearLayout.LayoutParams(dp(45),dp(46)));
+  layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM));
+  seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(SeekBar b){dragging=true;layer.removeCallbacks(hide);}
+   public void onProgressChanged(SeekBar b,int progress,boolean fromUser){
+    if(fromUser&&player!=null&&player.getDuration()>0&&player.isCurrentMediaItemSeekable()){
+     long at=player.getDuration()*progress/1000;
+     if(dragging)elapsed.setText(time(at));else player.seekTo(at);
+    }
+   }
+   public void onStopTrackingTouch(SeekBar b){
+    if(player!=null&&player.getDuration()>0&&player.isCurrentMediaItemSeekable())
+     player.seekTo(player.getDuration()*seek.getProgress()/1000);
+    dragging=false;show();
+   }
+  });
+ }
+ private int dp(int x){return PanelUi.dp(layer.getContext(),x);}
+ private static LinearLayout row(Context c){LinearLayout l=new LinearLayout(c);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+ private static GradientDrawable shade(boolean top){return new GradientDrawable(
+      top?GradientDrawable.Orientation.TOP_BOTTOM:GradientDrawable.Orientation.BOTTOM_TOP,new int[]{0xcc000000,0x00000000});}
+ private static TextView label(Context c,int size){TextView t=new TextView(c);t.setTextColor(Color.WHITE);t.setTextSize(size);
+  t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setShadowLayer(2,0,1,0xff000000);return t;}
+ private ImageButton action(Context c,int type,String label,Runnable click){
+  ImageButton b=new ImageButton(c);b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  android.util.TypedValue r=new android.util.TypedValue();c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,r,true);
+  if(r.resourceId!=0)b.setBackgroundResource(r.resourceId);else b.setBackgroundColor(Color.TRANSPARENT);
+  int inset=dp(type==NavIcon.PLAY?15:11);b.setPadding(inset,inset,inset,inset);icon(b,type,label);
+  b.setOnClickListener(v->click.run());return b;
+ }
+ private void icon(ImageButton b,int type,String label){b.setImageDrawable(new NavIcon(type,Color.WHITE));b.setContentDescription(label);}
+ private static String time(long ms){
+  long t=Math.max(0,ms)/1000;
+  return t>=3600?String.format(Locale.US,"%d:%02d:%02d",t/3600,t/60%60,t%60):
+    String.format(Locale.US,"%02d:%02d",t/60,t%60);
+ }
+ private void setVisible(boolean yes){
+  layer.removeCallbacks(hide);
+  layer.setVisibility(yes&&enabled?View.VISIBLE:View.GONE);
+ }
+ boolean visible(){return enabled&&layer.getVisibility()==View.VISIBLE;}
+ void configure(boolean show,boolean fullscreen){
+  boolean became=show&&!enabled;
+  enabled=show;
+  if(large!=fullscreen){large=fullscreen;icon(expand,large?NavIcon.SHRINK:NavIcon.EXPAND,large?"전체화면 해제":"전체화면");}
+  if(!show){dragging=false;wasPlaying=false;setVisible(false);}
+  else if(became)show();
+ }
+ void setAudioOptions(boolean available,String current){
+  audio.setVisibility(available?View.VISIBLE:View.GONE);
+  audio.setContentDescription(current==null?"음성 트랙":"음성 트랙 · "+current);
+ }
+ void show(){if(enabled){setVisible(true);layer.postDelayed(hide,2600);}}
+ void tap(){if(!enabled)return;if(visible())setVisible(false);else show();}
+ private void togglePlayback(){
+  if(player==null)return;
+  if(player.getPlaybackState()==Player.STATE_ENDED){player.seekTo(0);player.play();}
+  else if(player.getPlayWhenReady())player.pause();else player.play();
+  show();
+ }
+ void update(Player p,boolean live,int pixels){
+  player=p;
+  if(!enabled)return;
+  resolution.setText(live?"실시간":pixels>0?pixels+"p":"");
+  boolean playing=p!=null&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED;
+  if(playing&&!wasPlaying&&visible()){layer.removeCallbacks(hide);layer.postDelayed(hide,2600);}
+  wasPlaying=playing;
+  play.setImageAlpha(playing&&p.getPlaybackState()==Player.STATE_BUFFERING?0:255);
+  String desc=playing?"일시정지":"재생";
+  if(!desc.contentEquals(play.getContentDescription()))icon(play,playing?NavIcon.PAUSE:NavIcon.PLAY,desc);
+  if(!playing&&p!=null&&!visible())setVisible(true);
+  boolean seekable=p!=null&&p.getDuration()>0&&p.isCurrentMediaItemSeekable();
+  seek.setEnabled(seekable);
+  if(!dragging){elapsed.setText(time(p==null?0:p.getCurrentPosition()));duration.setText(seekable?time(p.getDuration()):"");
+   seek.setProgress(seekable?(int)Math.min(1000,p.getCurrentPosition()*1000/p.getDuration()):0);
+   seek.setSecondaryProgress(seekable?(int)Math.min(1000,p.getBufferedPosition()*1000/p.getDuration()):0);
+  }
+ }
+}

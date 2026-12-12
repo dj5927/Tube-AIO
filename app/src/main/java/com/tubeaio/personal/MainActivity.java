@@ -1,0 +1,2436 @@
+package com.tubeaio.personal;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.database.Cursor;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.text.TextUtils;
+import android.util.LruCache;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import androidx.media3.ui.PlayerView;
+import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.Image;
+import org.schabi.newpipe.extractor.localization.*;
+import org.schabi.newpipe.extractor.stream.*;
+import org.json.*;
+import java.net.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+@androidx.media3.common.util.UnstableApi
+public class MainActivity extends Activity {
+ private static final int HOME=0, SHORTS=1, MUSIC=2, LIBRARY=3;
+ private final int bg=0xff0f0f0f, panel=0xff252525, ink=0xfff8f8f8, muted=0xffaaaaaa, accent=0xffff4157;
+ private final Handler ui=new Handler(Looper.getMainLooper());
+ private final StreamWarmup streamWarmup=new StreamWarmup(); private final ExecutorService playbackIO=Executors.newFixedThreadPool(2), preloadIO=Executors.newSingleThreadExecutor(); private Future<?> playbackJob,preloadJob;
+ private final ExecutorService io=Executors.newSingleThreadExecutor(), social=Executors.newSingleThreadExecutor(), images=Executors.newFixedThreadPool(3);
+ private final LruCache<String,Bitmap> thumbs=new LruCache<String,Bitmap>(8192){
+  @Override protected int sizeOf(String k,Bitmap v){return Math.max(1,v.getByteCount()/1024);}
+ };
+ private static final String[] HOME_TERMS={"한국 인기 영상","신작 게임","영화 리뷰","반려동물","인기 음악","과학 이야기","한국 팟캐스트"};
+ private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> homePages=new LinkedHashMap<>();
+ private final ExecutorService discoveryIO=Executors.newFixedThreadPool(4);
+ private View drawer; private boolean browsingLive,browsingHype,browsingFollows; private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> livePages=new LinkedHashMap<>(); private final HashSet<String> liveSeen=new HashSet<>();
+ private final List<InfoItem> cachedHome=new ArrayList<>(), cachedShorts=new ArrayList<>();
+ private final ArrayList<Button> tabButtons=new ArrayList<>();
+ private LinearLayout root,header,searchBar,topics,nav,feed,results,watch,watchTools,related;
+ private ScrollView scroll,watchScroll;
+ private TextView status,now,watchStatus,byline,stats,fullTitle,fullChannel,fullLikes,musicQuality;
+ private Button watchFollow,shortFollow; private String playingFollowId; private boolean followFeedDirty; private MiniPlayer mini; private FrameLayout mainContent; private ImageView creatorAvatar,shortAvatar; private final LruCache<String,org.schabi.newpipe.extractor.channel.ChannelInfo> creatorCache=new LruCache<>(12); private boolean channelOpen; private String channelShortOwner; private final LruCache<String,Long> subscriberCache=new LruCache<>(24);
+ private EditText query;
+ private View settingsPage;
+ private boolean shortRepeat,shortEndPending;
+ private static final String[] SHORT_END={"자동 반복 재생","자동으로 다음 영상"};
+ private FrameLayout scene,videoFrame,fullOverlay; private View commentSheet; private int sheetHeight; private Button shortComments; private TextView longComments,likePill,commentCount,commentPreview; private ImageView commentPreviewAvatar; private Future<?> commentCountJob; private final ExecutorService counts=Executors.newSingleThreadExecutor(); private LinearLayout shortTop; private FrameLayout shortSignal; private ShortScrubber shortProgress;
+ private PlayerView view; private WatchControls watchControls;
+ private int tab=HOME,selected,shortIndex=-1,feedY;
+ private boolean watching,full,shortPlayback,playingMusic,musicContext,changedPlayback; private Button audioSwitch, watchDownload;
+ private long request=0, series=0;
+ private String currentUrl;
+ private StreamInfo current; private String audioTrackKey,localizedTitle,localizedCreator;
+ private final LruCache<String,String> titleCache=new LruCache<>(80);
+ private float touchX,touchY,seekX,seekY,lastSeekX,lastSeekY;
+ private boolean shortGesture,shortNavGesture,shortScrubGesture,panCommit,longCandidate,longGesture,longSettling; private ShortPan shortPan;
+ private int shortDirection,recoveries;
+ private long stalledAt;
+ private long lastSeekTap,seekDownAt;
+ private int lastSeekZone;
+ private Integer orientationBeforeFull;
+ private TextView seekHint;
+ private androidx.media3.common.Player videoObserved;
+ private final androidx.media3.common.Player.Listener frameEvent=new androidx.media3.common.Player.Listener(){
+  @Override public void onPlaybackStateChanged(int state){
+   if(state==androidx.media3.common.Player.STATE_ENDED&&shortPlayback&&changedPlayback&&!shortRepeat){
+    shortEndPending=true;
+    ui.post(MainActivity.this::advanceEndedShort);
+   }
+  }
+  @Override public void onRenderedFirstFrame(){if(shortPan!=null&&changedPlayback&&shortPlayback)shortPan.frameReady();}
+ };
+ private void setObservedPlayer(androidx.media3.common.Player p){
+  if(videoObserved==p)return;
+  if(videoObserved!=null)videoObserved.removeListener(frameEvent);
+  videoObserved=p;view.setPlayer(p);
+  if(p!=null)p.addListener(frameEvent);
+ }
+ private final Runnable monitor=new Runnable(){public void run(){
+  setObservedPlayer(PlaybackService.player);
+  watchControls.update(PlaybackService.player,PlaybackService.live,PlaybackService.height);
+  if(PlaybackService.player!=null){
+   updateMini();
+   if(full&&shortPlayback){
+    var p=PlaybackService.player;
+    shortProgress.update(p.getCurrentPosition(),p.getDuration(),changedPlayback&&p.isCurrentMediaItemSeekable()&&!PlaybackService.live);
+   }
+   watchForStall();
+   advanceEndedShort();
+   extendPlayingShorts();
+   if(changedPlayback){
+    setIfChanged(now,PlaybackService.title);
+    if(PlaybackService.player.getPlayerError()!=null)
+     setIfChanged(watchStatus,"재생 오류: "+PlaybackService.player.getPlayerError().getErrorCodeName());
+   }
+  } else {
+   mini.setVisibility(View.GONE);
+  }
+  boolean showQuality=watching&&changedPlayback&&PlaybackService.player!=null&&PlaybackService.musicMode;
+  musicQuality.setVisibility(showQuality?View.VISIBLE:View.GONE);
+  if(showQuality){
+   String format=PlaybackService.musicFormat();
+   setIfChanged(musicQuality,"음질 · 자동(최고) · "+(format.isEmpty()?"확인 중":format));
+  }
+  ui.postDelayed(this,500);
+ }};
+ @Override public void onCreate(Bundle state){
+  super.onCreate(state);
+  Extractor.init();
+  ContentLocale.use(android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0));
+  selected=getPreferences(0).getInt("video_quality_mode",VideoModes.ADAPTIVE)==VideoModes.HIGHEST?VideoModes.HIGHEST:VideoModes.ADAPTIVE;
+  shortRepeat=getPreferences(0).getBoolean("short_repeat",true);
+  getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
+  root=column();root.setBackgroundColor(bg);root.setPadding(0,0,0,0);
+  root.setFocusableInTouchMode(true);
+  scene=new FrameLayout(this);scene.setBackgroundColor(bg);
+  scene.addView(root,new FrameLayout.LayoutParams(-1,-1));
+  setContentView(scene);
+  if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
+   android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+   boolean compact=isInPictureInPictureMode();
+   v.setPadding(compact?0:i.left,compact?0:i.top,compact?0:i.right,compact?0:i.bottom);
+   return insets;
+  });
+  header=row();header.setPadding(dp(8),0,dp(8),0);
+  header.addView(topIcon(NavIcon.MENU,"둘러보기",this::explore),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(dp(5),0,0,0);
+  brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(0,dp(52),1));
+  header.addView(topIcon(NavIcon.SEARCH,"검색",()->{
+   if(watching)displayWatch(false);if(tab==LIBRARY)selectTab(HOME);
+   query.requestFocus();getSystemService(InputMethodManager.class).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);
+  }),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  header.addView(topIcon(NavIcon.FOLLOWS,"구독 영상 모아보기",this::openFollows),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  root.addView(header);
+  searchBar=row();searchBar.setPadding(dp(12),0,dp(12),dp(3));
+  query=new EditText(this);
+  query.setSingleLine(true);query.setTextColor(ink);query.setHintTextColor(muted);query.setTextSize(15);
+  query.setHint("YouTube 검색");query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+  query.setBackground(shape(panel,20));query.setPadding(dp(15),0,dp(15),0);
+  searchBar.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));button(searchBar,"이동",this::submitSearch,false);
+  query.setOnEditorActionListener((v,a,e)->{if(a==EditorInfo.IME_ACTION_SEARCH||(e!=null&&e.getKeyCode()==KeyEvent.KEYCODE_ENTER&&e.getAction()==KeyEvent.ACTION_UP)){submitSearch();return true;}return false;});
+  root.addView(searchBar);
+
+  feed=column();
+  HorizontalScrollView chipScroll=new HorizontalScrollView(this);chipScroll.setHorizontalScrollBarEnabled(false);
+  topics=row();topics.setPadding(dp(9),dp(5),dp(9),dp(5));chipScroll.addView(topics);feed.addView(chipScroll);
+  status=label("",14,muted);status.setPadding(dp(14),dp(5),dp(14),dp(8));feed.addView(status);
+  scroll=new ScrollView(this);scroll.setFillViewport(true);
+  results=column();scroll.addView(results);
+  scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{
+   if(watching||y<=oy)return;
+   if(tailAt(results)!=null)considerTail(results,false);
+   else if(tab==SHORTS&&!channelOpen&&nearEnd(scroll))extendShortsGrid();
+  });
+  feed.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  mainContent=new FrameLayout(this);
+  root.addView(mainContent,new LinearLayout.LayoutParams(-1,0,1));
+  mainContent.addView(feed,new FrameLayout.LayoutParams(-1,-1));
+
+  watch=column();
+  videoFrame=new FrameLayout(this);videoFrame.setBackgroundColor(Color.BLACK);
+  view=new PlayerView(this);
+  view.setUseController(false);view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
+  view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
+  videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions);
+  seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
+  FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
+  videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
+  makeFullOverlay();
+  shortPan=new ShortPan(videoFrame,view,fullOverlay,new ShortPan.Feed(){
+   public boolean bind(int direction,ImageView picture,TextView title){return bindShortPreview(direction,picture,title);}
+   public void open(int direction){panCommit=true;try{jumpShort(direction);}finally{panCommit=false;}}
+  });
+  makeShortTop();
+  watch.addView(videoFrame,new LinearLayout.LayoutParams(-1,dp(210)));
+  watchScroll=new ScrollView(this);watchTools=column();watchTools.setPadding(dp(14),dp(8),dp(14),dp(18));watchScroll.addView(watchTools);
+  watch.addView(watchScroll,new LinearLayout.LayoutParams(-1,0,1));
+  now=label("",19,ink);now.setTypeface(null,Typeface.BOLD);watchTools.addView(now);
+  LinearLayout meta=row();meta.setPadding(0,dp(4),0,dp(6));watchTools.addView(meta);
+  stats=label("",13,muted);stats.setMaxLines(1);stats.setEllipsize(TextUtils.TruncateAt.END);
+  meta.addView(stats,new LinearLayout.LayoutParams(0,dp(29),1));
+  TextView details=label("더보기",13,ink);details.setTypeface(null,Typeface.BOLD);details.setGravity(Gravity.CENTER);
+  details.setPadding(dp(10),0,dp(1),0);details.setOnClickListener(v->showDetails());
+  meta.addView(details,new LinearLayout.LayoutParams(-2,dp(40)));
+  byline=label("",15,ink);byline.setPadding(0,dp(3),0,dp(3));creatorAvatar=creatorRow(watchTools,byline,false);
+  byline.setOnClickListener(v->openCreator());
+  HorizontalScrollView actionScroll=new HorizontalScrollView(this);actionScroll.setHorizontalScrollBarEnabled(false);
+  watchTools.addView(actionScroll,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout actions=row();actions.setPadding(0,dp(7),0,dp(7));actionScroll.addView(actions);
+  likePill=label("—",13,ink);styleWatchPill(likePill,NavIcon.LIKE);actions.addView(likePill,pillSize());
+  likePill.setContentDescription("공개 좋아요 수");
+  watchAction(actions,"공유",NavIcon.SHARE,this::shareVideo);
+  watchDownload=watchAction(actions,"다운로드",NavIcon.DOWNLOAD,this::download);
+  watchAction(actions,"PIP",NavIcon.PICTURE_IN_PICTURE,this::pip);
+  audioSwitch=watchAction(actions,"음원만",NavIcon.AUDIO,this::toggleMusicPlayback);audioSwitch.setVisibility(View.GONE);
+  makeCommentCard();
+  musicQuality=label("",14,ink);musicQuality.setPadding(0,dp(8),0,dp(6));
+  musicQuality.setVisibility(View.GONE);watchTools.addView(musicQuality);
+  watchStatus=label("",13,muted);watchTools.addView(watchStatus);
+  related=column();watchTools.addView(related);
+  watchScroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(watching&&y>oy)considerTail(related,false);});
+  watch.setBackgroundColor(bg);mainContent.addView(watch,new FrameLayout.LayoutParams(-1,-1));
+  watch.setVisibility(View.GONE);
+
+  mini=new MiniPlayer(this,this::openMini,this::openMiniQueue,this::toggleMini,this::stopPlaybackAndReturn,this::loadThumbnail);
+  root.addView(mini,new LinearLayout.LayoutParams(-1,-2));mini.setVisibility(View.GONE);
+  nav=row();nav.setBackgroundColor(0xff161616);root.addView(nav);
+  for(String name:Arrays.asList("홈","쇼츠","뮤직","보관함")){
+   int target=tabButtons.size();Button b=button(nav,name,()->selectTab(target),true);b.setGravity(Gravity.CENTER);b.setTextSize(11);b.setCompoundDrawablePadding(dp(0));tabButtons.add(b);
+  }
+  refreshNav();root.requestFocus();
+  FollowJob.schedule(this);
+  ui.post(monitor);
+  if(!handleIntent(getIntent()))selectTab(HOME);
+ }
+ private static void setIfChanged(TextView view,String text){if(!TextUtils.equals(view.getText(),text))view.setText(text);}
+ private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
+ private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+ private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+ private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);return t;}
+ private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+ private Button button(LinearLayout parent,String text,Runnable r,boolean equal){
+  Button b=new Button(this);b.setText(text);b.setTextColor(ink);b.setTextSize(14);b.setAllCaps(false);
+  b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(11),0,dp(11),0);
+  b.setBackground(shape(equal?0xff161616:panel, equal?0:18));b.setOnClickListener(v->r.run());
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(equal?0:-2,dp(equal?55:38),equal?1:0);
+  if(!equal)lp.setMargins(dp(4),dp(3),dp(4),dp(3));parent.addView(b,lp);return b;
+ }
+ private void setIconRipple(View control,int color,int radius){
+  control.setBackground(new android.graphics.drawable.RippleDrawable(
+      android.content.res.ColorStateList.valueOf(0x25ffffff),shape(color,radius),shape(Color.WHITE,radius)));
+ }
+ private ImageButton topIcon(int kind,String description,Runnable action){
+  ImageButton button=new ImageButton(this);button.setContentDescription(description);
+  button.setScaleType(ImageView.ScaleType.FIT_CENTER);button.setPadding(dp(12),dp(12),dp(12),dp(12));
+  button.setImageDrawable(new NavIcon(kind,ink));setIconRipple(button,Color.TRANSPARENT,24);
+  button.setOnClickListener(v->action.run());return button;
+ }
+ private LinearLayout.LayoutParams pillSize(){
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(42));p.rightMargin=dp(7);return p;
+ }
+ private void styleWatchPill(TextView b,int kind){
+  b.setGravity(Gravity.CENTER);b.setTextSize(13);b.setTextColor(ink);b.setSingleLine(true);
+  b.setPadding(dp(12),0,dp(12),0);b.setCompoundDrawablePadding(dp(6));
+  NavIcon icon=new NavIcon(kind,ink);icon.setBounds(0,0,dp(18),dp(18));b.setCompoundDrawables(icon,null,null,null);
+  b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));setIconRipple(b,0xff27262c,23);
+ }
+ private Button watchAction(LinearLayout bar,String title,int kind,Runnable action){
+  Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);
+  b.setMinimumHeight(0);b.setMinHeight(0);b.setStateListAnimator(null);styleWatchPill(b,kind);
+  b.setOnClickListener(v->action.run());bar.addView(b,pillSize());return b;
+ }
+ private void makeCommentCard(){
+  LinearLayout card=column();card.setPadding(dp(13),dp(10),dp(13),dp(10));setIconRipple(card,0xff222126,15);
+  card.setFocusable(true);card.setOnClickListener(v->showComments());watchTools.addView(card,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout top=row();card.addView(top);longComments=label("댓글",15,ink);longComments.setTypeface(null,Typeface.BOLD);top.addView(longComments);
+  commentCount=label("",13,muted);commentCount.setPadding(dp(7),0,0,0);top.addView(commentCount,new LinearLayout.LayoutParams(0,-2,1));
+  TextView chevron=label("›",23,muted);chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);top.addView(chevron);
+  LinearLayout next=row();next.setPadding(0,dp(6),0,0);card.addView(next);
+  commentPreviewAvatar=avatar(25);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(25),dp(25));p.rightMargin=dp(8);
+  next.addView(commentPreviewAvatar,p);commentPreviewAvatar.setVisibility(View.GONE);
+  commentPreview=label("댓글 보기",13,muted);commentPreview.setMaxLines(2);commentPreview.setEllipsize(TextUtils.TruncateAt.END);
+  next.addView(commentPreview,new LinearLayout.LayoutParams(0,-2,1));
+ }
+ private void shareVideo(){
+  if(current==null)return;
+  String link=SharePanel.publicLink(current.getId(),shortPlayback,musicContext);
+  if(!link.isEmpty())SharePanel.show(this,link,displayTitle(current),this::restorePlaybackBars);
+ }
+ private void updateMini(){
+  var p=PlaybackService.player;
+  boolean show=!watching&&!isInPictureInPictureMode()&&p!=null&&p.getMediaItemCount()>0&&!PlaybackService.title.isEmpty();
+  mini.setVisibility(show?View.VISIBLE:View.GONE);
+  if(show){
+   mini.content(PlaybackService.title,PlaybackService.artist,PlaybackService.artwork);
+   mini.status(p,PlaybackService.live);
+  }
+ }
+ private void openMini(){
+  if(PlaybackService.player==null)return;
+  if(shortPlayback)full=true;
+  displayWatch(true);
+  if(current==null){changedPlayback=true;watchStatus.setText("");}
+ }
+ private void toggleMini(){
+  var p=PlaybackService.player;if(p==null)return;
+  if(p.getPlaybackState()==androidx.media3.common.Player.STATE_ENDED){p.seekTo(0);p.play();}
+  else if(p.getPlayWhenReady())p.pause();else p.play();
+  updateMini();
+ }
+ private void openMiniQueue(){
+  if(PlaybackService.player==null)return;
+  List<String> labels=new ArrayList<>();
+  List<InfoItem> picks=new ArrayList<>();
+  labels.add(PlaybackService.title);
+  if(shortPlayback&&shortQueue!=null&&shortIndex>=0){
+   for(int i=shortIndex+1;i<shortQueue.size()&&picks.size()<12;i++)picks.add(shortQueue.get(i));
+  }else if(current!=null){
+   for(InfoItem next:current.getRelatedItems()){
+    if(next instanceof StreamInfoItem&&!sameVideo(next.getUrl(),currentUrl))picks.add(next);
+    if(picks.size()>=12)break;
+   }
+  }
+  for(InfoItem pick:picks)labels.add(pick.getName());
+  PanelUi.menu(this,shortPlayback?"재생 목록":"재생 중 · 다음에 볼 영상",labels.toArray(new String[0]),0,n->{
+   if(n==0){openMini();return;}
+   InfoItem pick=picks.get(n-1);
+   if(shortPlayback&&shortQueue!=null&&shortQueue.contains(pick)){
+    open(pick.getUrl(),false,shortQueue,shortQueue.indexOf(pick));
+   }else open(pick.getUrl(),musicContext,null,-1);
+  },this::restorePlaybackBars);
+ }
+ private void stopPlaybackAndReturn(){
+  boolean wasWatching=watching;
+  ++series;
+  if(playbackJob!=null)playbackJob.cancel(true);
+  if(preloadJob!=null)preloadJob.cancel(false);
+  PlayerBytes.cancel();changedPlayback=false;shortEndPending=false;swipeWhenMoreArrives=false;
+  current=null;localizedTitle=null;audioTrackKey=null;shortQueue=null;shortIndex=-1;shortPlayback=false;
+  var p=PlaybackService.player;
+  if(p!=null){p.stop();p.clearMediaItems();}
+  stopService(new Intent(this,PlaybackService.class));
+  if(wasWatching&&results.getChildCount()==0)selectTab(HOME);else displayWatch(false);
+  mini.setVisibility(View.GONE);
+ }
+ private void hideKeyboard(){getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
+ private void displayWatch(boolean yes){
+  if(yes&&!watching)feedY=scroll.getScrollY();
+  watching=yes;
+  if(!yes){resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
+  if(!yes&&full)setFull(false);
+  boolean pip=isInPictureInPictureMode();boolean chrome=!pip&&!full;
+  updateOrientation(yes&&full&&!shortPlayback&&!pip);
+  fullOverlay.setVisibility(yes&&full&&shortPlayback&&!pip&&commentSheet==null?View.VISIBLE:View.GONE);
+  shortTop.setVisibility(fullOverlay.getVisibility());
+  if(fullOverlay.getVisibility()!=View.VISIBLE){hideShortSignal();shortProgress.cancel();}
+  WatchSocial.immersive(this,yes&&full&&!pip);
+  header.setVisibility(chrome?View.VISIBLE:View.GONE);
+  searchBar.setVisibility(chrome&&!yes&&tab!=LIBRARY?View.VISIBLE:View.GONE);
+  nav.setVisibility((chrome||yes&&full&&shortPlayback&&!pip)&&commentSheet==null?View.VISIBLE:View.GONE);
+  refreshNav();
+  feed.setVisibility(!yes&&chrome?View.VISIBLE:View.GONE);
+  watch.setVisibility(yes?View.VISIBLE:View.GONE);
+  watchScroll.setVisibility(chrome&&commentSheet==null?View.VISIBLE:View.GONE);
+  updateMini();
+  watchControls.configure(yes&&!pip&&!shortPlayback&&commentSheet==null,full);
+  sizeVideo();root.requestApplyInsets();
+  if(!yes){
+   scroll.post(()->scroll.scrollTo(0,feedY));
+   if(followFeedDirty&&browsingFollows){
+    followFeedDirty=false;
+    long ticket=request;
+    ui.post(()->{if(valid(ticket)&&!watching&&browsingFollows)openFollows();});
+   }
+  }
+ }
+ private void makeFullOverlay(){
+  fullOverlay=new FrameLayout(this);
+  videoFrame.addView(fullOverlay,new FrameLayout.LayoutParams(-1,-1));
+  fullOverlay.setVisibility(View.GONE);
+  LinearLayout bottom=column();
+  bottom.setPadding(dp(12),dp(24),dp(12),dp(12));
+  bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xe8000000}));
+  FrameLayout.LayoutParams bottomParams=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+  fullOverlay.addView(bottom,bottomParams);
+  fullTitle=label("",17,ink);fullTitle.setTypeface(null,Typeface.BOLD);fullTitle.setMaxLines(2);fullTitle.setEllipsize(TextUtils.TruncateAt.END);bottom.addView(fullTitle);
+  fullChannel=label("",14,ink);fullChannel.setMaxLines(1);shortAvatar=creatorRow(bottom,fullChannel,true);
+  bottom.setPadding(dp(12),dp(24),dp(68),dp(29));
+  LinearLayout right=column();right.setGravity(Gravity.CENTER_HORIZONTAL);
+  FrameLayout.LayoutParams rightParams=new FrameLayout.LayoutParams(dp(68),-2,Gravity.RIGHT|Gravity.BOTTOM);
+  rightParams.bottomMargin=dp(89);rightParams.rightMargin=dp(5);
+  fullOverlay.addView(right,rightParams);
+  fullLikes=label("—",13,ink);styleRailItem(fullLikes,RailIcon.HEART);
+  right.addView(fullLikes,new LinearLayout.LayoutParams(dp(55),dp(55)));
+  shortComments=sideButton(right,"—","댓글 보기",RailIcon.COMMENT,this::showComments);
+   sideButton(right,"공유","쇼츠 공유",RailIcon.SHARE,this::shareVideo);
+  shortProgress=new ShortScrubber(this,accent,this::seekShortAt);
+  fullOverlay.addView(shortProgress,new FrameLayout.LayoutParams(-1,dp(60),Gravity.BOTTOM));
+ }
+ private void seekShortAt(long at){
+  var player=PlaybackService.player;
+  if(!watching||!full||!shortPlayback||current==null||!changedPlayback||player==null
+      ||PlaybackService.live||!player.isCurrentMediaItemSeekable()||player.getDuration()<=0)return;
+  shortEndPending=false;
+  player.seekTo(Math.max(0,Math.min(player.getDuration()-1,at)));
+  android.util.Log.d("TubeTiming","short seek "+at+" ms");
+ }
+ private final Runnable fadeShortSignal=()->shortSignal.animate().alpha(0).setDuration(180)
+     .withEndAction(()->shortSignal.setVisibility(View.INVISIBLE)).start();
+ private void makeShortTop(){
+  shortTop=row();shortTop.setPadding(dp(4),0,dp(4),0);
+  shortTop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xcf000000,0x26000000}));
+  videoFrame.addView(shortTop,new FrameLayout.LayoutParams(-1,dp(54),Gravity.TOP));
+  shortTop.setVisibility(View.GONE);shortTop.setElevation(dp(2));
+  shortAction(NavIcon.BACK,"뒤로가기",this::pauseAndShowList);
+  TextView name=label("Shorts",21,ink);name.setTypeface(null,Typeface.BOLD);
+  name.setPadding(dp(7),0,0,0);
+  shortTop.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+  shortAction(NavIcon.SEARCH,"검색",()->{
+  pauseAndShowList();
+  if(tab==LIBRARY||channelOpen||browsingLive||browsingHype||browsingFollows)selectTab(HOME);
+  query.requestFocus();
+  query.post(()->{if(!watching&&query.hasFocus())getSystemService(InputMethodManager.class).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);});
+  });
+  shortAction(NavIcon.MORE,"동영상 옵션",this::showVideoOptions);
+  shortSignal=new FrameLayout(this);
+  shortSignal.setBackground(shape(0xa6000000,32));shortSignal.setForegroundGravity(Gravity.FILL);
+  shortSignal.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  videoFrame.addView(shortSignal,new FrameLayout.LayoutParams(dp(64),dp(64),Gravity.CENTER));
+  shortSignal.setVisibility(View.INVISIBLE);shortSignal.setElevation(dp(1));
+ }
+ private void shortAction(int icon,String description,Runnable action){
+  ImageButton b=new ImageButton(this);
+  android.util.TypedValue selectable=new android.util.TypedValue();
+  getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,selectable,true);
+  if(selectable.resourceId!=0)b.setBackgroundResource(selectable.resourceId);else b.setBackgroundColor(Color.TRANSPARENT);
+  b.setPadding(dp(12),dp(12),dp(12),dp(12));b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  b.setImageDrawable(new NavIcon(icon,ink));b.setContentDescription(description);
+  b.setOnClickListener(v->action.run());
+  shortTop.addView(b,new LinearLayout.LayoutParams(dp(48),dp(48)));
+ }
+ private void hideShortSignal(){
+  ui.removeCallbacks(fadeShortSignal);shortSignal.animate().cancel();shortSignal.setVisibility(View.INVISIBLE);
+ }
+ private void toggleShort(){
+  if(current==null||PlaybackService.player==null||!changedPlayback)return;
+  var player=PlaybackService.player;
+  boolean ended=player.getPlaybackState()==androidx.media3.common.Player.STATE_ENDED;
+  if(ended){shortEndPending=false;player.seekTo(0);}
+  boolean paused=!ended&&player.getPlayWhenReady();
+  if(paused)PlaybackService.player.pause();else PlaybackService.player.play();
+  hideShortSignal();shortSignal.setForeground(new android.graphics.drawable.InsetDrawable(new NavIcon(paused?NavIcon.PAUSE:NavIcon.PLAY,ink),dp(17)));
+  shortSignal.setAlpha(1);shortSignal.setVisibility(View.VISIBLE);
+  ui.postDelayed(fadeShortSignal,450);
+ }
+ private void pauseAndShowList(){
+  if(PlaybackService.player!=null)PlaybackService.player.pause();
+  if(!changedPlayback){
+  ++request;++series;
+  if(playbackJob!=null)playbackJob.cancel(true);
+  }
+  lastSeekTap=0;
+  if(results.getChildCount()==0)selectTab(HOME);else displayWatch(false);
+ }
+ private void styleRailItem(TextView button,int iconType){
+  button.setGravity(Gravity.CENTER);button.setTextSize(13);button.setTextColor(Color.WHITE);
+  button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  button.setShadowLayer(dp(2),0,dp(1),0xc0000000);button.setBackgroundColor(Color.TRANSPARENT);
+  RailIcon icon=new RailIcon(iconType);icon.setBounds(0,0,dp(25),dp(25));
+  button.setCompoundDrawables(null,icon,null,null);button.setCompoundDrawablePadding(dp(2));
+  button.setPadding(0,dp(4),0,0);button.setIncludeFontPadding(false);
+ }
+ private Button sideButton(LinearLayout parent,String title,String description,int icon,Runnable action){
+  Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setContentDescription(description);
+  b.setMinimumWidth(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinHeight(0);b.setStateListAnimator(null);
+  styleRailItem(b,icon);b.setOnClickListener(v->action.run());
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(55),dp(55));lp.topMargin=dp(6);parent.addView(b,lp);
+  return b;
+ }
+ private String videoDate(StreamInfo i,boolean exact){
+  String date=i.getTextualUploadDate();if(date==null)date="";
+  if(date.length()>10&&date.charAt(10)=='T')date=date.substring(0,10);
+  if(exact)return date;
+  var uploaded=i.getUploadDate();
+  if(uploaded==null)return date;
+  long days=java.time.temporal.ChronoUnit.DAYS.between(uploaded.offsetDateTime().toLocalDate(),java.time.LocalDate.now());
+  if(days<0)return date;
+  if(days==0)return "오늘";
+  if(days<30)return days+"일 전";
+  if(days<365)return (days/30)+"개월 전";
+  return (days/365)+"년 전";
+ }
+ private void showDetails(){
+  if(current==null)return;
+  long likes=current.getLikeCount(),views=current.getViewCount();String date=videoDate(current,true);
+  String meta=(views>=0?"조회수 "+WatchSocial.count(views)+"회\n":"")
+       +(likes>=0?"좋아요 "+WatchSocial.count(likes)+"개\n":"")+date;
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(displayTitle(current))
+       .setMessage(meta+"\n\n"+WatchSocial.plain(current.getDescription()))
+       .setPositiveButton("닫기",null).setOnDismissListener(d->restorePlaybackBars()));
+ }
+ private void fillSocial(StreamInfo i){
+  long likes=i.getLikeCount(),views=i.getViewCount();
+  String like=likes>=0?"좋아요 "+WatchSocial.count(likes)+"개":"공개 좋아요 수 없음";
+  likePill.setText(likes>=0?WatchSocial.compact(likes):"—");likePill.setContentDescription(like);
+  String date=videoDate(i,false);
+  stats.setText((views>=0?"조회수 "+WatchSocial.compact(views)+"회":"")+(date.isEmpty()?"":(views>=0?"  ·  ":"")+date));
+  fullTitle.setText(displayTitle(i));showCreator(i);
+  fullLikes.setText(likes>=0?WatchSocial.compact(likes):"—");fullLikes.setContentDescription(like);
+  if(isLive(i)){longComments.setText("실시간 채팅");commentPreview.setText("채팅 보기");}else requestCommentCount();
+ }
+ private void requestCommentCount(){
+  if(commentCountJob!=null)commentCountJob.cancel(true);
+  String url=currentUrl;long ticket=series;
+  commentCountJob=counts.submit(()->{
+   try{
+    var data=WatchSocial.cachedComments(url);
+    ui.post(()->{
+     if(isDestroyed()||ticket!=series||!Objects.equals(currentUrl,url))return;
+     int n=data.getCommentsCount();boolean closed=data.isCommentsDisabled();
+     String number=closed||n<0?"":WatchSocial.compact(n);
+     shortComments.setText(number.isEmpty()?"댓글":number);
+     shortComments.setContentDescription(closed?"댓글이 꺼져 있음":n<0?"댓글 보기":"댓글 "+WatchSocial.count(n)+"개 보기");
+     commentCount.setText(number);commentPreview.setText(closed?"댓글이 꺼져 있어":n==0?"아직 댓글이 없어":"댓글 보기");
+     if(closed||shortPlayback)return;
+     for(var entry:data.getRelatedItems()){
+      String body=WatchSocial.plain(entry.getCommentText()).trim().replaceAll("\\s+"," ");
+      if(body.isEmpty())continue;
+      commentPreview.setText(body);String photo=thumb(entry.getUploaderAvatars());
+      if(!photo.isEmpty()){commentPreviewAvatar.setVisibility(View.VISIBLE);loadThumbnail(commentPreviewAvatar,photo);}
+      break;
+     }
+    });
+   }catch(Exception ignored){}
+  });
+ }
+ private void showComments(){
+  if(commentSheet!=null)return;
+  if(current==null||currentUrl==null){Toast.makeText(this,"영상이 준비되면 댓글을 볼 수 있어.",Toast.LENGTH_SHORT).show();return;}
+  sheetHeight=Math.min(dp(570),Math.round(scene.getHeight()*.58f));
+  if(sheetHeight<=0)sheetHeight=dp(420);
+  commentSheet=isLive(current)
+    ? WatchSocial.liveChat(this,scene,social,currentUrl,sheetHeight,()->closeComments(true))
+    : WatchSocial.comments(this,scene,social,currentUrl,sheetHeight,()->closeComments(true),this::loadThumbnail);
+  displayWatch(true);
+ }
+ private boolean closeComments(boolean animate){
+  if(commentSheet==null)return false;
+  View panel=commentSheet;commentSheet=null;
+  panel.setEnabled(false);panel.animate().cancel();
+  if(animate)panel.animate().translationY(sheetHeight).setDuration(180).withEndAction(()->scene.removeView(panel)).start();
+  else scene.removeView(panel);
+  if(animate)displayWatch(watching);
+  return true;
+ }
+ private void showVideoOptions(){
+  if(current==null)return;
+  List<String> labels=new ArrayList<>();
+  List<Runnable> actions=new ArrayList<>();
+  labels.add("다운로드");actions.add(this::download);
+  if(!isLive(current)&&AudioTracks.choices(current).size()>1){
+   labels.add("음성 트랙");actions.add(this::showAudioOptions);
+  }
+   labels.add("영상 정보");actions.add(this::showDetails);
+  labels.add("작게 보기");actions.add(()->setFull(false));
+  labels.add("설정");actions.add(this::openSettings);
+  PanelUi.menu(this,"영상 옵션",labels.toArray(new String[0]),-1,n->actions.get(n).run(),this::restorePlaybackBars);
+ }
+ private void restorePlaybackBars(){
+  WatchSocial.immersive(this,settingsPage==null&&watching&&full&&!isInPictureInPictureMode());
+ }
+ private void showAudioOptions(){
+  if(current==null||isLive(current))return;
+  List<AudioStream> choices=AudioTracks.choices(current);
+  if(choices.size()<2)return;
+  long ticket=series;String[] labels=new String[choices.size()];int check=0;
+  for(int i=0;i<choices.size();i++){
+   AudioStream track=choices.get(i);labels[i]=AudioTracks.label(track);
+   if(AudioTracks.key(track).equals(audioTrackKey))check=i;
+  }
+  PanelUi.menu(this,"음성 트랙",labels,check,n->{
+   if(series!=ticket||!watching)return;
+   String key=AudioTracks.key(choices.get(n));
+   if(!key.equals(audioTrackKey)){audioTrackKey=key;startCurrent(true);}
+  },this::restorePlaybackBars);
+ }
+ private void sizeVideo(){
+  boolean expand=full||isInPictureInPictureMode();
+  int w=getResources().getConfiguration().screenWidthDp;
+  int h=getResources().getConfiguration().screenHeightDp;
+  int displayHeight=shortPlayback?Math.min(430,h/2):Math.min(250,Math.min(h/2,w*9/16));
+  int limited=commentSheet==null?dp(displayHeight):Math.max(dp(90),Math.min(dp(displayHeight),scene.getHeight()-sheetHeight-header.getHeight()));
+  watch.setPadding(0,0,0,commentSheet==null?0:sheetHeight);
+  videoFrame.setLayoutParams(new LinearLayout.LayoutParams(-1,expand?0:limited,expand?1:0));
+ }
+ private void updateOrientation(boolean landscape){
+  if(landscape&&orientationBeforeFull==null){
+   orientationBeforeFull=getRequestedOrientation();
+   setRequestedOrientation(getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER)?
+     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+  }else if(!landscape&&orientationBeforeFull!=null){
+   int previous=orientationBeforeFull;orientationBeforeFull=null;setRequestedOrientation(previous);
+  }
+ }
+ private void setFull(boolean yes){resetLongMotion();full=yes;displayWatch(watching);}
+ @Override public void onConfigurationChanged(Configuration c){
+  super.onConfigurationChanged(c);
+  if(longSettling||watch.getTranslationY()!=0)resetLongMotion();
+  if(commentSheet!=null){sheetHeight=dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
+  sizeVideo();
+ }
+ private void refreshNav(){
+  int active=watching&&shortPlayback?SHORTS:tab;
+  for(int i=0;i<tabButtons.size();i++){
+   Button b=tabButtons.get(i);int color=i==active?accent:ink;
+   NavIcon icon=new NavIcon(i,color,dp(3));icon.setBounds(0,0,dp(23),dp(23));
+   b.setCompoundDrawables(null,icon,null,null);b.setTextColor(color);b.setSelected(i==active);
+  }
+ }
+ private void selectTab(int next){
+  ++request;channelOpen=false;browsingLive=false;browsingHype=false;browsingFollows=false;tab=next;feedY=0;displayWatch(false);hideKeyboard();query.setText("");
+  topics.removeAllViews();results.removeAllViews();scroll.scrollTo(0,0);
+  refreshNav();
+  if(tab==LIBRARY){library(false);return;}
+  query.setHint(tab==SHORTS?"쇼츠 검색":tab==MUSIC?"음악 검색":"YouTube 검색");
+  String[] items=tab==SHORTS?new String[]{"추천 쇼츠","반려동물","먹거리","게임"}:tab==MUSIC?new String[]{"추천 음악","K-POP","재즈","게임 OST"}:new String[]{"전체","게임","음악","반려동물","요리","과학"};
+  for(int i=0;i<items.length;i++){final String topic=items[i];final boolean first=i==0;button(topics,topic,()->{
+   if(first){loadLanding(false);return;}
+   String term=topic;
+   listSearch(term,"videos",true,false);
+  },false);}
+  loadLanding(true);
+ }
+ private boolean valid(long token){return token==request&&!isDestroyed()&&!isFinishing();}
+ private void startFeed(String text){displayWatch(false);feedY=0;scroll.scrollTo(0,0);results.removeAllViews();status.setText(text);}
+ private void failed(long token,String text,Runnable retry){
+  if(!valid(token))return;
+  status.setText(text);
+  LinearLayout line=row();results.addView(line);button(line,"다시 시도",retry,false);
+ }
+ private void loadLanding(boolean reuse){
+  long token=++request;int mode=tab;
+  startFeed(mode==SHORTS?"쇼츠 불러오는 중…":mode==MUSIC?"음악 불러오는 중…":"홈 영상 불러오는 중…");
+  if(mode==HOME){loadHome(token,reuse);return;}
+  if(mode==MUSIC){loadMusic(token,reuse);return;}
+  List<InfoItem> cache=mode==SHORTS?cachedShorts:cachedHome;
+  if(mode!=MUSIC&&reuse&&!cache.isEmpty()){landingResult(mode,cache);return;}
+  io.execute(()->{
+   try{
+    List<InfoItem> list;
+    if(mode==SHORTS){
+     list=new ArrayList<>();
+     for(String term:Arrays.asList("강아지","요리","게임")){
+      try {ShortsCatalog.search(term).stream().limit(7).forEach(list::add);}catch(Exception ignored){}
+     }
+     if(list.isEmpty()){
+      for(String id:Arrays.asList("UC_HU0h4w-EvlLhyXcDGPhpQ","UCX6OQ3DkcsbYNE6H8uQQuVA","UC2pmfLm7iq6Ov1UwYrWYkZA")){
+       try{Extractor.channelShorts(id).stream().filter(MainActivity::isShort).limit(7).forEach(list::add);}catch(Exception ignored){}
+      }
+     }
+    }else return;
+    final List<InfoItem> data=distinct(list);
+    ui.post(()->{
+     if(!valid(token))return;
+     if(data.isEmpty()){failed(token,"목록을 불러오지 못했어.",()->loadLanding(false));return;}
+     if(mode!=MUSIC){cache.clear();cache.addAll(data);}
+     landingResult(mode,data);
+    });
+   }catch(Exception e){ui.post(()->failed(token,"목록을 불러오지 못했어. 인터넷 연결을 확인해 줘.",()->loadLanding(false)));}
+  });
+ }
+ private static final String[] MUSIC_TERMS={"K-POP 인기 뮤직비디오","한국 발라드 뮤직비디오","재즈 연주 모음","게임 OST 공식 사운드트랙","팝송 공식 뮤직비디오"};
+ private static final class MusicLane {
+  final String term,filter;
+  final List<InfoItem> items;
+  org.schabi.newpipe.extractor.Page next;
+  MusicLane(String term,String filter,org.schabi.newpipe.extractor.search.SearchInfo info){
+   this.term=term;this.filter=filter;items=new ArrayList<>(info.getRelatedItems());next=info.getNextPage();
+  }
+ }
+ private final List<InfoItem> musicCache=new ArrayList<>();
+ private final ArrayDeque<MusicLane> musicPages=new ArrayDeque<>();
+ private boolean musicUsedGeneral;
+ private static boolean musicEntry(InfoItem item){
+  return item instanceof StreamInfoItem&&!isShort(item)&&item.getUrl()!=null&&videoKey(item).matches("[A-Za-z0-9_-]{11}");
+ }
+ private MusicLane musicLane(String term,String filter){
+  try{return new MusicLane(term,filter,Extractor.searchPage(term,filter));}catch(Exception e){return null;}
+ }
+ private void loadMusic(long ticket,boolean reuse){
+  if(reuse&&!musicCache.isEmpty()){showMusic();return;}
+  List<CompletableFuture<MusicLane>> jobs=new ArrayList<>();
+  for(String term:MUSIC_TERMS)jobs.add(CompletableFuture.supplyAsync(()->{
+   MusicLane lane=musicLane(term,"music_videos");
+   if(lane!=null&&lane.items.stream().filter(MainActivity::musicEntry).count()>=4)return lane;
+   MusicLane alt=musicLane(term,"videos");
+   if(alt==null||alt.items.stream().noneMatch(MainActivity::musicEntry))return lane;
+   if(lane!=null){
+    alt.items.addAll(0,lane.items);
+   }
+   return alt;
+  },discoveryIO));
+  CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
+   if(!valid(ticket))return;
+   if(error!=null){failed(ticket,"추천 음악을 불러오지 못했어.",()->loadLanding(false));return;}
+   List<List<InfoItem>> lanes=new ArrayList<>();musicCache.clear();musicPages.clear();musicUsedGeneral=false;
+   for(var job:jobs){
+    MusicLane lane=job.getNow(null);if(lane==null)continue;
+    List<InfoItem> songs=new ArrayList<>();
+    for(InfoItem item:lane.items)if(musicEntry(item))songs.add(item);
+    lanes.add(songs);if(org.schabi.newpipe.extractor.Page.isValid(lane.next))musicPages.addLast(lane);
+    if("videos".equals(lane.filter)&&!songs.isEmpty())musicUsedGeneral=true;
+   }
+   Set<String> seen=new HashSet<>();
+   int max=0;for(var lane:lanes)max=Math.max(max,lane.size());
+   for(int n=0;n<max;n++)for(var lane:lanes)
+    if(n<lane.size()&&seen.add(videoKey(lane.get(n))))musicCache.add(lane.get(n));
+   if(musicCache.isEmpty())failed(ticket,"추천 음악을 불러오지 못했어.",()->loadLanding(false));
+   else showMusic();
+  }));
+ }
+ private void showMusic(){
+  status.setText(musicUsedGeneral?"추천 음악 · 일반 동영상 포함":"추천 음악");
+  renderMusicBatch(0,0);
+ }
+ private void renderMusicBatch(int first,int emptyPages){
+  int end=Math.min(musicCache.size(),first+20);
+  if(first<end)render(results,musicCache.subList(first,end),null,true,true);
+  if(end<musicCache.size())new AutoTail(results,scroll,tail->{
+   tail.remove();renderMusicBatch(end,emptyPages);
+  });
+  else appendMusicPages(emptyPages);
+ }
+ private void appendMusicPages(int emptyPages){
+  if(musicPages.isEmpty()||emptyPages>=Math.max(3,musicPages.size()))return;
+  new AutoTail(results,scroll,tail->{
+   MusicLane lane=musicPages.peekFirst();
+   if(lane==null){tail.remove();return;}
+   var page=lane.next;
+   discoveryIO.execute(()->{
+    try{
+     var data=Extractor.more(lane.term,lane.filter,page);
+     ui.post(()->{
+      if(!tail.alive()||tab!=MUSIC||musicPages.peekFirst()!=lane)return;
+      tail.remove();musicPages.removeFirst();
+      if(nextDistinct(page,data.getNextPage())){lane.next=data.getNextPage();musicPages.addLast(lane);}
+      Set<String> seen=videoKeys(musicCache);
+      List<InfoItem> more=new ArrayList<>();
+      for(InfoItem item:data.getItems())if(musicEntry(item)&&seen.add(videoKey(item)))more.add(item);
+      int first=musicCache.size();musicCache.addAll(more);renderMusicBatch(first,more.isEmpty()?emptyPages+1:0);
+     });
+    }catch(Exception e){ui.post(tail::failed);}
+   });
+  });
+ }
+ private void loadHome(long token,boolean reuse){
+  if(reuse&&!cachedHome.isEmpty()){showHomeList(token);return;}
+  List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
+  for(String term:HOME_TERMS)jobs.add(CompletableFuture.supplyAsync(()->{
+   try{return Extractor.searchPage(term,"videos");}catch(Exception e){return null;}
+  },discoveryIO));
+  CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
+   if(!valid(token)||error!=null)return;
+   List<List<InfoItem>> lanes=new ArrayList<>();homePages.clear();
+   for(int j=0;j<jobs.size();j++){
+    var data=jobs.get(j).getNow(null);
+    if(data==null)continue;
+    List<InfoItem> entries=new ArrayList<>();
+    for(InfoItem item:data.getRelatedItems()){
+     if(item instanceof StreamInfoItem&&!isShort(item))entries.add(item);
+     if(entries.size()>=4)break;
+    }
+    lanes.add(entries);
+    if(data.hasNextPage())homePages.put(HOME_TERMS[j],data.getNextPage());
+   }
+   List<InfoItem> ordered=new ArrayList<>();
+   for(int index=0;index<4;index++)for(List<InfoItem> lane:lanes)if(index<lane.size())ordered.add(lane.get(index));
+   cachedHome.clear();cachedHome.addAll(distinct(ordered));
+   if(cachedHome.isEmpty())failed(token,"추천 영상을 불러오지 못했어.",()->loadLanding(false));
+   else showHomeList(token);
+  }));
+ }
+ private void showHomeList(long token){
+  status.setText("추천 영상 · 주제별");
+  addFollowHome();
+  render(results,cachedHome,null,false,true);
+  appendHomePages(0);
+ }
+ private void appendHomePages(int blanks){
+  if(homePages.isEmpty()||blanks>=3)return;
+  new AutoTail(results,scroll,tail->{
+   if(homePages.isEmpty()){tail.remove();return;}
+   String term=homePages.keySet().iterator().next();var page=homePages.get(term);
+   discoveryIO.execute(()->{
+    try{
+     var data=Extractor.more(term,"videos",page);
+     ui.post(()->{
+      if(!tail.alive())return;
+      tail.remove();homePages.remove(term);
+      if(nextDistinct(page,data.getNextPage()))homePages.put(term,data.getNextPage());
+      Set<String> already=videoKeys(cachedHome);
+      List<InfoItem> extra=new ArrayList<>();
+      for(InfoItem item:data.getItems())if(item instanceof StreamInfoItem&&!isShort(item)&&already.add(videoKey(item)))extra.add(item);
+      cachedHome.addAll(extra);render(results,extra,null,false,true);appendHomePages(extra.isEmpty()?blanks+1:0);
+     });
+    }catch(Exception e){ui.post(tail::failed);}
+   });
+  });
+ }
+ private void renderRelated(LinearLayout dest,List<InfoItem> data,int start,boolean audio){
+  int end=Math.min(data.size(),start+20);
+  if(start>=end)return;
+  render(dest,data.subList(start,end),null,audio,false);
+  if(end<data.size())new AutoTail(dest,watchScroll,tail->{
+   tail.remove();renderRelated(dest,data,end,audio);
+  });
+ }
+ private boolean nearEnd(ScrollView v){
+  View child=v.getChildCount()==0?null:v.getChildAt(0);
+  return child!=null&&v.getHeight()>0&&child.getHeight()>0
+      &&child.getHeight()-v.getHeight()-v.getScrollY()<=dp(210);
+ }
+ private AutoTail tailAt(LinearLayout list){
+  int n=list.getChildCount();if(n==0)return null;
+  Object tag=list.getChildAt(n-1).getTag();return tag instanceof AutoTail t?t:null;
+ }
+ private void considerTail(LinearLayout list,boolean swipe){
+  AutoTail tail=tailAt(list);if(tail!=null)tail.consider(swipe);
+ }
+ private final class AutoTail {
+  final LinearLayout list;final ScrollView viewport;final TextView marker;
+  final java.util.function.Consumer<AutoTail> requestNext;
+  boolean loading,error;
+  long retryAfter;
+  AutoTail(LinearLayout list,ScrollView viewport,java.util.function.Consumer<AutoTail> requestNext){
+   this.list=list;this.viewport=viewport;this.requestNext=requestNext;
+   marker=label("",13,muted);marker.setGravity(Gravity.CENTER);marker.setTag(this);marker.setVisibility(View.GONE);
+   list.addView(marker,new LinearLayout.LayoutParams(-1,dp(38)));
+   // Also handle a first page shorter than the viewport.
+   viewport.postDelayed(()->consider(false),100);
+  }
+  boolean alive(){return !isDestroyed()&&marker.getParent()==list;}
+  void consider(boolean swipe){
+   if(!alive()||loading||!viewport.isShown()||drawer!=null||settingsPage!=null||commentSheet!=null||!nearEnd(viewport)
+       ||error&&(!swipe||SystemClock.elapsedRealtime()<retryAfter))return;
+   loading=true;error=false;marker.setText("다음 영상 불러오는 중…");marker.setVisibility(View.VISIBLE);
+   requestNext.accept(this);
+  }
+  void remove(){list.removeView(marker);}
+  void failed(){
+   if(!alive())return;
+   loading=false;error=true;retryAfter=SystemClock.elapsedRealtime()+1000;
+   marker.setText("불러오지 못했어. 다시 쓸어 올려 줘.");
+  }
+ }
+ private static String videoKey(InfoItem item){
+  String url=item.getUrl(),id=item instanceof StreamInfoItem?shortVideoKey(url):"";
+  return id.matches("[A-Za-z0-9_-]{11}")?id:Objects.toString(url,item.getName());
+ }
+ private static Set<String> videoKeys(List<? extends InfoItem> items){
+  Set<String> keys=new HashSet<>();for(InfoItem x:items)keys.add(videoKey(x));return keys;
+ }
+ private static boolean nextDistinct(org.schabi.newpipe.extractor.Page old,org.schabi.newpipe.extractor.Page page){
+  return org.schabi.newpipe.extractor.Page.isValid(page)
+      &&!(Objects.equals(old.getUrl(),page.getUrl())&&Objects.equals(old.getId(),page.getId())
+           &&Objects.equals(old.getIds(),page.getIds())&&Arrays.equals(old.getBody(),page.getBody()));
+ }
+ private void explore(){
+  if(drawer!=null){closeDrawer();return;}
+  if(settingsPage!=null){closeSettings();return;}
+  hideKeyboard();
+  FrameLayout cover=new FrameLayout(this);
+  cover.setBackgroundColor(0x92000000);cover.setElevation(dp(18));cover.setOnClickListener(v->closeDrawer());
+  int width=Math.min(312,getResources().getConfiguration().screenWidthDp*80/100);
+  LinearLayout panelView=column();panelView.setOnClickListener(v->{});
+  GradientDrawable backdrop=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff201f26,0xff17171c});
+  float radius=dp(23);backdrop.setCornerRadii(new float[]{0,0,radius,radius,radius,radius,0,0});
+  panelView.setBackground(backdrop);panelView.setClipToOutline(true);
+  cover.addView(panelView,new FrameLayout.LayoutParams(dp(width),-1,Gravity.START));
+  panelView.setPadding(dp(13),dp(8),dp(13),dp(8));
+  if(Build.VERSION.SDK_INT>=35)panelView.setOnApplyWindowInsetsListener((v,insets)->{
+   var i=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+   v.setPadding(dp(13)+i.left,dp(8)+i.top,dp(13),dp(8)+i.bottom);return insets;
+  });
+  LinearLayout title=row();title.setPadding(dp(9),0,0,0);
+  TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);
+  title.addView(brand,new LinearLayout.LayoutParams(0,dp(49),1));brand.setGravity(Gravity.CENTER_VERTICAL);
+  title.addView(topIcon(NavIcon.CLOSE,"메뉴 닫기",this::closeDrawer),new LinearLayout.LayoutParams(dp(45),dp(45)));
+  panelView.addView(title);
+  ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
+  panelView.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout links=column();scroll.addView(links);
+  drawerGroup(links,"바로가기");
+  drawerLink(links,0,"홈",tab==HOME&&!browsingLive&&!browsingHype&&!browsingFollows&&!channelOpen,()->selectTab(HOME));
+  drawerLink(links,1,"쇼츠",tab==SHORTS,()->selectTab(SHORTS));
+  drawerLink(links,2,"뮤직",tab==MUSIC,()->selectTab(MUSIC));
+  drawerGroup(links,"둘러보기");
+  drawerLink(links,NavIcon.FOLLOWS,"구독 영상",browsingFollows,this::openFollows);
+  drawerLink(links,NavIcon.GAME,"게임",false,()->openBrowse("게임"));
+  drawerLink(links,NavIcon.FILM,"영화 및 쇼",false,()->openBrowse("영화 예고"));
+  drawerLink(links,NavIcon.PODCAST,"팟캐스트",false,()->openBrowse("한국 팟캐스트"));
+  drawerLink(links,NavIcon.HYPE,"하이프 순위",browsingHype,this::openHype);
+  drawerLink(links,NavIcon.LIVE,"라이브 전체보기",browsingLive,()->openLive(null));
+  drawerGroup(links,"보관함");
+  drawerLink(links,NavIcon.HISTORY,"시청 기록",false,()->selectTab(LIBRARY));
+  drawerLink(links,NavIcon.DOWNLOAD,"다운로드",false,()->{selectTab(LIBRARY);library(true);});
+  View divider=new View(this);divider.setBackgroundColor(0xff37343e);
+  panelView.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+  LinearLayout footer=row();footer.setPadding(dp(4),dp(5),0,0);panelView.addView(footer);
+  footer.addView(topIcon(NavIcon.SETTINGS,"설정",()->{closeDrawer();openSettings();}),
+      new LinearLayout.LayoutParams(dp(48),dp(48)));
+  drawer=cover;scene.addView(cover,new FrameLayout.LayoutParams(-1,-1));panelView.requestApplyInsets();
+  panelView.setTranslationX(-dp(width));panelView.animate().translationX(0).setDuration(190).start();
+ }
+ private void drawerGroup(LinearLayout links,String name){
+  TextView caption=label(name,12,0xffbcb7c7);caption.setTypeface(null,Typeface.BOLD);
+  caption.setPadding(dp(11),dp(10),0,dp(4));links.addView(caption);
+ }
+ private void drawerLink(LinearLayout links,int icon,String name,boolean active,Runnable action){
+  int tone=active?0xffffa3b5:ink;TextView link=label(name,15,tone);link.setGravity(Gravity.CENTER_VERTICAL);
+  NavIcon glyph=new NavIcon(icon,tone);glyph.setBounds(0,0,dp(21),dp(21));
+  link.setCompoundDrawables(glyph,null,null,null);link.setCompoundDrawablePadding(dp(13));
+  link.setPadding(dp(11),0,dp(9),0);link.setSingleLine();link.setEllipsize(TextUtils.TruncateAt.END);
+  if(active)link.setTypeface(null,Typeface.BOLD);
+  setIconRipple(link,active?0xff3a2c36:Color.TRANSPARENT,14);link.setSelected(active);
+  links.addView(link,new LinearLayout.LayoutParams(-1,dp(48)));link.setFocusable(true);
+  link.setOnClickListener(v->{closeDrawer();action.run();});
+ }
+ private void closeDrawer(){if(drawer!=null){scene.removeView(drawer);drawer=null;}}
+ private static final int FOLLOW_NOTICE_REQUEST=902;
+ private void openFollows(){
+  followFeedDirty=false;long token=++request;channelOpen=false;browsingHype=false;browsingLive=false;browsingFollows=true;tab=HOME;
+  hideKeyboard();query.setText("");startFeed("구독한 채널의 영상만 모아보기");topics.removeAllViews();
+  List<FollowStore.Channel> channels=FollowStore.all(this);
+  button(topics,"새로고침",this::openFollows,false);
+  button(topics,FollowStore.alerts(this)&&FollowJob.permitted(this)?"새 영상 알림 켜짐":"새 영상 알림",this::toggleFollowAlerts,false);
+  if(channels.isEmpty()){
+   followHeading(results,"아직 구독한 채널이 없어");
+   TextView note=label("영상의 채널 프로필을 눌러 채널로 이동한 뒤 ‘구독’을 누르면 여기에 새 영상이 모여.",14,muted);
+   note.setPadding(dp(14),0,dp(14),dp(10));results.addView(note);return;
+  }
+  HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+  LinearLayout bar=row();strip.addView(bar);results.addView(strip);
+  for(var ch:channels)button(bar,ch.name,()->openChannel(ch.url(),ch.name),false);
+  LinearLayout listing=column();results.addView(listing);
+  followHeading(listing,"새 영상 불러오는 중…");
+  discoveryIO.submit(()->{
+   try{
+    List<FollowFeed.Post> posts=FollowFeed.latest(channels);
+    ui.post(()->{
+     if(!valid(token)||!browsingFollows||listing.getParent()!=results)return;
+     listing.removeAllViews();
+     if(posts.isEmpty()){followHeading(listing,"공개된 새 영상이 없어");return;}
+     showFollowBatch(listing,posts,0,followReel(posts));
+    });
+   }catch(Exception e){ui.post(()->{
+    if(!valid(token)||listing.getParent()!=results)return;
+    listing.removeAllViews();followHeading(listing,"구독 채널 영상을 불러오지 못했어");
+   });}
+  });
+ }
+ private void toggleFollowAlerts(){
+  if(FollowStore.alerts(this)&&FollowJob.permitted(this)){
+   FollowStore.setAlerts(this,false);FollowJob.schedule(this);openFollows();return;
+  }
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+   requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},FOLLOW_NOTICE_REQUEST);return;
+  }
+  enableFollowAlerts();
+ }
+ private void enableFollowAlerts(){
+  if(!FollowJob.permitted(this)){
+   Toast.makeText(this,"Android 앱 설정에서 알림을 허용해 줘.",Toast.LENGTH_LONG).show();
+   try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}
+   catch(ActivityNotFoundException ignored){}
+   return;
+  }
+  FollowStore.setAlerts(this,true);FollowJob.schedule(this);
+  Toast.makeText(this,"알림을 켰어. 새 영상은 백그라운드에서 주기적으로 확인해.",Toast.LENGTH_SHORT).show();
+  if(browsingFollows)openFollows();
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] perms,int[] grants){
+  super.onRequestPermissionsResult(code,perms,grants);
+  if(code!=FOLLOW_NOTICE_REQUEST)return;
+  if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)enableFollowAlerts();
+  else{FollowStore.setAlerts(this,false);FollowJob.schedule(this);}
+ }
+ private void followHeading(LinearLayout dest,String title){
+  TextView t=label(title,17,ink);t.setTypeface(null,Typeface.BOLD);t.setPadding(dp(14),dp(13),dp(13),dp(5));dest.addView(t);
+ }
+ private List<InfoItem> followReel(List<FollowFeed.Post> posts){
+  List<InfoItem> reel=new ChannelShortQueue("local-subscriptions");
+  for(var post:posts)if(post.shorts){
+   StreamInfoItem item=new StreamInfoItem(0,post.url(),post.title,StreamType.VIDEO_STREAM);
+   item.setShortFormContent(true);item.setUploaderName(post.channel);
+   item.setThumbnails(Collections.singletonList(new Image(post.art(),180,320,Image.ResolutionLevel.MEDIUM)));
+   reel.add(item);
+  }
+  return reel;
+ }
+ private void followCard(LinearLayout dest,FollowFeed.Post post,List<InfoItem> reel){
+  long days=Math.max(0,(System.currentTimeMillis()-post.published)/86400000L);
+  String sub=post.channel+"  ·  "+(days==0?"오늘":days+"일 전")+(post.shorts?"  ·  쇼츠":"");
+  addCard(dest,post.title,sub,post.art(),"",false,false,()->{
+   if(post.shorts)for(int i=0;i<reel.size();i++)if(sameVideo(reel.get(i).getUrl(),post.url())){open(post.url(),false,reel,i);return;}
+   open(post.url(),false,null,-1);
+  });
+ }
+ private void showFollowBatch(LinearLayout listing,List<FollowFeed.Post> posts,int start,List<InfoItem> reel){
+  int end=Math.min(start+24,posts.size());
+  for(int i=start;i<end;i++)followCard(listing,posts.get(i),reel);
+  if(end<posts.size())new AutoTail(results,scroll,tail->{tail.remove();showFollowBatch(listing,posts,end,reel);});
+ }
+ private final LruCache<String,List<InfoItem>> followedRelated=new LruCache<>(6);
+ private void addFollowHome(){
+  List<FollowStore.Channel> channels=FollowStore.all(this);if(channels.isEmpty())return;
+  LinearLayout panel=column();results.addView(panel,0);
+  discoveryIO.submit(()->{
+   try{
+    List<FollowFeed.Post> posts=FollowFeed.latest(channels);
+    if(posts.isEmpty())return;
+    ui.post(()->{
+     if(isDestroyed()||panel.getParent()!=results)return;
+     LinearLayout line=row();panel.addView(line);TextView header=label("구독 채널 새 영상",17,ink);
+     header.setTypeface(null,Typeface.BOLD);header.setPadding(dp(14),0,0,0);
+     line.addView(header,new LinearLayout.LayoutParams(0,-2,1));button(line,"구독 영상",this::openFollows,false);
+     List<InfoItem> reel=followReel(posts);
+     for(int i=0;i<Math.min(posts.size(),4);i++)followCard(panel,posts.get(i),reel);
+    });
+    FollowFeed.Post seed=posts.stream().filter(x->!x.shorts).findFirst().orElse(posts.get(0));
+    List<InfoItem> suggestions=followedRelated.get(seed.id);
+    if(suggestions==null){
+     List<InfoItem> similar;
+     try{similar=distinct(streamWarmup.get(seed.url()).getRelatedItems());}
+     catch(Exception e){similar=Collections.emptyList();}
+     Set<String> used=new HashSet<>();for(var post:posts)used.add(post.id);
+     List<InfoItem> shortlist=new ArrayList<>();
+     for(InfoItem item:similar)if(item instanceof StreamInfoItem&&!isShort(item)&&used.add(videoKey(item))){
+      shortlist.add(item);if(shortlist.size()==3)break;
+     }
+     suggestions=shortlist;followedRelated.put(seed.id,suggestions);
+    }
+    final List<InfoItem> picked=suggestions;
+    if(!picked.isEmpty())ui.post(()->{
+     if(!isDestroyed()&&panel.getParent()==results){followHeading(panel,"구독 영상과 비슷한 추천");render(panel,picked,null,false,false);}
+    });
+   }catch(Exception ignored){}
+  });
+ }
+ private void openHype(){
+  long ticket=++request;
+  Locale locale=ContentLocale.current();
+  browsingHype=true;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();query.setText("");
+  startFeed("공식 하이프 순위를 불러오고 있어…");topics.removeAllViews();
+  discoveryIO.submit(()->{
+   try{
+    HypeChart.Listing chart=HypeChart.load(locale);
+    ui.post(()->{if(valid(ticket)&&browsingHype)renderHype(chart,0,locale);});
+   }catch(Exception ignored){
+    ui.post(()->{
+     if(!valid(ticket)||!browsingHype)return;
+     status.setText("이 지역의 공식 하이프 순위를 불러오지 못했어.");
+     LinearLayout actions=row();results.addView(actions);
+     button(actions,"다시 시도",this::openHype,false);
+     button(actions,"유튜브에서 보기",()->openHypeOfficial(locale),false);
+    });
+   }
+  });
+ }
+ private void openHypeOfficial(Locale locale){
+  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(HypeChart.official(locale))));}
+  catch(ActivityNotFoundException e){Toast.makeText(this,"유튜브 페이지를 열 앱이 없어.",Toast.LENGTH_SHORT).show();}
+ }
+ private void renderHype(HypeChart.Listing listing,int page,Locale locale){
+  List<HypeChart.Row> chart=listing.rows;
+  if(!browsingHype)return;
+  results.removeAllViews();topics.removeAllViews();feedY=0;scroll.scrollTo(0,0);
+  status.setText((listing.name.isEmpty()?"공식 하이프 순위":listing.name)+(chart.size()==100?"":" · "+chart.size()+"개 확인"));
+  for(int i=0;i<4;i++){
+   final int target=i,from=1+i*25,to=(i+1)*25;
+   if(chart.stream().noneMatch(x->x.rank>=from&&x.rank<=to))continue;
+   Button b=button(topics,from+"–"+to,()->renderHype(listing,target,locale),false);
+   if(i==page){b.setTextColor(accent);b.setSelected(true);}
+  }
+  LinearLayout toolbar=row();toolbar.setPadding(dp(8),0,dp(8),dp(5));results.addView(toolbar);
+  button(toolbar,"새로고침",this::openHype,false);
+  button(toolbar,"유튜브에서 보기",()->openHypeOfficial(locale),false);
+  for(HypeChart.Row entry:chart){
+   if(entry.rank<=page*25||entry.rank>(page+1)*25)continue;
+   addCard(results,entry.rank+"위  "+entry.title,entry.channel,entry.art(),entry.duration,false,false,
+       ()->open(entry.url(),false,null,-1));
+  }
+ }
+ private void openSettings(){
+  if(settingsPage!=null)return;
+  closeDrawer();hideKeyboard();hideShortSignal();
+  LinearLayout page=column();page.setBackgroundColor(bg);page.setElevation(dp(26));page.setClickable(true);
+  page.setFocusableInTouchMode(true);
+  if(Build.VERSION.SDK_INT>=35)page.setOnApplyWindowInsetsListener((v,insets)->{
+   var bars=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+   v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
+  });
+  settingsPage=page;
+  root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+  scene.addView(page,new FrameLayout.LayoutParams(-1,-1));page.requestFocus();
+  WatchSocial.immersive(this,false);page.requestApplyInsets();
+  LinearLayout top=row();top.setPadding(dp(12),dp(4),dp(16),dp(4));
+  ImageButton back=new ImageButton(this);back.setContentDescription("설정에서 뒤로가기");
+  back.setScaleType(ImageView.ScaleType.FIT_CENTER);back.setPadding(dp(12),dp(12),dp(12),dp(12));
+  back.setBackground(shape(panel,23));back.setImageDrawable(new NavIcon(NavIcon.BACK,ink));
+  back.setOnClickListener(v->closeSettings());top.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  TextView title=label("설정",23,ink);title.setTypeface(null,Typeface.BOLD);title.setPadding(dp(13),0,0,0);
+  top.addView(title);page.addView(top);
+  ScrollView scroll=new ScrollView(this);LinearLayout body=column();body.setPadding(dp(16),dp(4),dp(16),dp(24));
+  scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  settingsSection(body,"영상");
+  final TextView[] video={null};
+  video[0]=settingsRow(body,"기본 영상 화질",VideoModes.LABELS[selected],()->{
+   PanelUi.menu(this,"기본 영상 화질",VideoModes.LABELS,selected,next->{
+    if(next==selected)return;
+    selected=next;getPreferences(0).edit().putInt("video_quality_mode",next).apply();
+    video[0].setText(VideoModes.LABELS[next]);
+    if(watching&&current!=null&&!playingMusic&&!isLive(current))startCurrent(true);
+   },null);
+  });
+  settingsSection(body,"쇼츠");
+  final TextView[] end={null};
+  end[0]=settingsRow(body,"재생이 끝나면",SHORT_END[shortRepeat?0:1],()->{
+   PanelUi.menu(this,"쇼츠 재생이 끝나면",SHORT_END,shortRepeat?0:1,next->{
+    shortRepeat=next==0;getPreferences(0).edit().putBoolean("short_repeat",shortRepeat).apply();
+    end[0].setText(SHORT_END[next]);
+    var p=PlaybackService.player;
+    if(watching&&shortPlayback&&changedPlayback&&p!=null){
+     p.setRepeatMode(shortRepeat?androidx.media3.common.Player.REPEAT_MODE_ONE:androidx.media3.common.Player.REPEAT_MODE_OFF);
+     shortEndPending=!shortRepeat&&p.getPlaybackState()==androidx.media3.common.Player.STATE_ENDED;
+    }
+   },null);
+  });
+  settingsSection(body,"뮤직");
+  settingsRow(body,"음질","자동 최고 · 재생 화면에 현재 음질 표시",null);
+  settingsSection(body,"데이터");
+  settingsRow(body,"시청 기록 지우기","다운로드한 파일은 그대로 유지",()->PanelUi.show(this,
+   new AlertDialog.Builder(this).setTitle("시청 기록 지우기").setMessage("이 앱의 시청 기록만 지울까?")
+    .setNegativeButton("취소",null).setPositiveButton("지우기",(d,w)->{
+     getPreferences(0).edit().remove("history").apply();
+     if(!watching&&tab==LIBRARY)library(false);
+     Toast.makeText(this,"시청 기록을 지웠어.",Toast.LENGTH_SHORT).show();
+    })));
+ }
+ private void settingsSection(LinearLayout body,String name){
+  TextView title=label(name,13,muted);title.setTypeface(null,Typeface.BOLD);
+  title.setPadding(dp(6),dp(15),0,dp(7));body.addView(title);
+ }
+ private TextView settingsRow(LinearLayout body,String name,String value,Runnable click){
+  LinearLayout card=row();card.setPadding(dp(15),dp(10),dp(13),dp(10));card.setMinimumHeight(dp(68));
+  card.setBackground(PanelUi.card(this));body.addView(card,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout text=column();card.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+  TextView title=label(name,16,ink);title.setTypeface(null,Typeface.BOLD);text.addView(title);
+  TextView detail=label(value,13,0xffd3cdec);detail.setPadding(0,dp(3),0,0);text.addView(detail);
+  if(click!=null){
+   TextView arrow=label("›",26,muted);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);card.addView(arrow);
+   card.setFocusable(true);card.setOnClickListener(v->click.run());
+  }
+  return detail;
+ }
+ private void closeSettings(){
+  if(settingsPage==null)return;
+  scene.removeView(settingsPage);settingsPage=null;
+  root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+  WatchSocial.immersive(this,watching&&full&&!isInPictureInPictureMode());
+ }
+  private static boolean isLiveItem(InfoItem item){
+  if(!(item instanceof StreamInfoItem))return false;
+  StreamType t=((StreamInfoItem)item).getStreamType();
+  return t==StreamType.LIVE_STREAM||t==StreamType.AUDIO_LIVE_STREAM;
+ }
+ private void openLive(String term){
+  long token=++request;
+  browsingHype=false;browsingFollows=false;browsingLive=true;channelOpen=false;tab=HOME;refreshNav();
+  startFeed("라이브 방송 불러오는 중…");
+  query.setHint("라이브 검색");query.setText(term==null?"":term);
+  topics.removeAllViews();
+  button(topics,"전체",()->openLive(null),false);
+  button(topics,"뉴스",()->openLive("뉴스 실시간 라이브"),false);
+  button(topics,"음악",()->openLive("lofi radio live"),false);
+  button(topics,"게임",()->openLive("게임 실시간 라이브"),false);
+  livePages.clear();liveSeen.clear();
+  List<String> terms=term==null?Arrays.asList("24시간 라이브","뉴스 실시간 라이브","lofi hip hop radio live","게임 실시간 라이브"):Collections.singletonList(term.contains("라이브")||term.toLowerCase(Locale.ROOT).contains("live")?term:term+" 라이브");
+  List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
+  for(String t:terms)jobs.add(CompletableFuture.supplyAsync(()->{
+   try{return Extractor.searchPage(t,"videos");}catch(Exception e){return null;}
+  },discoveryIO));
+  CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((ignore,error)->ui.post(()->{
+   if(!valid(token)||error!=null)return;
+   List<List<InfoItem>> slots=new ArrayList<>();
+   for(int j=0;j<jobs.size();j++){
+    var info=jobs.get(j).getNow(null);
+    if(info==null)continue;
+    List<InfoItem> group=new ArrayList<>();
+    int limit=term==null?7:24;
+    for(InfoItem item:info.getRelatedItems())if(isLiveItem(item)&&group.size()<limit)group.add(item);
+    slots.add(group);
+    if(info.hasNextPage())livePages.put(terms.get(j),info.getNextPage());
+   }
+   List<InfoItem> ordered=new ArrayList<>();
+   for(int i=0;i<24;i++)for(List<InfoItem> group:slots)if(i<group.size()&&liveSeen.add(group.get(i).getUrl()))ordered.add(group.get(i));
+   status.setText(ordered.isEmpty()?"현재 결과에서 라이브를 찾지 못했어.":term==null?"라이브 전체보기":"라이브 · "+term);
+   render(results,ordered,null,false,true);appendLiveMore(0);
+  }));
+ }
+ private void appendLiveMore(int blanks){
+  if(livePages.isEmpty()||blanks>=3)return;
+  new AutoTail(results,scroll,tail->{
+   if(livePages.isEmpty()){tail.remove();return;}
+   String term=livePages.keySet().iterator().next();var page=livePages.get(term);
+   discoveryIO.execute(()->{
+    try{
+     var result=Extractor.more(term,"videos",page);
+     ui.post(()->{
+      if(!tail.alive())return;
+      tail.remove();livePages.remove(term);
+      if(nextDistinct(page,result.getNextPage()))livePages.put(term,result.getNextPage());
+      List<InfoItem> extra=new ArrayList<>();
+      for(InfoItem item:result.getItems())if(isLiveItem(item)&&liveSeen.add(item.getUrl()))extra.add(item);
+      if(!extra.isEmpty())render(results,extra,null,false,true);
+      appendLiveMore(extra.isEmpty()?blanks+1:0);
+     });
+    }catch(Exception e){ui.post(tail::failed);}
+   });
+  });
+ }
+ private void openBrowse(String term){
+  selectTab(HOME);query.setText(term);listSearch(term,"videos",true,false);
+ }
+ private void landingResult(int mode,List<InfoItem> data){
+  status.setText(mode==SHORTS?"추천 쇼츠":mode==MUSIC?"추천 음악":"추천 영상");
+  render(results,data,mode==SHORTS?data:null,mode==MUSIC,true);
+ }
+ private static List<InfoItem> distinct(List<? extends InfoItem> list){
+  LinkedHashMap<String,InfoItem> m=new LinkedHashMap<>();
+  for(InfoItem item:list)if(item.getUrl()!=null)m.putIfAbsent(item.getUrl(),item);
+  return new ArrayList<>(m.values());
+ }
+ private static boolean isShort(InfoItem item){return item instanceof StreamInfoItem&&(((StreamInfoItem)item).isShortFormContent()||(item.getUrl()!=null&&item.getUrl().contains("/shorts/")));}
+ private void submitSearch(){
+  String value=query.getText().toString().trim();
+  if(value.isEmpty())return;
+  hideKeyboard();
+  if(value.startsWith("https://")){open(value,tab==MUSIC,null,-1);return;}
+  if(browsingLive){openLive(value);return;}
+  listSearch(value,"all",false,false);
+ }
+ private void listSearch(String term,String filter,boolean topic,boolean ignored){
+  browsingHype=false;browsingFollows=false;channelOpen=false;long token=++request;final int mode=tab;
+  startFeed("‘"+term+"’ 검색 중…");
+  if(mode==SHORTS||"shorts".equals(filter)){
+   io.execute(()->{
+    try{
+     List<InfoItem> shorts=ShortsCatalog.search(term);
+     if(shorts.isEmpty())shorts=ShortsCatalog.search(term+" shorts");
+     final List<InfoItem> data=distinct(shorts);
+     ui.post(()->{
+      if(!valid(token))return;
+      status.setText(data.isEmpty()?"해당 쇼츠를 찾지 못했어.":term+" · 쇼츠");
+      if(mode==HOME&&!topic)filters(term);
+      render(results,data,data,false,false);
+     });
+    }catch(Exception e){ui.post(()->failed(token,"쇼츠 검색에 실패했어.",()->listSearch(term,filter,topic,false)));}
+   });
+   return;
+  }
+  io.execute(()->{
+   try{
+    final SearchResult sr=searchResult(term,filter,mode);
+    ui.post(()->{if(valid(token))presentSearch(term,filter,topic,mode,sr,token);});
+   }catch(Exception e){ui.post(()->failed(token,"검색에 실패했어. 잠시 후 다시 시도해 줘.",()->listSearch(term,filter,topic,false)));}
+  });
+ }
+ private static class SearchResult{
+  final org.schabi.newpipe.extractor.search.SearchInfo data;
+  final String filter;
+  final boolean fallback;
+  final List<InfoItem> shortHits;
+  SearchResult(org.schabi.newpipe.extractor.search.SearchInfo d,String f,boolean b){
+   this(d,f,b,Collections.emptyList());
+  }
+  SearchResult(org.schabi.newpipe.extractor.search.SearchInfo d,String f,boolean b,List<InfoItem> hits){
+   data=d;filter=f;fallback=b;shortHits=hits;
+  }
+ }
+ private static SearchResult searchResult(String term,String filter,int mode)throws Exception{
+  if(mode==MUSIC){
+   try{
+    var songs=Extractor.searchPage(term,"music_videos");
+    if(songs.getRelatedItems().stream().filter(x->x instanceof StreamInfoItem).count()>=3)return new SearchResult(songs,"music_videos",false);
+   }catch(Exception ignored){}
+   return new SearchResult(Extractor.searchPage(term,"videos"),"videos",true);
+  }
+  if(mode==SHORTS){
+   var a=Extractor.searchPage(term,"all");
+   if(a.getRelatedItems().stream().noneMatch(MainActivity::isShort))return new SearchResult(Extractor.searchPage(term+" shorts","all"),"all",true);
+   return new SearchResult(a,"all",false);
+  }
+  var regular=Extractor.searchPage(term,filter);
+  if("all".equals(filter)){
+   List<InfoItem> shorts=Collections.emptyList();
+   try{shorts=ShortsCatalog.search(term);}catch(Exception ignored){}
+   if(shorts.isEmpty())try{shorts=ShortsCatalog.search(term+" shorts");}catch(Exception ignored){}
+   return new SearchResult(regular,filter,false,shorts);
+  }
+  return new SearchResult(regular,filter,false);
+ }
+ private void presentSearch(String term,String filter,boolean topic,int mode,SearchResult sr,long token){
+  List<InfoItem> source=distinct(sr.data.getRelatedItems());
+  if(mode==HOME&&"all".equals(filter)&&!sr.shortHits.isEmpty())source=mixResults(source,sr.shortHits);
+  if(mode==HOME&&"videos".equals(filter))source.removeIf(MainActivity::isShort);
+  if(mode==SHORTS)source.removeIf(x->!isShort(x));
+  if(mode==MUSIC)source.removeIf(x->!(x instanceof StreamInfoItem));
+  String searchTitle=(topic?"":"검색 결과 · ")+term;
+  status.setText(sr.fallback&&mode==MUSIC?"뮤직 전용 결과 없음 · 일반 영상 검색":source.isEmpty()?searchTitle+" · 결과 없음":searchTitle);
+  if(!topic&&mode==HOME)filters(term);
+  String suggestion=sr.data.getSearchSuggestion();
+  if(suggestion!=null&&!suggestion.isEmpty()&&!suggestion.equalsIgnoreCase(term)){
+   LinearLayout line=row();results.addView(line);button(line,suggestion+" 검색",()->{query.setText(suggestion);listSearch(suggestion,filter,false,false);},false);
+  }
+  render(results,source,mode==SHORTS?source:null,mode==MUSIC,false);
+  String effective=mode==SHORTS&&sr.fallback?term+" shorts":term;
+  if(sr.data.hasNextPage())addMore(effective,sr.filter,mode,sr.data.getNextPage(),videoKeys(source),0);
+ }
+ private void filters(String term){
+  HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+  LinearLayout bar=row();strip.addView(bar);results.addView(strip);
+  button(bar,"전체",()->listSearch(term,"all",false,false),false);
+  button(bar,"영상",()->listSearch(term,"videos",false,false),false);
+  button(bar,"쇼츠",()->listSearch(term,"shorts",false,false),false);
+  button(bar,"채널",()->listSearch(term,"channels",false,false),false);
+  button(bar,"재생목록",()->listSearch(term,"playlists",false,false),false);
+ }
+ private static List<InfoItem> mixResults(List<InfoItem> main,List<InfoItem> shortHits){
+  Map<String,InfoItem> m=new LinkedHashMap<>();int j=0;
+  for(int i=0;i<main.size();i++){
+   InfoItem item=main.get(i);m.putIfAbsent(item.getUrl(),item);
+   if(i%2==1&&j<Math.min(shortHits.size(),8)){InfoItem shortItem=shortHits.get(j++);m.putIfAbsent(shortItem.getUrl(),shortItem);}
+  }
+  while(j<Math.min(shortHits.size(),8)){InfoItem shortItem=shortHits.get(j++);m.putIfAbsent(shortItem.getUrl(),shortItem);}
+  return new ArrayList<>(m.values());
+ }
+ private void addMore(String term,String filter,int mode,org.schabi.newpipe.extractor.Page page,Set<String> seen,int blanks){
+  if(blanks>=3)return;
+  new AutoTail(results,scroll,tail->io.execute(()->{
+   try{
+    var next=Extractor.more(term,filter,page);
+    List<InfoItem> list=distinct(next.getItems());
+    if(mode==SHORTS)list.removeIf(x->!isShort(x));
+    if(mode==HOME&&"videos".equals(filter))list.removeIf(MainActivity::isShort);
+    if(mode==MUSIC)list.removeIf(x->!(x instanceof StreamInfoItem));
+    ui.post(()->{
+     if(!tail.alive())return;
+     tail.remove();list.removeIf(x->!seen.add(videoKey(x)));
+     render(results,list,mode==SHORTS?list:null,mode==MUSIC,false);
+     android.util.Log.d("TubePaging","search appended "+list.size()+" item(s)");
+     if(nextDistinct(page,next.getNextPage()))addMore(term,filter,mode,next.getNextPage(),seen,list.isEmpty()?blanks+1:0);
+    });
+   }catch(Exception e){ui.post(tail::failed);}
+  }));
+ }
+ private void openCollection(String url,String title,boolean playlist){
+  if(!playlist){openChannel(url,title);return;}
+  long token=++request;startFeed(title+" · 불러오는 중…");
+  io.execute(()->{
+   try{
+    List<InfoItem> items=new ArrayList<>(playlist?Extractor.playlist(url):Extractor.channel(url));
+    ui.post(()->{if(valid(token)){status.setText(items.isEmpty()?title+" · 영상 없음":title);render(results,items,null,false,false);}});
+   }catch(Exception e){ui.post(()->failed(token,"목록을 열 수 없어.",()->openCollection(url,title,playlist)));}
+  });
+ }
+ private ImageView avatar(int size){
+  ImageView picture=new ImageView(this);
+  picture.setBackground(shape(panel,size/2));picture.setClipToOutline(true);
+  picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  resetAvatar(picture);return picture;
+ }
+ private void resetAvatar(ImageView picture){
+  picture.setTag(null);picture.setImageResource(android.R.drawable.ic_menu_myplaces);
+ }
+ private ImageView creatorRow(LinearLayout target,TextView name,boolean overlay){
+  LinearLayout r=row();r.setPadding(0,dp(3),0,dp(4));
+  target.addView(r,new LinearLayout.LayoutParams(-1,-2));
+  int size=overlay?32:36;ImageView picture=avatar(size);r.addView(picture,new LinearLayout.LayoutParams(dp(size),dp(size)));
+  picture.setContentDescription("제작자 프로필");
+  LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);right.leftMargin=dp(8);
+  name.setGravity(Gravity.CENTER_VERTICAL);name.setPadding(0,0,0,0);name.setTypeface(null,Typeface.BOLD);r.addView(name,right);
+  r.setFocusable(true);r.setOnClickListener(v->openCreator());picture.setOnClickListener(v->openCreator());name.setOnClickListener(v->openCreator());
+  name.setMaxLines(1);name.setEllipsize(TextUtils.TruncateAt.END);
+  Button follow=followPill(r,overlay);
+  if(overlay)shortFollow=follow;else watchFollow=follow;
+  return picture;
+ }
+ private Button followPill(LinearLayout target,boolean overlay){
+  Button b=button(target,"구독",()->{},false);
+  b.setTextSize(overlay?12:13);b.setSingleLine(true);b.setMinHeight(0);b.setMinimumHeight(0);
+  b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  b.setStateListAnimator(null);b.setMinWidth(dp(56));
+  LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)b.getLayoutParams();
+  lp.height=dp(48);lp.leftMargin=dp(7);lp.rightMargin=0;lp.topMargin=0;lp.bottomMargin=0;
+  b.setVisibility(View.GONE);return b;
+ }
+ private void bindFollow(Button b,String id,String name,String avatar,StreamInfo owner){
+  if(!FollowStore.valid(id)){b.setVisibility(View.GONE);b.setOnClickListener(null);return;}
+  boolean followed=FollowStore.has(this,id);
+  b.setVisibility(View.VISIBLE);b.setText(followed?"구독 중":"구독");
+  b.setTextColor(followed?ink:bg);
+  b.setContentDescription((followed?"구독 중: ":"구독: ")+name);
+  android.graphics.drawable.Drawable face=shape(followed?0xff363636:ink,18);
+  b.setBackground(new android.graphics.drawable.RippleDrawable(
+      android.content.res.ColorStateList.valueOf(followed?0x2affffff:0x28000000),
+      new android.graphics.drawable.InsetDrawable(face,0,dp(5),0,dp(5)),
+      new android.graphics.drawable.InsetDrawable(shape(Color.WHITE,18),0,dp(5),0,dp(5))));
+  b.setPadding(dp(13),0,dp(13),0);
+  b.setOnClickListener(v->{
+   if(owner!=null&&(owner!=current||!watching))return;
+   if(FollowStore.has(this,id))FollowStore.remove(this,id);
+   else if(!FollowStore.add(this,id,name,avatar)){
+    Toast.makeText(this,"구독은 최대 50개까지 저장할 수 있어.",Toast.LENGTH_SHORT).show();return;
+   }
+   FollowJob.schedule(this);
+   if(owner!=null){
+    followFeedDirty=browsingFollows;bindPlaybackFollow(id,name,avatar,owner);
+   }else{
+    bindFollow(b,id,name,avatar,null);
+    if(current!=null&&id.equals(playingFollowId))bindPlaybackFollow(id,name,avatar,current);
+   }
+  });
+ }
+ private void bindPlaybackFollow(String id,String name,String avatar,StreamInfo owner){
+  playingFollowId=id;
+  bindFollow(watchFollow,id,name,avatar,owner);bindFollow(shortFollow,id,name,avatar,owner);
+ }
+ private static String channelId(String url){
+  if(url==null||url.isEmpty())return null;
+  Uri uri=Uri.parse(url);String host=uri.getHost();List<String> parts=uri.getPathSegments();
+  if(host!=null&&(host.equals("youtube.com")||host.endsWith(".youtube.com"))&&parts.size()>=2
+      &&"channel".equals(parts.get(0))&&FollowStore.valid(parts.get(1)))return parts.get(1);
+  return null;
+ }
+ private void showCreator(StreamInfo i){
+  String url=i.getUploaderUrl(), name=i.getUploaderName();
+  name=name==null||name.isEmpty()?"제작자 정보 없음":name;
+  localizedCreator=null;byline.setText(name);fullChannel.setText(name);
+  String image=thumb(i.getUploaderAvatars());
+  if(!image.isEmpty()){loadThumbnail(creatorAvatar,image);loadThumbnail(shortAvatar,image);}
+  if(url==null||url.isEmpty())return;
+  final String knownName=name;
+  bindPlaybackFollow(channelId(url),knownName,image,i);
+  final long ticket=series;
+  discoveryIO.submit(()->{
+   try{
+    var profile=getChannel(url);
+    final String photo=thumb(profile.getAvatars());
+    ui.post(()->{
+     if(isDestroyed()||ticket!=series||current!=i)return;
+      if(profile.getName()!=null&&!profile.getName().trim().isEmpty()){
+       localizedCreator=profile.getName();byline.setText(localizedCreator);fullChannel.setText(localizedCreator);
+       if(changedPlayback){PlaybackService.artist=localizedCreator;updateMini();}
+      }
+     if(!photo.isEmpty()){loadThumbnail(creatorAvatar,photo);loadThumbnail(shortAvatar,photo);}
+     if(FollowStore.valid(profile.getId()))bindPlaybackFollow(profile.getId(),
+         localizedCreator==null?knownName:localizedCreator,photo.isEmpty()?image:photo,i);
+    });
+   }catch(Exception ignored){}
+  });
+ }
+ private void openCreator(){
+  if(current==null||current.getUploaderUrl()==null||current.getUploaderUrl().isEmpty())return;
+  openChannel(current.getUploaderUrl(),current.getUploaderName());
+ }
+ private org.schabi.newpipe.extractor.channel.ChannelInfo getChannel(String url)throws Exception{
+  var existing=creatorCache.get(url);
+  if(existing!=null)return existing;
+  var found=org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(ContentLocale.YOUTUBE,url);
+  creatorCache.put(url,found);return found;
+ }
+ private void openChannel(String url,String name){
+  long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;
+  startFeed((name==null?"채널":name)+" · 불러오는 중…");
+  discoveryIO.execute(()->{
+   try{
+    var channel=getChannel(url);
+    ui.post(()->{if(valid(ticket))channelTab(channel,false);});
+   }catch(Exception e){ui.post(()->failed(ticket,"채널을 불러오지 못했어.",()->openChannel(url,name)));}
+  });
+ }
+ private void channelTab(org.schabi.newpipe.extractor.channel.ChannelInfo channel,boolean shorts){
+  long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;channelShortOwner=shorts?channel.getId():null;startFeed(shorts?"쇼츠":"동영상");
+  LinearLayout section=row();section.setPadding(dp(14),dp(8),dp(12),dp(11));
+  ImageView profile=avatar(64);section.addView(profile,new LinearLayout.LayoutParams(dp(64),dp(64)));loadThumbnail(profile,thumb(channel.getAvatars()));
+  LinearLayout name=column();name.setPadding(dp(12),0,0,0);section.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+  TextView title=label(channel.getName(),21,ink);title.setTypeface(null,Typeface.BOLD);name.addView(title);
+  TextView followers=label("",13,muted);followers.setVisibility(View.GONE);name.addView(followers);
+  showSubscribers(channel,followers);
+  bindFollow(followPill(section,false),channel.getId(),channel.getName(),thumb(channel.getAvatars()),null);
+  results.addView(section);
+  LinearLayout pills=row();results.addView(pills);button(pills,"동영상",()->channelTab(channel,false),false).setTextColor(shorts?ink:accent);
+  button(pills,"쇼츠",()->channelTab(channel,true),false).setTextColor(shorts?accent:ink);
+  String type=shorts?"shorts":"videos";
+  var tabItem=channel.getTabs().stream().filter(t->t.getContentFilters().contains(type)).findFirst().orElse(null);
+  if(tabItem==null){status.setText(shorts?"게시된 쇼츠가 없어.":"게시된 일반 영상이 없어.");return;}
+  discoveryIO.execute(()->{
+   try{
+    var data=org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(ContentLocale.YOUTUBE,tabItem);
+    List<InfoItem> items=new ArrayList<>(data.getRelatedItems());
+    filterChannelItems(items,shorts,tabItem.getId());
+    ui.post(()->{
+     if(!valid(ticket))return;
+     status.setText(items.isEmpty()?"표시할 영상이 없어.":shorts?"채널 쇼츠":"채널 동영상");
+     render(results,items,shorts?items:null,false,false);
+     if(data.hasNextPage())channelMore(tabItem,data.getNextPage(),shorts,videoKeys(items),0);
+    });
+   }catch(Exception e){ui.post(()->failed(ticket,"채널 목록을 불러오지 못했어.",()->channelTab(channel,shorts)));}
+  });
+ }
+ private void showSubscribers(org.schabi.newpipe.extractor.channel.ChannelInfo channel,TextView view){
+  // NewPipe's counter parser handles English K/M suffixes but misreads e.g. Korean "12.9만".
+  String id=channel.getId();
+  if(id==null||!id.matches("UC[A-Za-z0-9_-]{22}"))return;
+  Long cached=subscriberCache.get(id);
+  if(cached!=null){setSubscribers(view,cached);return;}
+  if("en".equals(ContentLocale.current().getLanguage())){
+   long n=channel.getSubscriberCount();subscriberCache.put(id,n);setSubscribers(view,n);return;
+  }
+  discoveryIO.submit(()->{
+   try{
+    var raw=org.schabi.newpipe.extractor.ServiceList.YouTube.getChannelExtractor("https://www.youtube.com/channel/"+id);
+    raw.forceLocalization(new Localization("en"));raw.fetchPage();
+    long n=raw.getSubscriberCount();subscriberCache.put(id,n);
+    ui.post(()->{if(!isDestroyed())setSubscribers(view,n);});
+   }catch(Exception ignored){}
+  });
+ }
+ private void setSubscribers(TextView view,long n){
+  if(n<0)return;
+  view.setText("구독자 "+WatchSocial.compact(n)+"명");view.setVisibility(View.VISIBLE);
+ }
+ private void channelMore(org.schabi.newpipe.extractor.linkhandler.ListLinkHandler tabItem,org.schabi.newpipe.extractor.Page page,boolean shorts,Set<String> seen,int blanks){
+  if(blanks>=3)return;
+  new AutoTail(results,scroll,tail->discoveryIO.submit(()->{
+   try{
+    var delta=org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getMoreItems(ContentLocale.YOUTUBE,tabItem,page);
+    List<InfoItem> items=new ArrayList<>(delta.getItems());filterChannelItems(items,shorts,tabItem.getId());
+    ui.post(()->{
+     if(!tail.alive())return;
+     tail.remove();items.removeIf(x->!seen.add(videoKey(x)));
+     render(results,items,shorts?items:null,false,false);
+     if(nextDistinct(page,delta.getNextPage()))channelMore(tabItem,delta.getNextPage(),shorts,seen,items.isEmpty()?blanks+1:0);
+    });
+   }catch(Exception e){ui.post(tail::failed);}
+  }));
+ }
+ private static void filterChannelItems(List<InfoItem> items,boolean shorts,String owner){
+  items.removeIf(x->{
+   if(!(x instanceof StreamInfoItem s)||shorts!=isShort(x))return true;
+   String url=s.getUploaderUrl();
+   if(url==null||url.isEmpty())return false; // The tab already establishes provenance.
+   String path=Uri.parse(url).getPath();
+   if(path==null||!path.startsWith("/channel/"))return false;
+   String id=path.substring("/channel/".length()).split("/",2)[0];
+   return id.matches("UC[A-Za-z0-9_-]{22}")&&!id.equals(owner);
+  });
+ }
+ private static final class ChannelShortQueue extends ArrayList<InfoItem>{
+  final String owner;
+  ChannelShortQueue(String owner){this.owner=owner;}
+ }
+ private void render(LinearLayout dest,List<? extends InfoItem> list,List<InfoItem> reel,boolean audio,boolean big){
+  if(reel!=null&&!audio){renderShortGrid(dest,list);return;}
+  List<InfoItem> shorts=new ArrayList<>();
+  if(!audio)for(InfoItem candidate:list)if(isShort(candidate))shorts.add(candidate);
+  boolean renderedShorts=false;
+  int limit=Math.min(30,list.size());
+  for(int i=0;i<limit;i++){
+   final InfoItem item=list.get(i);
+   boolean video=item instanceof StreamInfoItem;
+   if(video&&!audio&&isShort(item)){
+    if(!renderedShorts){renderShortGrid(dest,shorts);renderedShorts=true;}
+    continue;
+   }
+   String type=item.getInfoType().name();
+   boolean channel="CHANNEL".equals(type),playlist="PLAYLIST".equals(type);
+   if(!video&&!channel&&!playlist)continue;
+   StreamInfoItem s=video?(StreamInfoItem)item:null;
+   String sub=video?(s.getUploaderName()==null?"":s.getUploaderName()):channel?"채널":"재생목록";
+   String duration=isLiveItem(item)?"LIVE":s!=null&&s.getDuration()>0?formatDuration(s.getDuration()):"";
+   addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,()->{
+    if(video)open(item.getUrl(),audio,null,-1);
+    else openCollection(item.getUrl(),item.getName(),playlist);
+   });
+  }
+ }
+ private final class ShortsTiles {
+  final LinearLayout grid=column();
+  final ArrayList<InfoItem> queue=channelOpen&&channelShortOwner!=null?new ChannelShortQueue(channelShortOwner):new ArrayList<>();
+  LinearLayout partial;
+  View gap;
+  ShortsTiles(){grid.setTag(this);grid.setPadding(dp(10),dp(3),dp(10),0);}
+  void add(StreamInfoItem item){
+   for(InfoItem previous:queue)if(sameVideo(previous.getUrl(),item.getUrl()))return;
+   int index=queue.size();queue.add(item);
+   boolean left=index%2==0;
+   if(left){partial=row();partial.setGravity(Gravity.TOP);grid.addView(partial);}
+   else if(gap!=null){partial.removeView(gap);gap=null;}
+   View tile=shortTile(item,()->open(item.getUrl(),false,queue,index));
+   LinearLayout.LayoutParams shape=new LinearLayout.LayoutParams(0,-2,1);
+   if(left)shape.rightMargin=dp(7);
+   partial.addView(tile,shape);
+   if(left){gap=new View(MainActivity.this);partial.addView(gap,new LinearLayout.LayoutParams(0,1,1));}
+  }
+ }
+ private void renderShortGrid(LinearLayout dest,List<? extends InfoItem> entries){
+  ShortsTiles tiles=null;
+  View last=dest.getChildCount()==0?null:dest.getChildAt(dest.getChildCount()-1);
+  if(last!=null&&last.getTag() instanceof ShortsTiles)tiles=(ShortsTiles)last.getTag();
+  if(tiles==null){tiles=new ShortsTiles();dest.addView(tiles.grid,new LinearLayout.LayoutParams(-1,-2));}
+  int added=0;
+  for(InfoItem item:entries){
+   if(!(item instanceof StreamInfoItem)||!isShort(item))continue;
+   tiles.add((StreamInfoItem)item);
+   if(++added==30&&!(tiles.queue instanceof ChannelShortQueue))break;
+  }
+  if(tiles.queue.isEmpty())dest.removeView(tiles.grid);
+ }
+ private View shortTile(StreamInfoItem item,Runnable click){
+  LinearLayout tile=column();tile.setPadding(0,0,0,dp(12));
+  tile.setFocusable(true);tile.setOnClickListener(v->click.run());
+  tile.setContentDescription(item.getName());
+  FrameLayout poster=new FrameLayout(this){
+   @Override protected void onMeasure(int w,int h){
+    int px=View.MeasureSpec.getSize(w);
+    if(px>0&&View.MeasureSpec.getMode(w)!=View.MeasureSpec.UNSPECIFIED)
+     h=View.MeasureSpec.makeMeasureSpec(Math.min(dp(490),Math.round(px*1.50f)),View.MeasureSpec.EXACTLY);
+    super.onMeasure(w,h);
+   }
+  };
+  poster.setBackground(shape(0xff232229,10));poster.setClipToOutline(true);
+  tile.addView(poster,new LinearLayout.LayoutParams(-1,-2));
+  ImageView art=new ImageView(this);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  poster.addView(art,new FrameLayout.LayoutParams(-1,-1));
+  loadThumbnail(art,thumb(item.getThumbnails()));
+  TextView title=label(item.getName(),15,ink);
+  title.setTypeface(null,Typeface.BOLD);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
+  title.setPadding(dp(9),dp(20),dp(9),dp(8));
+  title.setShadowLayer(dp(2),0,dp(1),0xc0000000);
+  title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xe9000000}));
+  poster.addView(title,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+  String who=item.getUploaderName();
+  if("쇼츠".equals(who))who=null;
+  String extra=item.getViewCount()>0?"조회수 "+WatchSocial.compact(item.getViewCount())+"회":item.getShortDescription();
+  String date=item.getTextualUploadDate();
+  if(item.getViewCount()>0&&date!=null&&!date.isEmpty())extra+=" · "+date;
+  if((who!=null&&!who.isEmpty())||(extra!=null&&!extra.isEmpty())){
+   LinearLayout meta=row();meta.setPadding(0,dp(6),0,0);tile.addView(meta);
+   String avatarUrl=thumb(item.getUploaderAvatars());
+   if(!avatarUrl.isEmpty()){
+    ImageView face=avatar(29);LinearLayout.LayoutParams facePlace=new LinearLayout.LayoutParams(dp(29),dp(29));
+    facePlace.rightMargin=dp(6);meta.addView(face,facePlace);loadThumbnail(face,avatarUrl);
+   }
+   LinearLayout texts=column();meta.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+   if(who!=null&&!who.isEmpty()){
+    TextView name=label(who,12,ink);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);texts.addView(name);
+   }
+   if(extra!=null&&!extra.isEmpty()){
+    TextView datum=label(extra,11,muted);datum.setSingleLine();datum.setEllipsize(TextUtils.TruncateAt.END);texts.addView(datum);
+   }
+  }
+  return tile;
+ }
+ private String formatDuration(long t){return t>=3600?String.format(Locale.US,"%d:%02d:%02d",t/3600,t/60%60,t%60):String.format(Locale.US,"%d:%02d",t/60,t%60);}
+ private String thumb(List<Image> list){
+  if(list==null||list.isEmpty())return "";
+  for(Image i:list)if(i.getWidth()>=240&&i.getWidth()<=720)return i.getUrl();
+  return list.get(list.size()-1).getUrl();
+ }
+ private void addCard(LinearLayout dest,String title,String subtitle,String preview,String duration,boolean wide,boolean portrait,Runnable click){
+  LinearLayout card=wide?column():row();card.setPadding(wide?0:dp(12),dp(wide?2:8),wide?0:dp(12),dp(wide?12:8));
+  FrameLayout picture=new FrameLayout(this);picture.setBackground(shape(panel,wide?0:8));picture.setClipToOutline(!wide);
+  ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  picture.addView(image,new FrameLayout.LayoutParams(-1,-1));
+  if(!duration.isEmpty()){TextView length=label(duration,12,ink);length.setGravity(Gravity.CENTER);
+   length.setPadding(dp(4),0,dp(4),0);length.setBackground(shape("LIVE".equals(duration)?0xffdb2132:0xe6000000,4));
+   FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(-2,dp(21),Gravity.BOTTOM|Gravity.RIGHT);at.setMargins(0,0,dp(6),dp(6));picture.addView(length,at);
+  }
+  int w=getResources().getConfiguration().screenWidthDp;
+  card.addView(picture,new LinearLayout.LayoutParams(wide?-1:dp(portrait?86:138),dp(wide?Math.min(275,w*9/16):portrait?132:78)));
+  LinearLayout words=column();words.setPadding(dp(12),dp(7),dp(12),0);card.addView(words,wide?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+  TextView name=label(title,15,ink);name.setMaxLines(wide?2:3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+  TextView detail=label(subtitle,13,muted);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);words.addView(detail);
+  card.setFocusable(true);card.setOnClickListener(v->click.run());dest.addView(card);
+  loadThumbnail(image,preview);
+ }
+ private void loadThumbnail(ImageView view,String url){
+  view.setTag(url);if(url==null||url.isEmpty())return;
+  Bitmap cached=thumbs.get(url);if(cached!=null){view.setImageBitmap(cached);return;}
+  images.execute(()->{
+   HttpURLConnection c=null;
+   try{
+    URL u=new URL(url);
+    String h=u.getHost();
+    if(!"https".equals(u.getProtocol())||!(h.endsWith(".ytimg.com")||h.endsWith(".ggpht.com")||h.endsWith(".googleusercontent.com")))return;
+    c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);
+    if(c.getResponseCode()!=200||c.getContentLengthLong()>2_000_000L)return;
+    byte[] bytes;
+    try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+     byte[] buf=new byte[8192];int n;
+     while((n=in.read(buf))!=-1){if(out.size()+n>2_000_000)return;out.write(buf,0,n);}
+     bytes=out.toByteArray();
+    }
+    BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;
+    BitmapFactory.decodeByteArray(bytes,0,bytes.length,b);
+    if(b.outWidth<=0||b.outHeight<=0||b.outWidth>8192||b.outHeight>8192)return;
+    b.inJustDecodeBounds=false;b.inSampleSize=1;
+    while(Math.max(b.outWidth,b.outHeight)/b.inSampleSize>720)b.inSampleSize*=2;
+    Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,b);
+    if(bitmap!=null){thumbs.put(url,bitmap);ui.post(()->{if(!isDestroyed()&&Objects.equals(view.getTag(),url))view.setImageBitmap(bitmap);});}
+   }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+  });
+ }
+ private List<InfoItem> shortQueue,shortMoreFlow,shortRetryFlow;
+ private long shortMoreRetryAt;
+ private String shortMoreSeed;
+ private int shortMoreEmpty;
+ private boolean swipeWhenMoreArrives;
+ private Boolean currentHistoryKind;
+ private void open(String url,boolean audio,List<InfoItem> reel,int at){
+  open(url,audio,reel,at,false,null);
+ }
+ private void openHistory(JSONObject entry){
+  Boolean kind=entry.opt("short") instanceof Boolean?(Boolean)entry.opt("short"):null;
+  open(entry.optString("url"),entry.optBoolean("audio"),null,-1,true,kind);
+ }
+ private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind){
+  Uri u=Uri.parse(url);String host=u.getHost();
+  if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText("YouTube 링크를 입력해 줘.");return;}
+  closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();
+  if(commentCountJob!=null)commentCountJob.cancel(true);
+  likePill.setText("?");likePill.setContentDescription("좋아요 정보 불러오는 중");
+  commentCount.setText("");commentPreview.setText("댓글 보기");resetAvatar(commentPreviewAvatar);
+  commentPreviewAvatar.setVisibility(View.GONE);
+  shortComments.setText("—");shortComments.setContentDescription("댓글 보기");longComments.setText("댓글");
+  long token=++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
+  shortQueue=reel;shortIndex=at>=0&&reel!=null?at:-1;
+  shortPlayback=(reel!=null&&at>=0)||(u.getPath()!=null&&u.getPath().startsWith("/shorts/"))||Boolean.TRUE.equals(knownKind);
+  currentHistoryKind=shortPlayback?Boolean.TRUE:knownKind;
+  boolean checkHistoryKind=historyOpen&&!audio&&currentHistoryKind==null&&!"music.youtube.com".equals(host);
+  full=shortPlayback;
+  musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=false;
+  audioSwitch.setVisibility(View.GONE);musicQuality.setVisibility(View.GONE);watchDownload.setEnabled(true);
+  stats.setText("");fullTitle.setText("불러오는 중…");fullChannel.setText("");fullLikes.setText("—");
+  bindPlaybackFollow(null,"","",null);changedPlayback=false;shortEndPending=false;swipeWhenMoreArrives=false;current=null;audioTrackKey=null;localizedTitle=null;watchControls.setAudioOptions(false,null);stalledAt=0;recoveries=0;PlayerBytes.cancel();if(PlaybackService.player!=null){PlaybackService.player.stop();PlaybackService.player.clearMediaItems();}
+  related.removeAllViews();byline.setText("");resetAvatar(creatorAvatar);resetAvatar(shortAvatar);now.setText("영상 불러오는 중…");watchStatus.setText("");displayWatch(true);watchScroll.scrollTo(0,0);hideKeyboard();
+  long started=SystemClock.elapsedRealtime();final boolean warm=streamWarmup.isWarm(url);
+  playbackJob=playbackIO.submit(()->{
+   if(checkHistoryKind){
+    Boolean recovered=HistoryVideoKind.lookup(shortVideoKey(url));
+    if(Thread.currentThread().isInterrupted())return;
+    if(recovered!=null)ui.post(()->{
+     if(!valid(token)||openSeries!=series)return;
+     currentHistoryKind=recovered;
+     if(recovered){shortPlayback=true;full=true;musicContext=false;displayWatch(true);}
+    });
+   }
+   try{
+    StreamInfo info=streamWarmup.get(url);
+    android.util.Log.d("TubeTiming","stream info "+(SystemClock.elapsedRealtime()-started)+"ms warm="+warm);
+    ui.post(()->{
+     if(!valid(token)||openSeries!=series)return;
+     if(checkHistoryKind&&currentHistoryKind==null&&info.isShortFormContent()){
+      currentHistoryKind=true;shortPlayback=true;full=true;musicContext=false;displayWatch(true);
+     }
+     current=info;currentUrl=url;
+     String key=shortVideoKey(url);
+     localizedTitle=titleCache.get(ContentLocale.current().toLanguageTag()+":"+key);
+     now.setText(displayTitle(info));byline.setText(info.getUploaderName());fillSocial(info);
+     if(localizedTitle==null)scheduleLocalizedTitle(info,key,openSeries);
+     startCurrent(false);remember(info,musicContext);if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
+     if(shortQueue!=null){
+      LinearLayout row=row();related.addView(row);
+      if(shortIndex>0)button(row,"이전 쇼츠",()->jumpShort(-1),false);
+      if(shortIndex+1<shortQueue.size())button(row,"다음 쇼츠",()->jumpShort(1),false);
+     }
+     if(shortQueue==null&&!info.getRelatedItems().isEmpty()){
+      TextView sub=label("다음에 볼 영상",17,ink);sub.setPadding(0,dp(14),0,dp(4));related.addView(sub);
+      renderRelated(related,distinct(info.getRelatedItems()),0,musicContext);
+     }
+    });
+   }catch(Exception e){ui.post(()->{if(valid(token)&&openSeries==series){now.setText("재생할 수 없음");fullTitle.setText("재생할 수 없음");watchStatus.setText("영상 정보를 불러오지 못했어.");LinearLayout r=row();related.addView(r);button(r,"다시 시도",()->open(url,audio,reel,at,historyOpen,knownKind),false);
+    String id=shortVideoKey(url);
+    if(id.matches("[A-Za-z0-9_-]{11}")){
+     if(shortPlayback)showShortFailure(id,()->open(url,audio,reel,at,historyOpen,knownKind));
+     else button(r,"YouTube 플레이어로 보기",()->openOfficialPlayer(id),false);
+    }
+   }});}
+  });
+ }
+ private View shortFailure;
+ private void showShortFailure(String id,Runnable retry){
+  LinearLayout box=column();box.setGravity(Gravity.CENTER);box.setPadding(dp(12),dp(10),dp(12),dp(10));
+  box.setBackground(shape(0xe8202020,16));
+  button(box,"YouTube 플레이어로 보기",()->openOfficialPlayer(id),false);
+  button(box,"다시 시도",retry,false);
+  shortFailure=box;
+  fullOverlay.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+ }
+ private void clearShortFailure(){
+  if(shortFailure!=null){fullOverlay.removeView(shortFailure);shortFailure=null;}
+ }
+ private void openOfficialPlayer(String id){
+  OfficialPlayback.show(this,id,this::restorePlaybackBars);
+ }
+ private String displayTitle(StreamInfo info){
+  return localizedTitle!=null&&!localizedTitle.isEmpty()?localizedTitle:info.getName();
+ }
+ private void scheduleLocalizedTitle(StreamInfo info,String id,long ticket){
+  if(!id.matches("[A-Za-z0-9_-]{11}"))return;
+  Locale locale=ContentLocale.current();
+  String cacheKey=locale.toLanguageTag()+":"+id;
+  ui.postDelayed(()->{
+   if(ticket!=series||isDestroyed()||!watching||current!=info)return;
+   discoveryIO.submit(()->{
+    String title="";
+    try{title=LocalizedTitle.lookup(id,locale);}catch(Exception ignored){}
+    if(title.isEmpty())return;
+    final String found=title;
+    ui.post(()->{
+     if(isDestroyed())return;
+     titleCache.put(cacheKey,found);
+     if(series!=ticket||current!=info)return;
+     localizedTitle=found;
+     now.setText(found);fullTitle.setText(found);
+     if(changedPlayback)PlaybackService.title=found;
+     if(!found.equals(info.getName())){
+      android.util.Log.d("TubeLocale","translated title available for "+locale.toLanguageTag());
+      remember(info,musicContext);
+     }
+    });
+   });
+  },1200);
+ }
+  private ShortsTiles tilesForQueue(List<InfoItem> list){
+  for(int i=results.getChildCount()-1;i>=0;i--){
+   Object marker=results.getChildAt(i).getTag();
+   if(marker instanceof ShortsTiles){
+    ShortsTiles tiles=(ShortsTiles)marker;
+    if(list==null||list==tiles.queue)return tiles;
+   }
+  }
+  return null;
+ }
+ private void extendShortsGrid(){
+  ShortsTiles tiles=tilesForQueue(null);
+  if(tiles==null||tiles.queue.isEmpty())return;
+  InfoItem last=tiles.queue.get(tiles.queue.size()-1);
+  requestMoreShorts(tiles.queue,last.getName(),last.getUrl(),
+      last instanceof StreamInfoItem?((StreamInfoItem)last).getUploaderName():null,Collections.emptyList(),false);
+ }
+ private void extendPlayingShorts(){
+  if(!watching||!shortPlayback||!changedPlayback||current==null||shortQueue==null||shortIndex<0
+     ||shortQueue.size()-shortIndex-1>5||isInPictureInPictureMode()||!hasWindowFocus())return;
+  requestMoreShorts(shortQueue,displayTitle(current),currentUrl,current.getUploaderName(),current.getRelatedItems(),false);
+ }
+ private void requestMoreShorts(List<InfoItem> list,String title,String url,String author,List<InfoItem> related,boolean force){
+  if(list instanceof ChannelShortQueue||list.isEmpty()||shortMoreFlow==list||isDestroyed())return;
+  long now=SystemClock.elapsedRealtime();
+  if(list!=shortRetryFlow){shortRetryFlow=list;shortMoreRetryAt=0;shortMoreSeed=null;shortMoreEmpty=0;}
+  if(!Objects.equals(url,shortMoreSeed)){shortMoreSeed=url;shortMoreEmpty=0;}
+  if(now<shortMoreRetryAt||(!force&&shortMoreEmpty>=2))return;
+  shortMoreFlow=list;
+  final String term=query.getText().toString().trim();
+  Set<String> seen=new HashSet<>();for(InfoItem row:list)seen.add(shortVideoKey(row.getUrl()));
+  final List<InfoItem> initial=new ArrayList<>(related);
+  discoveryIO.submit(()->{
+   ArrayList<InfoItem> more=new ArrayList<>();
+   collectNewShorts(initial,seen,more);
+   if(more.size()<8)for(String hint:ShortSuggestions.terms(term,title,author,url)){
+    try{collectNewShorts(ShortsCatalog.search(hint),seen,more);}catch(Exception ignored){}
+    if(more.size()>=8)break;
+   }
+   ui.post(()->{
+    if(shortMoreFlow!=list)return;
+    shortMoreFlow=null;
+    if(isDestroyed())return;
+    ShortsTiles tiles=tilesForQueue(list);
+    if(list!=shortQueue&&tiles==null)return;
+    if(shortRetryFlow==list){
+     shortMoreRetryAt=SystemClock.elapsedRealtime()+(more.isEmpty()?17000:2600);
+     if(more.isEmpty()&&Objects.equals(shortMoreSeed,url))shortMoreEmpty++;else shortMoreEmpty=0;
+    }
+    if(more.isEmpty())return;
+    int before=list.size();
+    for(InfoItem item:more){
+     if(tiles!=null)tiles.add((StreamInfoItem)item);else list.add(item);
+    }
+    android.util.Log.d("TubeShorts","recommended more "+(list.size()-before)+" total="+list.size());
+    if(list==shortQueue&&watching&&shortPlayback){
+     if(swipeWhenMoreArrives&&shortIndex+1<list.size()&&!shortGesture&&!shortPan.isSettling()&&commentSheet==null){
+      swipeWhenMoreArrives=false;shortPan.begin(1);shortPan.finish(true);
+     }else{
+      advanceEndedShort();
+      if(current!=null)warmNext(current,series);
+     }
+    }
+   });
+  });
+ }
+ private static void collectNewShorts(List<InfoItem> from,Set<String> seen,List<InfoItem> into){
+  for(InfoItem item:from){
+   if(!(item instanceof StreamInfoItem)||!isShort(item))continue;
+   String key=shortVideoKey(item.getUrl());
+   if(!key.isEmpty()&&seen.add(key))into.add(item);
+   if(into.size()>=14)return;
+  }
+ }
+ private static String shortVideoKey(String raw){
+  if(raw==null||raw.isEmpty())return "";
+  Uri u=Uri.parse(raw);String id=u.getQueryParameter("v");
+  if(id==null)id=u.getLastPathSegment();
+  return id==null?"":id;
+ }
+ private void trySwipeBeyondShorts(){
+  if(shortQueue==null||current==null||shortQueue instanceof ChannelShortQueue)return;
+  swipeWhenMoreArrives=true;
+  requestMoreShorts(shortQueue,displayTitle(current),currentUrl,current.getUploaderName(),current.getRelatedItems(),true);
+ }
+ private void loadSharedShortQueue(StreamInfo info,long ticket){
+  final String url=currentUrl;
+  final List<InfoItem> fallback=new ArrayList<>(cachedShorts);
+  discoveryIO.submit(()->{
+   List<InfoItem> candidates=new ArrayList<>();
+   try{
+    String channelUrl=info.getUploaderUrl();
+    if(channelUrl!=null&&!channelUrl.isEmpty())candidates.addAll(Extractor.channelShorts(getChannel(channelUrl).getId()));
+   }catch(Exception ignored){}
+   if(candidates.isEmpty())candidates.addAll(fallback);
+   candidates.removeIf(it->!isShort(it)||sameVideo(it.getUrl(),url));
+   StreamInfoItem first=new StreamInfoItem(0,url,info.getName(),StreamType.VIDEO_STREAM);
+   first.setShortFormContent(true);
+   candidates.add(0,first);
+   final List<InfoItem> items=distinct(candidates);
+   ui.post(()->{
+    if(isDestroyed()||series!=ticket||!shortPlayback||shortQueue!=null)return;
+    if(!items.isEmpty()){shortQueue=new ArrayList<>(items);shortIndex=0;warmNext(info,ticket);extendPlayingShorts();}
+   });
+  });
+ }
+ private boolean sameVideo(String a,String b){
+  if(a==null||b==null)return false;
+  Uri x=Uri.parse(a),y=Uri.parse(b);
+  String left=x.getQueryParameter("v"),right=y.getQueryParameter("v");
+  if(left==null)left=x.getLastPathSegment();if(right==null)right=y.getLastPathSegment();
+  return left!=null&&left.equals(right);
+ }
+ private void warmNext(StreamInfo info,long ticket){
+  final String to;
+  if(shortQueue!=null&&shortIndex>=0&&shortIndex+1<shortQueue.size())to=shortQueue.get(shortIndex+1).getUrl();
+  else if(!shortPlayback)to=info.getRelatedItems().stream().filter(x->x instanceof StreamInfoItem).map(InfoItem::getUrl).filter(Objects::nonNull).findFirst().orElse(null);
+  else to=null;
+  if(to==null)return;
+  final boolean warmMedia=shortPlayback;final int qualityHint=0;final long epoch=PlayerBytes.epoch();
+  ui.postDelayed(()->{
+   if(isDestroyed()||ticket!=series||!watching)return;
+   preloadJob=preloadIO.submit(()->{
+    try{
+     StreamInfo next=streamWarmup.get(to);
+     if(warmMedia)ui.postDelayed(()->{
+      var p=PlaybackService.player;
+      if(ticket!=series||!watching||isDestroyed()||p==null||!p.isPlaying()||p.getBufferedPosition()-p.getCurrentPosition()<7000)return;
+      preloadJob=preloadIO.submit(()->{
+       var v=Extractor.video(next,qualityHint);
+       if(v==null)return;
+       PlayerBytes.warm(getApplicationContext(),v.getContent(),epoch);
+       if(v.isVideoOnly()){
+        var audio=Extractor.audio(next);
+        if(audio!=null)PlayerBytes.warm(getApplicationContext(),audio.getContent(),epoch);
+       }
+      });
+     },500);
+    }catch(Exception ignored){}
+   });
+  },650);
+ }
+ private void watchForStall(){
+  var player=PlaybackService.player;
+  if(!changedPlayback||current==null||player==null||PlaybackService.live||recoveries>0||!player.getPlayWhenReady()){
+   stalledAt=0;return;
+  }
+  if(player.getPlaybackState()!=androidx.media3.common.Player.STATE_BUFFERING&&player.getPlayerError()==null){
+   stalledAt=0;return;
+  }
+  long now=SystemClock.elapsedRealtime();
+  if(stalledAt==0){stalledAt=now;return;}
+  if(now-stalledAt<(player.getPlayerError()!=null?1200:14000))return;
+  recoveries++;stalledAt=0;
+  final long ticket=series;
+  final long resumeAt=Math.max(0,player.getCurrentPosition());
+  final String url=currentUrl;
+  if(url==null)return;
+  watchStatus.setText("스트림 연결을 다시 확인하고 있어…");
+  PlayerBytes.cancel();streamWarmup.invalidate(url);
+  playbackIO.submit(()->{
+   try{
+    StreamInfo fresh=streamWarmup.get(url);
+    ui.post(()->{
+     if(isDestroyed()||series!=ticket||PlaybackService.player==null||!PlaybackService.player.getPlayWhenReady())return;
+      var p=PlaybackService.player;
+      if(p.getPlayerError()==null&&p.getPlaybackState()!=androidx.media3.common.Player.STATE_BUFFERING){recoveries=0;return;}
+      current=fresh;
+      startAt(Math.max(resumeAt,p.getCurrentPosition()));
+    });
+   }catch(Exception e){
+    ui.post(()->{if(!isDestroyed()&&series==ticket)watchStatus.setText("연결을 복구하지 못했어. 영상을 다시 열어봐.");});
+   }
+  });
+ }
+ private boolean bindShortPreview(int direction,ImageView picture,TextView title){
+  if(shortQueue==null||shortIndex+direction<0||shortIndex+direction>=shortQueue.size())return false;
+  InfoItem item=shortQueue.get(shortIndex+direction);
+  title.setText(item.getName());
+  String url=thumb(item.getThumbnails());
+  if(url.isEmpty()){
+   Uri link=Uri.parse(item.getUrl());String id=link.getQueryParameter("v");if(id==null)id=link.getLastPathSegment();
+   if(id!=null&&id.matches("[A-Za-z0-9_-]{11}"))url="https://i.ytimg.com/vi/"+id+"/hqdefault.jpg";
+  }
+  if(!url.isEmpty())loadThumbnail(picture,url);
+  return true;
+ }
+ private void advanceEndedShort(){
+  var player=PlaybackService.player;
+  if(!shortEndPending||shortRepeat||!watching||!shortPlayback||!changedPlayback||
+      settingsPage!=null||drawer!=null||commentSheet!=null||shortGesture||shortProgress.isHeld()||shortPan.isSettling()||
+      isInPictureInPictureMode()||!hasWindowFocus()||player==null||
+      player.getPlaybackState()!=androidx.media3.common.Player.STATE_ENDED||!player.getPlayWhenReady())return;
+  if(shortQueue==null||shortIndex<0||shortIndex+1>=shortQueue.size())return;
+  shortEndPending=false;
+  android.util.Log.d("TubeShorts","advance at end "+shortIndex+" -> "+(shortIndex+1));
+  shortPan.begin(1);shortPan.finish(true);
+ }
+ private void jumpShort(int delta){
+  if(shortQueue==null||shortIndex+delta<0||shortIndex+delta>=shortQueue.size())return;
+  int next=shortIndex+delta;open(shortQueue.get(next).getUrl(),false,shortQueue,next);
+ }
+ private boolean maybeDoubleTap(MotionEvent e){
+  if(!watching||shortPlayback||playingMusic||commentSheet!=null||isInPictureInPictureMode()||!changedPlayback||PlaybackService.player==null)return false;
+  if(e.getActionMasked()==MotionEvent.ACTION_DOWN){seekX=e.getRawX();seekY=e.getRawY();seekDownAt=e.getEventTime();return false;}
+  if(e.getActionMasked()!=MotionEvent.ACTION_UP)return false;
+  if(Math.abs(e.getRawX()-seekX)>dp(22)||Math.abs(e.getRawY()-seekY)>dp(22)||e.getEventTime()-seekDownAt>260)return false;
+  int[] at=new int[2];videoFrame.getLocationOnScreen(at);
+  float x=e.getRawX()-at[0],y=e.getRawY()-at[1];
+  if(x<0||x>videoFrame.getWidth()||y<0||y>videoFrame.getHeight()-dp(40))return false;
+  int zone=x<videoFrame.getWidth()*.38f?-1:x>videoFrame.getWidth()*.62f?1:0;
+  if(zone==0){lastSeekTap=0;return false;}
+  long now=e.getEventTime();
+  boolean twice=zone==lastSeekZone&&now-lastSeekTap<=340&&Math.abs(lastSeekX-x)<dp(65)&&Math.abs(lastSeekY-y)<dp(65);
+  lastSeekTap=now;lastSeekZone=zone;lastSeekX=x;lastSeekY=y;
+  var player=PlaybackService.player;
+  if(!twice||!player.isCurrentMediaItemSeekable())return false;
+  lastSeekTap=0;
+  long pos=Math.max(0,player.getCurrentPosition()+zone*10000L);
+  long duration=player.getDuration();
+  if(duration>0)pos=Math.min(pos,Math.max(0,duration-150));
+  player.seekTo(pos);
+  seekHint.animate().cancel();seekHint.setText(zone>0?"+10초":"−10초");seekHint.setAlpha(1);
+  seekHint.setVisibility(View.VISIBLE);
+  seekHint.setTranslationX(zone*videoFrame.getWidth()*.24f);
+  seekHint.animate().alpha(0).setStartDelay(280).setDuration(190).withEndAction(()->seekHint.setVisibility(View.GONE)).start();
+  android.util.Log.d("TubeTiming","double tap seek "+zone+" -> "+pos);
+  return true;
+ }
+ private ScrollView pagingSwipe;
+ private float pagingX,pagingY;
+ private void markPagingSwipe(MotionEvent e){
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   pagingSwipe=null;
+   ScrollView candidate=watching?watchScroll:scroll;
+   Rect bounds=new Rect();
+   if(candidate.isShown()&&candidate.getGlobalVisibleRect(bounds)
+       &&bounds.contains((int)e.getRawX(),(int)e.getRawY())){
+    pagingSwipe=candidate;pagingX=e.getRawX();pagingY=e.getRawY();
+   }
+  }else if(action==MotionEvent.ACTION_UP){
+   ScrollView source=pagingSwipe;pagingSwipe=null;
+   float dy=pagingY-e.getRawY();
+   if(source!=null&&dy>=dp(36)&&dy>Math.abs(e.getRawX()-pagingX)){
+    considerTail(source==watchScroll?related:results,true);
+    if(source==scroll&&tab==SHORTS&&!channelOpen&&tailAt(results)==null&&nearEnd(scroll))extendShortsGrid();
+   }
+  }else if(action==MotionEvent.ACTION_CANCEL){pagingSwipe=null;}
+ }
+ @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+  markPagingSwipe(e);
+  if(settingsPage!=null)return super.dispatchTouchEvent(e);
+  if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+   Rect hit=new Rect();
+   shortNavGesture=watching&&shortPlayback&&nav.getVisibility()==View.VISIBLE
+       &&nav.getGlobalVisibleRect(hit)&&hit.contains((int)e.getRawX(),(int)e.getRawY());
+  }
+  if(shortNavGesture)return super.dispatchTouchEvent(e);
+  if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+   shortScrubGesture=watching&&full&&shortPlayback&&changedPlayback&&commentSheet==null&&!isInPictureInPictureMode()
+       &&!shortPan.isSettling()&&shortProgress.begin(e);
+   if(shortScrubGesture){hideShortSignal();shortGesture=false;return true;}
+  }
+  if(shortScrubGesture){
+   shortProgress.handle(e);
+   int action=e.getActionMasked();
+   if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)shortScrubGesture=false;
+   return true;
+  }
+  if(watching&&commentSheet==null&&shortPlayback&&!isInPictureInPictureMode()){
+   if(shortPan.isSettling())return true;
+   int action=e.getActionMasked();
+   if(action==MotionEvent.ACTION_DOWN){touchX=e.getRawX();touchY=e.getRawY();shortGesture=false;shortDirection=0;}
+   if(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP){
+    float dy=e.getRawY()-touchY,dx=e.getRawX()-touchX;
+    if(!shortGesture&&Math.abs(dy)>=dp(15)&&Math.abs(dy)>Math.abs(dx)*1.13f){
+     shortGesture=true;shortDirection=dy<0?1:-1;hideShortSignal();
+     MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+     shortPan.begin(shortDirection);
+    }
+    if(shortGesture){
+     shortPan.drag(dy);
+     if(action==MotionEvent.ACTION_UP){
+      shortGesture=false;boolean commit=-dy*shortDirection>=dp(15);
+      shortPan.finish(commit);
+      if(commit&&shortDirection==1&&shortQueue!=null&&shortIndex+1>=shortQueue.size())trySwipeBeyondShorts();
+     }
+     return true;
+    }
+   }
+   if(action==MotionEvent.ACTION_CANCEL){if(shortGesture)shortPan.finish(false);shortGesture=false;}
+  }
+  if(handleLongSwipe(e))return true;
+  if(maybeDoubleTap(e)){
+   MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();return true;
+  }
+  return super.dispatchTouchEvent(e);
+ }
+ private void resetLongMotion(){
+  longSettling=false;
+  watch.animate().cancel();watch.setTranslationY(0);watch.setScaleX(1);watch.setScaleY(1);
+  if(watching)feed.setVisibility(View.GONE);
+ }
+ private boolean reachedDismissDistance(float y){
+  int[] origin=new int[2];root.getLocationOnScreen(origin);
+  float bottom=origin[1]+root.getHeight()-root.getPaddingBottom();
+  float remaining=Math.max(dp(42),bottom-touchY);
+  return y-touchY>=remaining*.5f;
+ }
+ private void drawLongPull(float dy){
+  float pull=Math.max(0,dy);
+  watch.setPivotX(watch.getWidth()/2f);watch.setPivotY(0);
+  if(!full){
+   if(pull>0&&feed.getVisibility()!=View.VISIBLE){
+    feed.setVisibility(View.VISIBLE);
+    scroll.post(()->{if(watching&&watch.getTranslationY()>0)scroll.scrollTo(0,feedY);});
+   }
+   watch.setTranslationY(Math.min(mainContent.getHeight(),pull));
+   return;
+  }
+  float cap=dp(156),shift=cap*pull/(cap+pull),scale=1f-.115f*(shift/cap);
+  watch.setTranslationY(shift);watch.setScaleX(scale);watch.setScaleY(scale);
+ }
+ private void settleLongPull(boolean commit){
+  boolean wasFull=full;
+  float translate=watch.getTranslationY();
+  if(!commit&&translate<=0){resetLongMotion();return;}
+  longSettling=true;
+  float to=commit?(wasFull?Math.max(dp(96),translate+dp(24)):mainContent.getHeight()+dp(3)):0;
+  float scale=commit&&wasFull?.9f:1f;
+  watch.animate().translationY(to).scaleX(scale).scaleY(scale)
+      .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
+      .setStartDelay(0).setDuration(commit?165:205).withEndAction(()->{
+       if(!longSettling)return;
+       resetLongMotion();
+       if(!commit||!watching||shortPlayback||full!=wasFull)return;
+       if(wasFull)setFull(false);else stopPlaybackAndReturn();
+      }).start();
+ }
+ private boolean handleLongSwipe(MotionEvent e){
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){longCandidate=false;longGesture=false;}
+  if(!watching||shortPlayback||commentSheet!=null||drawer!=null||isInPictureInPictureMode())return false;
+  if(longSettling)return true;
+  if(action==MotionEvent.ACTION_DOWN){
+   int[] at=new int[2];videoFrame.getLocationOnScreen(at);
+   Rect bounds=new Rect(at[0],at[1],at[0]+videoFrame.getWidth(),at[1]+videoFrame.getHeight());
+   if(!bounds.contains((int)e.getRawX(),(int)e.getRawY()))return false;
+   if(watchControls.visible()&&e.getRawY()>=bounds.bottom-dp(42))return false;
+   touchX=e.getRawX();touchY=e.getRawY();longCandidate=true;
+   return false;
+  }
+  if(!longCandidate)return false;
+  if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+   boolean wasDragging=longGesture;longCandidate=false;longGesture=false;
+   if(wasDragging)settleLongPull(false);
+   return wasDragging;
+  }
+  if(action!=MotionEvent.ACTION_MOVE&&action!=MotionEvent.ACTION_UP)return false;
+  float dx=e.getRawX()-touchX,dy=e.getRawY()-touchY;
+  if(!longGesture&&Math.abs(dx)>dp(14)&&Math.abs(dx)>=Math.abs(dy)){longCandidate=false;return false;}
+  if(!longGesture&&Math.abs(dy)>=dp(18)&&Math.abs(dy)>Math.abs(dx)*1.3f){
+   longGesture=true;lastSeekTap=0;
+   MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+  }
+  if(longGesture)drawLongPull(dy);
+  if(action==MotionEvent.ACTION_UP){
+   boolean wasDragging=longGesture;longCandidate=false;longGesture=false;
+   if(wasDragging){
+    boolean commit=Math.abs(dy)>=dp(42)&&Math.abs(dy)>Math.abs(dx)*1.25f;
+    if(commit&&dy<0&&!full)setFull(true);
+    else settleLongPull(commit&&dy>0&&(full||reachedDismissDistance(e.getRawY())));
+   }
+   return wasDragging;
+  }
+  return longGesture;
+ }
+ private static boolean isLive(StreamInfo i){
+  return i.getStreamType()==StreamType.LIVE_STREAM||i.getStreamType()==StreamType.AUDIO_LIVE_STREAM;
+ }
+ private void toggleMusicPlayback(){
+  if(!musicContext||current==null||isLive(current))return;
+  playingMusic=!playingMusic;
+  startCurrent(true);
+ }
+ private void startCurrent(boolean preserve){
+  var p=PlaybackService.player;boolean existing=preserve&&changedPlayback&&p!=null;
+  startAt(existing?p.getCurrentPosition():0,!existing||p.getPlayWhenReady());
+ }
+ private void startAt(long pos){startAt(pos,true);}
+ private void startAt(long pos,boolean playWhenReady){
+   if(current==null)return;
+   String owner=localizedCreator!=null?localizedCreator:current.getUploaderName();
+  PlaybackService.artist=owner==null?"":owner;
+  PlaybackService.artwork=thumb(current.getThumbnails());
+  if(isLive(current)){
+   watchDownload.setEnabled(false);audioSwitch.setVisibility(View.GONE);
+   String url=current.getHlsUrl();
+   if(url==null||!url.startsWith("https://")){
+    watchStatus.setText("방송이 시작되지 않았거나 재생 주소를 찾을 수 없어.");return;
+   }
+   PlaybackService.playLive(this,displayTitle(current),url);
+   changedPlayback=true;watchStatus.setText("실시간 · 방송 화질 자동");return;
+  }
+  AudioStream a=AudioTracks.pick(current,audioTrackKey);
+  watchControls.setAudioOptions(a!=null&&AudioTracks.choices(current).size()>1,a==null?null:AudioTracks.label(a));
+  SortedSet<Integer> available=Extractor.qualities(current);
+  if(musicContext&&!playingMusic&&a!=null&&available.isEmpty())playingMusic=true;
+  audioSwitch.setVisibility(musicContext&&a!=null&&!available.isEmpty()?View.VISIBLE:View.GONE);
+  audioSwitch.setText(playingMusic?"영상":"음원만");
+  boolean adaptive=!playingMusic&&selected==VideoModes.ADAPTIVE;
+  VideoStream v=playingMusic?null:(adaptive?VideoModes.fallback(current):Extractor.video(current,0));
+  if(playingMusic&&a==null){watchStatus.setText("이 영상에서 음원 스트림을 찾지 못했어.");return;}
+  if(!playingMusic&&v==null){watchStatus.setText("재생 가능한 영상이 없어.");return;}
+  String ladder=adaptive&&a!=null?VideoModes.manifest(current):null;
+  String mpd=ladder!=null?ladder:v!=null&&v.isVideoOnly()?VideoModes.segmented(current,v):null;
+  boolean separateAudio=a!=null;
+  String audioMpd=separateAudio?VideoModes.segmented(current,a):null;
+  PlaybackService.play(this,displayTitle(current),v==null?null:v.getContent(),separateAudio?a.getContent():null,
+      v==null?0:Extractor.height(v),pos,musicContext,separateAudio?AudioTracks.bitrate(a):0,mpd,audioMpd,adaptive,ladder!=null,playWhenReady,shortPlayback&&shortRepeat);
+  changedPlayback=true;
+  watchStatus.setText(playingMusic?(available.isEmpty()?"이 곡은 영상 없이 음원으로 재생돼.":"음원만 재생"):
+      (adaptive&&ladder==null?"이 영상은 자동 전환을 지원하지 않아 안정적인 화질로 재생해.":""));
+ }
+ private void remember(StreamInfo i,boolean audio){
+  try{
+   JSONArray old=history(),fresh=new JSONArray();
+   JSONObject entry=new JSONObject().put("name",displayTitle(i)).put("url",currentUrl).put("by",i.getUploaderName()).put("thumb",thumb(i.getThumbnails())).put("audio",audio);
+   Boolean kind=currentHistoryKind;
+   if(kind==null&&!audio){
+    for(int j=0;j<old.length();j++){
+     JSONObject previous=old.optJSONObject(j);
+     if(previous!=null&&sameVideo(currentUrl,previous.optString("url"))&&previous.opt("short") instanceof Boolean){
+      kind=(Boolean)previous.opt("short");break;
+     }
+    }
+   }
+   if(kind!=null)entry.put("short",kind);
+   fresh.put(entry);
+   for(int j=0;j<old.length()&&fresh.length()<40;j++){
+    JSONObject it=old.optJSONObject(j);if(it!=null&&!currentUrl.equals(it.optString("url"))&&!sameVideo(currentUrl,it.optString("url")))fresh.put(it);
+   }
+   getPreferences(0).edit().putString("history",fresh.toString()).apply();
+  }catch(JSONException ignored){}
+ }
+ private JSONArray history(){try{return new JSONArray(getPreferences(0).getString("history","[]"));}catch(JSONException e){return new JSONArray();}}
+ private void library(boolean downloads){
+  ++request;
+  startFeed(downloads?"다운로드":"시청 기록");
+  topics.removeAllViews();button(topics,"시청 기록",()->library(false),false);button(topics,"다운로드",()->library(true),false);
+  if(downloads){
+   button(topics,"새로고침",()->library(true),false);
+   if(Build.VERSION.SDK_INT>=29)addCombinedDownloads();
+   DownloadManager dm=getSystemService(DownloadManager.class);
+   try(Cursor c=dm.query(new DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_PENDING|DownloadManager.STATUS_RUNNING|DownloadManager.STATUS_PAUSED|DownloadManager.STATUS_SUCCESSFUL|DownloadManager.STATUS_FAILED))){
+    if(c!=null)while(c.moveToNext()){
+     long id=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID));
+     int state=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+     String title=c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE));
+     getDownloadRow(dm,id,title,state);
+    }
+   }catch(Exception ignored){}
+  }else{
+   JSONArray a=history();
+   for(int j=0;j<a.length();j++){
+    JSONObject it=a.optJSONObject(j);if(it==null)continue;
+    addCard(results,it.optString("name"),it.optString("by"),it.optString("thumb"),"",false,false,()->openHistory(it));
+   }
+  }
+  if(results.getChildCount()==0)status.setText(downloads?"저장한 영상이나 음원이 없어.":"아직 시청 기록이 없어.");
+ }
+ private void addCombinedDownloads(){
+  if(Build.VERSION.SDK_INT<29)return;
+  Uri table=android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+  String id=android.provider.MediaStore.Downloads._ID,name=android.provider.MediaStore.Downloads.DISPLAY_NAME;
+  try(Cursor rows=getContentResolver().query(table,new String[]{id,name},
+       android.provider.MediaStore.Downloads.RELATIVE_PATH+"=? AND "+name+" LIKE ? AND "+android.provider.MediaStore.Downloads.IS_PENDING+"=0 AND "+android.provider.MediaStore.Downloads.OWNER_PACKAGE_NAME+"=?",
+       new String[]{Environment.DIRECTORY_DOWNLOADS+"/TubeAIO/","%-with-audio.mp4",getPackageName()},id+" DESC")){
+   if(rows==null)return;
+   while(rows.moveToNext()){
+    Uri file=ContentUris.withAppendedId(table,rows.getLong(0));
+    downloadRow(rows.getString(1),"다운로드 완료 · 영상+음성",
+         ()->openDownloaded(file,"video/mp4"),()->getContentResolver().delete(file,null,null)>0);
+   }
+  }catch(Exception ignored){}
+ }
+ private void getDownloadRow(DownloadManager dm,long id,String title,int state){
+  boolean done=state==DownloadManager.STATUS_SUCCESSFUL;
+  String label=done?"다운로드 완료":state==DownloadManager.STATUS_FAILED?"다운로드 실패":"다운로드 중";
+  downloadRow(title,label,done?()->openDownloaded(dm.getUriForDownloadedFile(id),dm.getMimeTypeForDownloadedFile(id)):null,
+      done?()->dm.remove(id)>0:null);
+ }
+ private void openDownloaded(Uri file,String mime){
+  try{
+   if(file==null)throw new FileNotFoundException();
+   startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file,mime==null?"*/*":mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+  }catch(Exception e){status.setText("이 파일을 열 수 없어요.");}
+ }
+ private void downloadRow(String title,String detail,Runnable open,java.util.function.BooleanSupplier delete){
+  LinearLayout r=row();r.setPadding(dp(14),dp(7),dp(10),dp(7));r.setMinimumHeight(dp(65));
+  results.addView(r,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout words=column();words.setPadding(dp(8),dp(6),dp(8),dp(6));
+  r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+  TextView name=label(title,15,ink);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+  TextView subtitle=label(detail,12,muted);words.addView(subtitle);
+  if(open!=null){words.setFocusable(true);words.setOnClickListener(v->open.run());setIconRipple(words,Color.TRANSPARENT,10);}
+  if(delete!=null){
+   ImageButton remove=topIcon(NavIcon.TRASH,"다운로드 삭제: "+title,()->confirmDownloadDelete(r,title,delete));
+   r.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  }
+ }
+ private void confirmDownloadDelete(View r,String title,java.util.function.BooleanSupplier delete){
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle("다운로드 삭제")
+      .setMessage("이 기기에서 아래 파일을 삭제할까요?\n\n"+title)
+      .setNegativeButton("취소",null)
+      .setPositiveButton("삭제",(dialog,which)->{
+       long ticket=request;
+       io.execute(()->{
+        boolean removed;
+        try{removed=delete.getAsBoolean();}catch(RuntimeException e){removed=false;}
+        final boolean done=removed;
+        ui.post(()->{
+         if(isDestroyed())return;
+         Toast.makeText(this,done?"다운로드를 삭제했어요.":"파일을 삭제하지 못했어요. 목록을 새로고침해 주세요.",Toast.LENGTH_SHORT).show();
+         if(done&&valid(ticket)&&!watching&&r.getParent()==results){
+          results.removeView(r);
+          if(results.getChildCount()==0)status.setText("다운로드한 파일이 없어요.");
+         }
+        });
+       });
+      }));
+ }
+ private void download(){
+  if(current==null){watchStatus.setText("영상이 준비되면 저장할 수 있어.");return;}
+  if(isLive(current)){watchStatus.setText("방송 중인 라이브는 다운로드할 수 없어.");return;}
+  final StreamInfo info=current;final boolean music=playingMusic;final String title=displayTitle(info);
+  final AudioStream audio=AudioTracks.pick(info,audioTrackKey);
+  final VideoStream combined=music?null:VideoDownload.combined(info);
+  final VideoStream video=music?null:VideoDownload.mp4Video(info);
+  final AudioStream aac=music?null:VideoDownload.m4a(info,audioTrackKey);
+  final boolean join=video!=null&&aac!=null&&(combined==null||Extractor.height(video)>Extractor.height(combined)||audioTrackKey!=null);
+  if((music&&audio==null)||(!music&&!join&&combined==null)){
+   watchStatus.setText("소리와 함께 저장할 수 있는 형식을 찾지 못했어.");return;
+  }
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(music?"음원 다운로드":"영상 다운로드")
+   .setMessage("다운로드 권한이 있는 콘텐츠만 저장해 줘."+(!music?"\n영상과 소리를 한 파일에 저장해.":""))
+   .setNegativeButton("취소",null).setPositiveButton("다운로드",(d,w)->{
+    try{
+     if(music)enqueue(audio,title,"-audio");
+     else if(join){
+      final long ticket=series;
+      VideoDownload.start(getApplicationContext(),video,aac,combined,downloadName(title,"-with-audio","mp4"),ok->ui.post(()->{
+       if(isDestroyed())return;
+       String note=ok?"영상 저장 완료 · 소리 포함":"영상 저장에 실패했어. 잠시 후 다시 시도해 줘.";
+       if(series==ticket)watchStatus.setText(note);
+       Toast.makeText(this,note,Toast.LENGTH_SHORT).show();
+      }));
+     }else enqueue(combined,title,"");
+     watchStatus.setText(join?"영상과 소리를 한 파일로 저장 중…":"다운로드를 시작했어. 보관함에서 확인할 수 있어.");
+    }catch(Exception e){watchStatus.setText("다운로드를 시작하지 못했어.");}
+   }).setOnDismissListener(d->WatchSocial.immersive(this,watching&&full&&!isInPictureInPictureMode())));
+ }
+ private String downloadName(String title,String suffix,String ext){
+  String safe=title.replaceAll("[^\\p{L}\\p{N} ._-]","_");if(safe.length()>80)safe=safe.substring(0,80);
+  return safe+"-"+System.currentTimeMillis()+suffix+"."+ext;
+ }
+ private void enqueue(Stream s,String title,String suffix){
+  String ext=s.getFormat()==null?"bin":s.getFormat().getSuffix();
+  String name=downloadName(title,suffix,ext);
+  DownloadManager.Request r=new DownloadManager.Request(Uri.parse(s.getContent())).setTitle(title+suffix).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).addRequestHeader("User-Agent","Mozilla/5.0");
+  if(Build.VERSION.SDK_INT>=29)r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"TubeAIO/"+name);
+  else r.setDestinationInExternalFilesDir(this,Environment.DIRECTORY_DOWNLOADS,name);
+  getSystemService(DownloadManager.class).enqueue(r);
+ }
+ private void pip(){
+  if(PlaybackService.player==null||(PlaybackService.height==0&&!PlaybackService.live)||!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+  Rect bounds=new Rect();view.getGlobalVisibleRect(bounds);
+  enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(shortPlayback?9:16,shortPlayback?16:9)).setSourceRectHint(bounds).build());
+ }
+ @Override public void onPictureInPictureModeChanged(boolean in,Configuration c){super.onPictureInPictureModeChanged(in,c);displayWatch(true);}
+ @Override public void onBackPressed(){
+  if(settingsPage!=null){closeSettings();return;}
+  if(closeComments(true))return;
+  if(drawer!=null){closeDrawer();return;}
+  if(full&&shortPlayback){pauseAndShowList();return;}
+  if(full){setFull(false);return;}
+  if(watching){if(results.getChildCount()==0)selectTab(HOME);else displayWatch(false);return;}
+  if(channelOpen||browsingLive||browsingHype||browsingFollows){channelOpen=false;browsingLive=false;selectTab(HOME);return;}
+  if(tab!=HOME||!query.getText().toString().isEmpty()){selectTab(HOME);return;}
+  super.onBackPressed();
+ }
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleIntent(i);}
+ private boolean handleIntent(Intent i){
+  if(!Intent.ACTION_SEND.equals(i.getAction()))return false;
+  String s=i.getStringExtra(Intent.EXTRA_TEXT);
+  if(s==null)return false;
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("https://[^\\s]+").matcher(s);
+  if(!m.find())return false;
+  open(m.group(),false,null,-1);return true;
+ }
+ @Override protected void onDestroy(){ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+}
