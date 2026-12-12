@@ -1,0 +1,7 @@
+Tube AIO 0.27.1 personal test (versionCode 28)
+APK SHA-256: 9581f05c2d2053d4b89b59514d87c0322db7a9b6e1ed09db8cfe563ab7dae260
+Signing certificate SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Source snapshot manifest SHA-256: f2b4b91cdf52d3bc764cb49e18d839b39f6a0c2828677a4cf6975d1a1ce2246a
+Permissions and declared dependencies vs 0.27.0: unchanged
+Gradle assembleDebug lintDebug from release source checkout: PASS
+Android API 36 emulator: Home keeps playback; Recents swipe removes service and playback; reopen is paused: PASS
