@@ -13,12 +13,12 @@ import java.util.Locale;
 final class WatchControls {
  private final FrameLayout layer;
  private final TextView resolution,elapsed,duration;
- private final ImageButton play,expand,audio;
+ private final ImageButton play,previous,next,expand,audio;
  private final SeekBar seek;
  private Player player;
  private boolean enabled,dragging,large,wasPlaying;
  private final Runnable hide=()->{if(!dragging&&player!=null&&player.getPlayWhenReady())setVisible(false);};
- WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio){
+ WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext){
   Context c=host.getContext();layer=new FrameLayout(c);
   host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
   layer.setVisibility(View.GONE);
@@ -32,7 +32,14 @@ final class WatchControls {
   layer.addView(bar,new FrameLayout.LayoutParams(-1,dp(43),Gravity.TOP));
 
   play=action(c,NavIcon.PLAY,"재생",this::togglePlayback);
-  layer.addView(play,new FrameLayout.LayoutParams(dp(66),dp(62),Gravity.CENTER));
+  LinearLayout center=row(c);center.setGravity(Gravity.CENTER);
+  previous=action(c,NavIcon.PREVIOUS,"이전 영상",goPrevious);
+  next=action(c,NavIcon.NEXT,"다음 영상",goNext);
+  center.addView(previous,new LinearLayout.LayoutParams(dp(54),dp(54)));
+  center.addView(play,new LinearLayout.LayoutParams(dp(66),dp(62)));
+  center.addView(next,new LinearLayout.LayoutParams(dp(54),dp(54)));
+  layer.addView(center,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+  setNavigation(false,false);
 
   LinearLayout bottom=row(c);bottom.setPadding(dp(12),0,dp(3),0);bottom.setBackground(shade(false));
   elapsed=label(c,12);duration=label(c,12);bottom.addView(elapsed);
@@ -83,6 +90,19 @@ final class WatchControls {
  private void setVisible(boolean yes){
   layer.removeCallbacks(hide);
   layer.setVisibility(yes&&enabled?View.VISIBLE:View.GONE);
+ }
+ void setNavigation(boolean canGoBack,boolean canGoNext){
+  navigationButton(previous,canGoBack);navigationButton(next,canGoNext);
+ }
+ private void navigationButton(ImageButton b,boolean available){
+  b.setEnabled(available);b.setAlpha(available?1f:.35f);
+ }
+ boolean hitsPlaybackButton(float x,float y){
+  if(!visible())return false;
+  android.graphics.Rect rect=new android.graphics.Rect();
+  for(ImageButton b:new ImageButton[]{previous,play,next})
+   if(b.getGlobalVisibleRect(rect)&&rect.contains((int)x,(int)y))return true;
+  return false;
  }
  boolean visible(){return enabled&&layer.getVisibility()==View.VISIBLE;}
  void configure(boolean show,boolean fullscreen){

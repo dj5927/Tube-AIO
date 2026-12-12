@@ -1,0 +1,10 @@
+Tube AIO 0.26.0 personal test (versionCode 26)
+APK SHA-256: 2c07a10cb1365f9a8454ffe37e52591779442556d4d1f489e4f77ab7d6eb3df5
+Signing certificate SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Source snapshot manifest SHA-256: 014f4f3e228964bc477def4bd060bcd0c2c1aef1598cd54c6832196132e7d20c
+Permissions vs 0.25.0: REQUEST_INSTALL_PACKAGES for user-confirmed system installer
+Declared dependencies vs 0.25.0: unchanged
+Gradle assembleDebug lintDebug from release source checkout: PASS
+Private OTA host checks: 19 PASS; private PAT live check not tested
+Android emulator: long-form next and previous: PASS
+Android emulator: verified same-signed higher-version fixture with user-confirmed system installer: PASS

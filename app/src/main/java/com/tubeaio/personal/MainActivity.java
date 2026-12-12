@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
   view.setUseController(false);view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
   view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
   videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
-  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions);
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1));
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
   if(playbackJob!=null)playbackJob.cancel(true);
   if(preloadJob!=null)preloadJob.cancel(false);
   PlayerBytes.cancel();changedPlayback=false;shortEndPending=false;swipeWhenMoreArrives=false;
-  current=null;localizedTitle=null;audioTrackKey=null;shortQueue=null;shortIndex=-1;shortPlayback=false;
+  current=null;localizedTitle=null;audioTrackKey=null;shortQueue=null;shortIndex=-1;shortPlayback=false;clearLongQueue();
   var p=PlaybackService.player;
   if(p!=null){p.stop();p.clearMediaItems();}
   stopService(new Intent(this,PlaybackService.class));
@@ -1133,6 +1133,8 @@ public class MainActivity extends Activity {
      if(!watching&&tab==LIBRARY)library(false);
      Toast.makeText(this,"시청 기록을 지웠어.",Toast.LENGTH_SHORT).show();
     })));
+  settingsSection(body,"앱 정보");
+  settingsRow(body,"앱 업데이트","GitHub 릴리스 확인",()->PrivateUpdates.show(this));
  }
  private void settingsSection(LinearLayout body,String name){
   TextView title=label(name,13,muted);title.setTypeface(null,Typeface.BOLD);
@@ -1577,10 +1579,13 @@ public class MainActivity extends Activity {
    StreamInfoItem s=video?(StreamInfoItem)item:null;
    String sub=video?(s.getUploaderName()==null?"":s.getUploaderName()):channel?"채널":"재생목록";
    String duration=isLiveItem(item)?"LIVE":s!=null&&s.getDuration()>0?formatDuration(s.getDuration()):"";
-   addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,()->{
-    if(video)open(item.getUrl(),audio,null,-1);
-    else openCollection(item.getUrl(),item.getName(),playlist);
+   View card=addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,()->{
+    if(video){
+     if(longCandidate(item))openFromLongList(dest,item.getUrl(),audio);
+     else open(item.getUrl(),audio,null,-1);
+    }else openCollection(item.getUrl(),item.getName(),playlist);
    });
+   if(longCandidate(item))card.setTag(new LongEntry(item.getUrl(),audio));
   }
  }
  private final class ShortsTiles {
@@ -1666,7 +1671,7 @@ public class MainActivity extends Activity {
   for(Image i:list)if(i.getWidth()>=240&&i.getWidth()<=720)return i.getUrl();
   return list.get(list.size()-1).getUrl();
  }
- private void addCard(LinearLayout dest,String title,String subtitle,String preview,String duration,boolean wide,boolean portrait,Runnable click){
+ private View addCard(LinearLayout dest,String title,String subtitle,String preview,String duration,boolean wide,boolean portrait,Runnable click){
   LinearLayout card=wide?column():row();card.setPadding(wide?0:dp(12),dp(wide?2:8),wide?0:dp(12),dp(wide?12:8));
   FrameLayout picture=new FrameLayout(this);picture.setBackground(shape(panel,wide?0:8));picture.setClipToOutline(!wide);
   ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1681,7 +1686,7 @@ public class MainActivity extends Activity {
   TextView name=label(title,15,ink);name.setMaxLines(wide?2:3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
   TextView detail=label(subtitle,13,muted);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);words.addView(detail);
   card.setFocusable(true);card.setOnClickListener(v->click.run());dest.addView(card);
-  loadThumbnail(image,preview);
+  loadThumbnail(image,preview);return card;
  }
  private void loadThumbnail(ImageView view,String url){
   view.setTag(url);if(url==null||url.isEmpty())return;
@@ -1716,6 +1721,61 @@ public class MainActivity extends Activity {
  private int shortMoreEmpty;
  private boolean swipeWhenMoreArrives;
  private Boolean currentHistoryKind;
+ private record LongEntry(String url,boolean audio){}
+ private final ArrayList<LongEntry> longQueue=new ArrayList<>();
+ private int longIndex=-1;
+ private LongEntry nextRelated;
+ private static boolean longCandidate(InfoItem item){
+  return item instanceof StreamInfoItem&&!isShort(item)&&!isLiveItem(item)&&item.getUrl()!=null;
+ }
+ private void clearLongQueue(){longQueue.clear();longIndex=-1;nextRelated=null;refreshLongNavigation();}
+ private void refreshLongNavigation(){
+  watchControls.setNavigation(!shortPlayback&&longIndex>0,
+    !shortPlayback&&(longIndex>=0&&longIndex+1<longQueue.size()||nextRelated!=null));
+ }
+ private boolean containsLong(String url){
+  for(LongEntry entry:longQueue)if(sameVideo(entry.url(),url))return true;
+  return false;
+ }
+ private void openFromLongList(LinearLayout list,String url,boolean audio){
+  if(list==related){
+   while(longQueue.size()>longIndex+1)longQueue.remove(longQueue.size()-1);
+  }else clearLongQueue();
+  int chosen=-1;
+  for(int i=0;i<list.getChildCount();i++){
+   if(!(list.getChildAt(i).getTag() instanceof LongEntry entry)||entry.audio()!=audio)continue;
+   if(list==related&&chosen<0&&!sameVideo(entry.url(),url))continue;
+   if(!containsLong(entry.url()))longQueue.add(entry);
+   if(sameVideo(entry.url(),url)){
+    for(int j=0;j<longQueue.size();j++)if(sameVideo(longQueue.get(j).url(),url)){chosen=j;break;}
+   }
+  }
+  if(chosen<0){longQueue.add(new LongEntry(url,audio));chosen=longQueue.size()-1;}
+  longIndex=chosen;
+  open(url,audio,null,-1,false,Boolean.FALSE,true);
+ }
+ private void jumpLong(int direction){
+  if(!watching||shortPlayback||longIndex<0)return;
+  int index=longIndex+direction;
+  if(index<0)return;
+  if(index>=longQueue.size()){
+   if(nextRelated==null)return;
+   longQueue.add(nextRelated);
+  }
+  longIndex=index;
+  LongEntry target=longQueue.get(index);
+  open(target.url(),target.audio(),null,-1,false,Boolean.FALSE,true);
+ }
+ private void bindLongQueue(StreamInfo info,String url){
+  if(shortPlayback){clearLongQueue();return;}
+  if(longIndex<0){longQueue.add(new LongEntry(url,musicContext));longIndex=0;}
+  for(InfoItem candidate:info.getRelatedItems()){
+   if(longCandidate(candidate)&&!containsLong(candidate.getUrl())){
+    nextRelated=new LongEntry(candidate.getUrl(),musicContext);break;
+   }
+  }
+  refreshLongNavigation();
+ }
  private void open(String url,boolean audio,List<InfoItem> reel,int at){
   open(url,audio,reel,at,false,null);
  }
@@ -1724,6 +1784,9 @@ public class MainActivity extends Activity {
   open(entry.optString("url"),entry.optBoolean("audio"),null,-1,true,kind);
  }
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind){
+  open(url,audio,reel,at,historyOpen,knownKind,false);
+ }
+ private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText("YouTube 링크를 입력해 줘.");return;}
   closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();
@@ -1737,7 +1800,9 @@ public class MainActivity extends Activity {
   shortPlayback=(reel!=null&&at>=0)||(u.getPath()!=null&&u.getPath().startsWith("/shorts/"))||Boolean.TRUE.equals(knownKind);
   currentHistoryKind=shortPlayback?Boolean.TRUE:knownKind;
   boolean checkHistoryKind=historyOpen&&!audio&&currentHistoryKind==null&&!"music.youtube.com".equals(host);
-  full=shortPlayback;
+  full=shortPlayback||(keepLongQueue&&watching&&full);
+  if(!keepLongQueue)clearLongQueue();else{nextRelated=null;refreshLongNavigation();}
+  lastSeekTap=0;
   musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=false;
   audioSwitch.setVisibility(View.GONE);musicQuality.setVisibility(View.GONE);watchDownload.setEnabled(true);
   stats.setText("");fullTitle.setText("불러오는 중…");fullChannel.setText("");fullLikes.setText("—");
@@ -1767,7 +1832,7 @@ public class MainActivity extends Activity {
      localizedTitle=titleCache.get(ContentLocale.current().toLanguageTag()+":"+key);
      now.setText(displayTitle(info));byline.setText(info.getUploaderName());fillSocial(info);
      if(localizedTitle==null)scheduleLocalizedTitle(info,key,openSeries);
-     startCurrent(false);remember(info,musicContext);if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
+     bindLongQueue(info,url);startCurrent(false);remember(info,musicContext);if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
      if(shortQueue!=null){
       LinearLayout row=row();related.addView(row);
       if(shortIndex>0)button(row,"이전 쇼츠",()->jumpShort(-1),false);
@@ -1778,7 +1843,7 @@ public class MainActivity extends Activity {
       renderRelated(related,distinct(info.getRelatedItems()),0,musicContext);
      }
     });
-   }catch(Exception e){ui.post(()->{if(valid(token)&&openSeries==series){now.setText("재생할 수 없음");fullTitle.setText("재생할 수 없음");watchStatus.setText("영상 정보를 불러오지 못했어.");LinearLayout r=row();related.addView(r);button(r,"다시 시도",()->open(url,audio,reel,at,historyOpen,knownKind),false);
+   }catch(Exception e){ui.post(()->{if(valid(token)&&openSeries==series){now.setText("재생할 수 없음");fullTitle.setText("재생할 수 없음");watchStatus.setText("영상 정보를 불러오지 못했어.");LinearLayout r=row();related.addView(r);button(r,"다시 시도",()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
     String id=shortVideoKey(url);
     if(id.matches("[A-Za-z0-9_-]{11}")){
      if(shortPlayback)showShortFailure(id,()->open(url,audio,reel,at,historyOpen,knownKind));
@@ -1947,7 +2012,7 @@ public class MainActivity extends Activity {
  private void warmNext(StreamInfo info,long ticket){
   final String to;
   if(shortQueue!=null&&shortIndex>=0&&shortIndex+1<shortQueue.size())to=shortQueue.get(shortIndex+1).getUrl();
-  else if(!shortPlayback)to=info.getRelatedItems().stream().filter(x->x instanceof StreamInfoItem).map(InfoItem::getUrl).filter(Objects::nonNull).findFirst().orElse(null);
+  else if(!shortPlayback)to=longIndex>=0&&longIndex+1<longQueue.size()?longQueue.get(longIndex+1).url():nextRelated==null?null:nextRelated.url();
   else to=null;
   if(to==null)return;
   final boolean warmMedia=shortPlayback;final int qualityHint=0;final long epoch=PlayerBytes.epoch();
@@ -2035,7 +2100,9 @@ public class MainActivity extends Activity {
  }
  private boolean maybeDoubleTap(MotionEvent e){
   if(!watching||shortPlayback||playingMusic||commentSheet!=null||isInPictureInPictureMode()||!changedPlayback||PlaybackService.player==null)return false;
+  if(watchControls.hitsPlaybackButton(e.getRawX(),e.getRawY())){lastSeekTap=0;seekDownAt=-1;return false;}
   if(e.getActionMasked()==MotionEvent.ACTION_DOWN){seekX=e.getRawX();seekY=e.getRawY();seekDownAt=e.getEventTime();return false;}
+  if(seekDownAt<0)return false;
   if(e.getActionMasked()!=MotionEvent.ACTION_UP)return false;
   if(Math.abs(e.getRawX()-seekX)>dp(22)||Math.abs(e.getRawY()-seekY)>dp(22)||e.getEventTime()-seekDownAt>260)return false;
   int[] at=new int[2];videoFrame.getLocationOnScreen(at);
