@@ -133,10 +133,14 @@ public class MainActivity extends Activity {
   scene=new FrameLayout(this);scene.setBackgroundColor(bg);
   scene.addView(root,new FrameLayout.LayoutParams(-1,-1));
   setContentView(scene);
-  if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
-   android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+  if(Build.VERSION.SDK_INT>=35)scene.setOnApplyWindowInsetsListener((v,insets)->{
    boolean compact=isInPictureInPictureMode();
-   v.setPadding(compact?0:i.left,compact?0:i.top,compact?0:i.right,compact?0:i.bottom);
+   var safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+   // Keep the nav area reserved while Android animates in or out of fullscreen.
+   if(!hideNavigation()){
+    safe=android.graphics.Insets.max(safe,insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()));
+   }
+   v.setPadding(compact?0:safe.left,compact?0:safe.top,compact?0:safe.right,compact?0:safe.bottom);
    return insets;
   });
   header=row();header.setPadding(dp(8),0,dp(8),0);
@@ -357,7 +361,7 @@ public class MainActivity extends Activity {
   fullOverlay.setVisibility(yes&&full&&shortPlayback&&!pip&&commentSheet==null?View.VISIBLE:View.GONE);
   shortTop.setVisibility(fullOverlay.getVisibility());
   if(fullOverlay.getVisibility()!=View.VISIBLE){hideShortSignal();shortProgress.cancel();}
-  WatchSocial.immersive(this,yes&&full&&!pip);
+  restorePlaybackBars();
   header.setVisibility(chrome?View.VISIBLE:View.GONE);
   searchBar.setVisibility(chrome&&!yes&&tab!=LIBRARY?View.VISIBLE:View.GONE);
   nav.setVisibility((chrome||yes&&full&&shortPlayback&&!pip)&&commentSheet==null?View.VISIBLE:View.GONE);
@@ -367,7 +371,7 @@ public class MainActivity extends Activity {
   watchScroll.setVisibility(chrome&&commentSheet==null?View.VISIBLE:View.GONE);
   updateMini();
   watchControls.configure(yes&&!pip&&!shortPlayback&&commentSheet==null,full);
-  sizeVideo();root.requestApplyInsets();
+  sizeVideo();
   if(!yes){
    scroll.post(()->scroll.scrollTo(0,feedY));
    if(followFeedDirty&&browsingFollows){
@@ -570,8 +574,13 @@ public class MainActivity extends Activity {
   labels.add("설정");actions.add(this::openSettings);
   PanelUi.menu(this,"영상 옵션",labels.toArray(new String[0]),-1,n->actions.get(n).run(),this::restorePlaybackBars);
  }
+ private boolean unobstructedFullscreen(){
+  return watching&&full&&!isInPictureInPictureMode()&&settingsPage==null&&commentSheet==null;
+ }
+ private boolean hideNavigation(){return unobstructedFullscreen()&&!shortPlayback&&!musicContext;}
  private void restorePlaybackBars(){
-  WatchSocial.immersive(this,settingsPage==null&&watching&&full&&!isInPictureInPictureMode());
+  WatchSocial.systemBars(this,hideNavigation(),unobstructedFullscreen()&&shortPlayback);
+  scene.requestApplyInsets();
  }
  private void showAudioOptions(){
   if(current==null||isLive(current))return;
@@ -917,10 +926,6 @@ public class MainActivity extends Activity {
   panelView.setBackground(backdrop);panelView.setClipToOutline(true);
   cover.addView(panelView,new FrameLayout.LayoutParams(dp(width),-1,Gravity.START));
   panelView.setPadding(dp(13),dp(8),dp(13),dp(8));
-  if(Build.VERSION.SDK_INT>=35)panelView.setOnApplyWindowInsetsListener((v,insets)->{
-   var i=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-   v.setPadding(dp(13)+i.left,dp(8)+i.top,dp(13),dp(8)+i.bottom);return insets;
-  });
   LinearLayout title=row();title.setPadding(dp(9),0,0,0);
   TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);
   title.addView(brand,new LinearLayout.LayoutParams(0,dp(49),1));brand.setGravity(Gravity.CENTER_VERTICAL);
@@ -1135,14 +1140,10 @@ public class MainActivity extends Activity {
   closeDrawer();hideKeyboard();hideShortSignal();
   LinearLayout page=column();page.setBackgroundColor(bg);page.setElevation(dp(26));page.setClickable(true);
   page.setFocusableInTouchMode(true);
-  if(Build.VERSION.SDK_INT>=35)page.setOnApplyWindowInsetsListener((v,insets)->{
-   var bars=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-   v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
-  });
   settingsPage=page;
   root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
   scene.addView(page,new FrameLayout.LayoutParams(-1,-1));page.requestFocus();
-  WatchSocial.immersive(this,false);page.requestApplyInsets();
+  restorePlaybackBars();
   LinearLayout top=row();top.setPadding(dp(12),dp(4),dp(16),dp(4));
   ImageButton back=new ImageButton(this);back.setContentDescription("설정에서 뒤로가기");
   back.setScaleType(ImageView.ScaleType.FIT_CENTER);back.setPadding(dp(12),dp(12),dp(12),dp(12));
@@ -1208,7 +1209,7 @@ public class MainActivity extends Activity {
   if(settingsPage==null)return;
   scene.removeView(settingsPage);settingsPage=null;
   root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-  WatchSocial.immersive(this,watching&&full&&!isInPictureInPictureMode());
+  restorePlaybackBars();
  }
   private static boolean isLiveItem(InfoItem item){
   if(!(item instanceof StreamInfoItem))return false;
@@ -2618,7 +2619,7 @@ public class MainActivity extends Activity {
      }else enqueue(combined,title,"");
      watchStatus.setText(join?"영상과 소리를 한 파일로 저장 중…":"다운로드를 시작했어. 보관함에서 확인할 수 있어.");
     }catch(Exception e){watchStatus.setText("다운로드를 시작하지 못했어.");}
-   }).setOnDismissListener(d->WatchSocial.immersive(this,watching&&full&&!isInPictureInPictureMode())));
+   }).setOnDismissListener(d->restorePlaybackBars()));
  }
  private String downloadName(String title,String suffix,String ext){
   String safe=title.replaceAll("[^\\p{L}\\p{N} ._-]","_");if(safe.length()>80)safe=safe.substring(0,80);

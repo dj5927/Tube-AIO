@@ -1,0 +1,7 @@
+Tube AIO 0.28.1 (versionCode 30)
+APK SHA-256: 88491975972fa68996739ddc460290a04fd8f576fbaee9c1d34e1f1435a895c5
+Signing certificate SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Source snapshot manifest SHA-256: 74828bcd7e46428f89dce0141b947decab2c13778ad77a0af4a8ec1b411ca68e
+Gradle assembleDebug lintDebug: PASS; manifest, permissions and declared dependencies unchanged.
+API 36 AVD, gesture and three-button: Home and Shorts tabs, Shorts scrubber above system nav; Settings and Download dismiss restore correct visibility; inline long-form shows the bar, fullscreen hides it, and swipe down restores it.
+Physical phone and live private-token OTA download not tested.

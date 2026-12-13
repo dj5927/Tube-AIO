@@ -21,14 +21,18 @@ final class WatchSocial {
   String s=d.content();
   return "HTML".equals(d.type().name())?Html.fromHtml(s,Html.FROM_HTML_MODE_LEGACY).toString().trim():s.trim();
  }
- static void immersive(Activity a,boolean enabled){
+ static void systemBars(Activity a,boolean hideNavigation,boolean hideStatusOnly){
+  boolean hideStatus=hideNavigation||hideStatusOnly;
   if(Build.VERSION.SDK_INT>=30){
    WindowInsetsController ic=a.getWindow().getInsetsController();
    if(ic==null)return;
    ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-   if(enabled)ic.hide(WindowInsets.Type.systemBars()); else ic.show(WindowInsets.Type.systemBars());
+   if(hideStatus)ic.hide(WindowInsets.Type.statusBars());else ic.show(WindowInsets.Type.statusBars());
+   if(hideNavigation)ic.hide(WindowInsets.Type.navigationBars());else ic.show(WindowInsets.Type.navigationBars());
   }else{
-   a.getWindow().getDecorView().setSystemUiVisibility(enabled?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:View.SYSTEM_UI_FLAG_VISIBLE);
+   int flags=hideStatus?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:View.SYSTEM_UI_FLAG_VISIBLE;
+   if(hideNavigation)flags|=View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+   a.getWindow().getDecorView().setSystemUiVisibility(flags);
   }
  }
  private static int dp(Context c,int n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
@@ -127,8 +131,7 @@ final class WatchSocial {
   LinearLayout root=stack(activity);
   root.setBackground(PanelUi.sheet(activity));root.setClipToOutline(true);root.setElevation(dp(activity,14));
   root.setClickable(true);
-  int nav=Build.VERSION.SDK_INT>=30&&host.getRootWindowInsets()!=null?host.getRootWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom:dp(activity,12);
-  root.setPadding(dp(activity,16),dp(activity,6),dp(activity,16),Math.max(dp(activity,12),nav));
+  root.setPadding(dp(activity,16),dp(activity,6),dp(activity,16),dp(activity,12));
   View handle=new View(activity);
   android.graphics.drawable.GradientDrawable rail=new android.graphics.drawable.GradientDrawable();rail.setColor(0xff666271);rail.setCornerRadius(dp(activity,3));handle.setBackground(rail);
   LinearLayout.LayoutParams handleBox=new LinearLayout.LayoutParams(dp(activity,42),dp(activity,4));
