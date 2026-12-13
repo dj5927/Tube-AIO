@@ -26,6 +26,12 @@ public class PlaybackService extends Service {
  static final String CHANNEL="playback";
  static final String RETURN_TO_PLAYER="com.tubeaio.personal.RETURN_TO_PLAYER";
  private static PlaybackService running;
+ private static boolean appResumed;
+ static void setAppResumed(boolean resumed){
+  appResumed=resumed;
+  if(running!=null&&!running.mayPlay())running.pauseOrPlay(false);
+ }
+ private boolean mayPlay(){return appResumed||bookmark==null||!bookmark.shorts();}
  private PlaybackBookmark bookmark,lastSaved;
  private StreamInfo streamInfo;
  private long checkpointAt;
@@ -91,8 +97,10 @@ public class PlaybackService extends Service {
  }
  private void pauseOrPlay(boolean play){
   if(player==null)return;
+  play=play&&mayPlay();
+  requestedPlay=play;
   if(play)player.play();else player.pause();
-  requestedPlay=play;checkpoint(true);
+  checkpoint(true);
  }
  @Override public void onCreate(){
   super.onCreate();running=this;
@@ -112,6 +120,7 @@ public class PlaybackService extends Service {
    @Override public void onStop(){stopSelf();}
   });session.setActive(true);
   player.addListener(new Player.Listener(){@Override public void onEvents(Player p,Player.Events e){
+   if(p.getPlayWhenReady()&&!mayPlay())p.pause();
    if(e.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)&&p.getPlayerError()==null)requestedPlay=p.getPlayWhenReady();
    checkpoint(e.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)||e.contains(Player.EVENT_POSITION_DISCONTINUITY));update();
   }});
@@ -218,7 +227,7 @@ public class PlaybackService extends Service {
    android.util.Log.d("TubeQuality","single rendition fallback "+height+"p");
   openingAt=SystemClock.elapsedRealtime();if(!fallback)player.setRepeatMode(i.getBooleanExtra("loopShort",false)?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);player.setMediaSource(source);
   if(!live)player.seekTo(Math.max(0,at));
-  player.prepare();player.setPlayWhenReady(resume);requestedPlay=resume;
+  player.prepare();player.setPlayWhenReady(resume&&mayPlay());requestedPlay=resume&&mayPlay();
  }
  // Use the selected Media3 track; only fall back to the source's nominal
  // bitrate when a separate audio stream was explicitly selected.

@@ -36,11 +36,13 @@ public class MainActivity extends Activity {
  private final LruCache<String,Bitmap> thumbs=new LruCache<String,Bitmap>(8192){
   @Override protected int sizeOf(String k,Bitmap v){return Math.max(1,v.getByteCount()/1024);}
  };
- private static final String[] HOME_TERMS={"한국 인기 영상","신작 게임","영화 리뷰","반려동물","인기 음악","과학 이야기","한국 팟캐스트"};
  private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> homePages=new LinkedHashMap<>();
  private final ExecutorService discoveryIO=Executors.newFixedThreadPool(4);
  private View drawer; private boolean browsingLive,browsingHype,browsingFollows; private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> livePages=new LinkedHashMap<>(); private final HashSet<String> liveSeen=new HashSet<>();
  private final List<InfoItem> cachedHome=new ArrayList<>(), cachedShorts=new ArrayList<>();
+ private long lastLandingAt,landingRequest=-1,leftAt=-1;
+ private int landingMode=-1;
+ private android.app.Dialog officialPlayer;
  private final ArrayList<Button> tabButtons=new ArrayList<>();
  private LinearLayout root,header,searchBar,topics,nav,feed,results,watch,watchTools,related;
  private ScrollView scroll,watchScroll;
@@ -645,31 +647,34 @@ public class MainActivity extends Activity {
  }
  private void loadLanding(boolean reuse){
   long token=++request;int mode=tab;
+  landingRequest=token;landingMode=mode;
   startFeed(mode==SHORTS?"쇼츠 불러오는 중…":mode==MUSIC?"음악 불러오는 중…":"홈 영상 불러오는 중…");
   if(mode==HOME){loadHome(token,reuse);return;}
   if(mode==MUSIC){loadMusic(token,reuse);return;}
-  List<InfoItem> cache=mode==SHORTS?cachedShorts:cachedHome;
-  if(mode!=MUSIC&&reuse&&!cache.isEmpty()){landingResult(mode,cache);return;}
+  if(reuse&&!cachedShorts.isEmpty()){landingResult(mode,new ArrayList<>(cachedShorts));return;}
+  final List<String> terms=FeedRotation.terms(true,ContentLocale.current(),new Random());
   io.execute(()->{
    try{
-    List<InfoItem> list;
-    if(mode==SHORTS){
-     list=new ArrayList<>();
-     for(String term:Arrays.asList("강아지","요리","게임")){
-      try {ShortsCatalog.search(term).stream().limit(7).forEach(list::add);}catch(Exception ignored){}
-     }
-     if(list.isEmpty()){
+    List<List<InfoItem>> lanes=new ArrayList<>();
+    for(String term:terms){
+     try {lanes.add(ShortsCatalog.search(term).stream().filter(MainActivity::isShort).limit(12).collect(java.util.stream.Collectors.toList()));}
+     catch(Exception ignored){}
+    }
+    List<InfoItem> list=FeedRotation.mix(lanes,Set.of(),MainActivity::videoKey,36);
+    if(list.isEmpty()){
       for(String id:Arrays.asList("UC_HU0h4w-EvlLhyXcDGPhpQ","UCX6OQ3DkcsbYNE6H8uQQuVA","UC2pmfLm7iq6Ov1UwYrWYkZA")){
        try{Extractor.channelShorts(id).stream().filter(MainActivity::isShort).limit(7).forEach(list::add);}catch(Exception ignored){}
       }
      }
-    }else return;
-    final List<InfoItem> data=distinct(list);
+    final List<InfoItem> candidates=distinct(list);
     ui.post(()->{
      if(!valid(token))return;
-     if(data.isEmpty()){failed(token,"목록을 불러오지 못했어.",()->loadLanding(false));return;}
-     if(mode!=MUSIC){cache.clear();cache.addAll(data);}
-     landingResult(mode,data);
+     List<InfoItem> data=rotateLanding(mode,List.of(candidates),24);
+     if(!data.isEmpty()){
+      cachedShorts.clear();cachedShorts.addAll(data);lastLandingAt=SystemClock.elapsedRealtime();
+     }
+     if(cachedShorts.isEmpty()){failed(token,"목록을 불러오지 못했어.",()->loadLanding(false));return;}
+     landingResult(mode,new ArrayList<>(cachedShorts));
     });
    }catch(Exception e){ui.post(()->failed(token,"목록을 불러오지 못했어. 인터넷 연결을 확인해 줘.",()->loadLanding(false)));}
   });
@@ -758,29 +763,47 @@ public class MainActivity extends Activity {
    });
   });
  }
+ private List<InfoItem> rotateLanding(int mode,List<List<InfoItem>> lanes,int count){
+  String key="landing_last_ids_"+mode+"_"+ContentLocale.current().toLanguageTag();
+  Set<String> previous=new HashSet<>(getPreferences(0).getStringSet(key,Collections.emptySet()));
+  List<InfoItem> ranked=FeedRotation.mix(lanes,previous,MainActivity::videoKey,count);
+  if(!ranked.isEmpty()){
+   Set<String> top=videoKeys(ranked.subList(0,Math.min(12,ranked.size())));
+   getPreferences(0).edit().putStringSet(key,top).apply();
+  }
+  return ranked;
+ }
  private void loadHome(long token,boolean reuse){
   if(reuse&&!cachedHome.isEmpty()){showHomeList(token);return;}
+  List<String> terms=FeedRotation.terms(false,ContentLocale.current(),new Random());
   List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
-  for(String term:HOME_TERMS)jobs.add(CompletableFuture.supplyAsync(()->{
+  for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return Extractor.searchPage(term,"videos");}catch(Exception e){return null;}
   },discoveryIO));
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
    if(!valid(token)||error!=null)return;
-   List<List<InfoItem>> lanes=new ArrayList<>();homePages.clear();
+   List<List<InfoItem>> lanes=new ArrayList<>();
+   var pages=new LinkedHashMap<String,org.schabi.newpipe.extractor.Page>();
    for(int j=0;j<jobs.size();j++){
     var data=jobs.get(j).getNow(null);
     if(data==null)continue;
     List<InfoItem> entries=new ArrayList<>();
     for(InfoItem item:data.getRelatedItems()){
      if(item instanceof StreamInfoItem&&!isShort(item))entries.add(item);
-     if(entries.size()>=4)break;
+     if(entries.size()>=28)break;
     }
     lanes.add(entries);
-    if(data.hasNextPage())homePages.put(HOME_TERMS[j],data.getNextPage());
+    if(data.hasNextPage())pages.put(terms.get(j),data.getNextPage());
    }
-   List<InfoItem> ordered=new ArrayList<>();
-   for(int index=0;index<4;index++)for(List<InfoItem> lane:lanes)if(index<lane.size())ordered.add(lane.get(index));
-   cachedHome.clear();cachedHome.addAll(distinct(ordered));
+   List<InfoItem> fresh=rotateLanding(HOME,lanes,28);
+   if(!fresh.isEmpty()){
+    cachedHome.clear();cachedHome.addAll(fresh);
+    // Keep first-page results not chosen for the visible batch before paging.
+    List<InfoItem> rest=FeedRotation.mix(lanes,videoKeys(fresh),MainActivity::videoKey,196);
+    Set<String> shown=videoKeys(fresh);rest.removeIf(item->shown.contains(videoKey(item)));
+    homeUnshown.clear();homeUnshown.addAll(rest);
+    homePages.clear();homePages.putAll(pages);lastLandingAt=SystemClock.elapsedRealtime();
+   }
    if(cachedHome.isEmpty())failed(token,"추천 영상을 불러오지 못했어.",()->loadLanding(false));
    else showHomeList(token);
   }));
@@ -791,7 +814,18 @@ public class MainActivity extends Activity {
   render(results,cachedHome,null,false,true);
   appendHomePages(0);
  }
+ private final List<InfoItem> homeUnshown=new ArrayList<>();
  private void appendHomePages(int blanks){
+  if(!homeUnshown.isEmpty()){
+   new AutoTail(results,scroll,tail->{
+    tail.remove();
+    int end=Math.min(24,homeUnshown.size());
+    List<InfoItem> batch=new ArrayList<>(homeUnshown.subList(0,end));
+    homeUnshown.subList(0,end).clear();
+    cachedHome.addAll(batch);render(results,batch,null,false,true);appendHomePages(0);
+   });
+   return;
+  }
   if(homePages.isEmpty()||blanks>=3)return;
   new AutoTail(results,scroll,tail->{
    if(homePages.isEmpty()){tail.remove();return;}
@@ -1852,7 +1886,7 @@ public class MainActivity extends Activity {
     android.util.Log.d("TubeTiming","stream info "+(SystemClock.elapsedRealtime()-started)+"ms warm="+warm);
     ui.post(()->{
      if(!validPlayback(openSeries))return;
-     if(checkHistoryKind&&currentHistoryKind==null&&info.isShortFormContent()){
+     if(!shortPlayback&&!musicContext&&info.isShortFormContent()){
       currentHistoryKind=true;shortPlayback=true;full=true;musicContext=false;displayWatch(true);
      }
      current=info;currentUrl=url;
@@ -1902,11 +1936,23 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){
   super.onResume();resumed=true;
+  PlaybackService.setAppResumed(true);
+  long now=SystemClock.elapsedRealtime(),away=leftAt<0?0:now-leftAt;
+  leftAt=-1;
+  if(away>=60_000L&&now-lastLandingAt>=60_000L&&!watching&&settingsPage==null&&drawer==null
+      &&(tab==HOME||tab==SHORTS)&&tab==landingMode&&valid(landingRequest)&&scroll.getScrollY()==0)
+   loadLanding(false);
   Runnable pending=pendingPlayback;pendingPlayback=null;
   if(pending!=null){pending.run();return;}
   if(watching&&changedPlayback&&PlaybackService.player==null&&!reconnecting)restoreFromCheckpoint();
  }
- @Override protected void onPause(){PlaybackService.checkpoint();resumed=false;super.onPause();}
+ @Override protected void onPause(){
+  resumed=false;leftAt=SystemClock.elapsedRealtime();
+  PlaybackService.setAppResumed(false);
+  PlaybackService.checkpoint();
+  if(shortPlayback&&officialPlayer!=null)officialPlayer.dismiss();
+  super.onPause();
+ }
  @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("player_visible",watching);super.onSaveInstanceState(out);}
  private View shortFailure;
  private void showShortFailure(String id,Runnable retry){
@@ -1921,7 +1967,7 @@ public class MainActivity extends Activity {
   if(shortFailure!=null){fullOverlay.removeView(shortFailure);shortFailure=null;}
  }
  private void openOfficialPlayer(String id){
-  OfficialPlayback.show(this,id,this::restorePlaybackBars);
+  officialPlayer=OfficialPlayback.show(this,id,()->{officialPlayer=null;restorePlaybackBars();});
  }
  private String displayTitle(StreamInfo info){
   return localizedTitle!=null&&!localizedTitle.isEmpty()?localizedTitle:info.getName();
@@ -2392,8 +2438,9 @@ public class MainActivity extends Activity {
  }
  private void startAt(long pos,boolean playWhenReady){
    if(current==null)return;
+   boolean allowed=playWhenReady&&(!shortPlayback||resumed);
    if(!resumed&&!PlaybackService.available()){
-    long ticket=series;pendingPlayback=()->{if(validPlayback(ticket))startAt(pos,playWhenReady);};return;
+    long ticket=series;pendingPlayback=()->{if(validPlayback(ticket))startAt(pos,allowed);};return;
    }
    if(reconnecting){
     if(recoveryJob!=null)recoveryJob.cancel(true);reconnecting=false;
@@ -2409,7 +2456,7 @@ public class MainActivity extends Activity {
    if(url==null||!url.startsWith("https://")){
     watchStatus.setText("방송이 시작되지 않았거나 재생 주소를 찾을 수 없어.");return;
    }
-   PlaybackService.playLive(this,bookmark(publicUrl,0),current,displayTitle(current),url,playWhenReady);
+   PlaybackService.playLive(this,bookmark(publicUrl,0),current,displayTitle(current),url,allowed);
    changedPlayback=true;watchStatus.setText("실시간 · 방송 화질 자동");return;
   }
   AudioStream a=AudioTracks.pick(current,audioTrackKey);
@@ -2427,7 +2474,7 @@ public class MainActivity extends Activity {
   boolean separateAudio=a!=null;
   String audioMpd=separateAudio?VideoModes.segmented(current,a):null;
   PlaybackService.play(this,bookmark(publicUrl,pos),current,displayTitle(current),v==null?null:v.getContent(),separateAudio?a.getContent():null,
-      v==null?0:Extractor.height(v),pos,musicContext,separateAudio?AudioTracks.bitrate(a):0,mpd,audioMpd,adaptive,ladder!=null,playWhenReady,shortPlayback&&shortRepeat);
+      v==null?0:Extractor.height(v),pos,musicContext,separateAudio?AudioTracks.bitrate(a):0,mpd,audioMpd,adaptive,ladder!=null,allowed,shortPlayback&&shortRepeat);
   changedPlayback=true;
   watchStatus.setText(playingMusic?(available.isEmpty()?"이 곡은 영상 없이 음원으로 재생돼.":"음원만 재생"):
       (adaptive&&ladder==null?"이 영상은 자동 전환을 지원하지 않아 안정적인 화질로 재생해.":""));
@@ -2586,9 +2633,9 @@ public class MainActivity extends Activity {
   getSystemService(DownloadManager.class).enqueue(r);
  }
  private void pip(){
-  if(PlaybackService.player==null||(PlaybackService.height==0&&!PlaybackService.live)||!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+  if(shortPlayback||PlaybackService.player==null||(PlaybackService.height==0&&!PlaybackService.live)||!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
   Rect bounds=new Rect();view.getGlobalVisibleRect(bounds);
-  enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(shortPlayback?9:16,shortPlayback?16:9)).setSourceRectHint(bounds).build());
+  enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).setSourceRectHint(bounds).build());
  }
  @Override public void onPictureInPictureModeChanged(boolean in,Configuration c){super.onPictureInPictureModeChanged(in,c);displayWatch(true);}
  @Override public void onBackPressed(){

@@ -21,8 +21,8 @@ import java.util.Collections;
 
 final class OfficialPlayback {
  private OfficialPlayback(){}
- static void show(Activity activity,String id,Runnable close){
-  if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))return;
+ static Dialog show(Activity activity,String id,Runnable close){
+  if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))return null;
   String embed="https://www.youtube.com/embed/"+id;
   Uri external=Uri.parse("https://www.youtube.com/watch?v="+id);
   Dialog dialog=new Dialog(activity);
@@ -85,5 +85,6 @@ final class OfficialPlayback {
   dialog.show();
   if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-2);
   web.loadUrl(embed,Collections.singletonMap("Referer","https://"+activity.getPackageName()+"/"));
+  return dialog;
  }
 }
