@@ -5,6 +5,13 @@ import android.content.*;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.media.MediaMetadata;
+import android.view.KeyEvent;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import android.os.*;
 import android.net.Uri;
 import java.io.ByteArrayInputStream;
@@ -27,9 +34,88 @@ public class PlaybackService extends Service {
  static final String RETURN_TO_PLAYER="com.tubeaio.personal.RETURN_TO_PLAYER";
  private static PlaybackService running;
  private static boolean appResumed;
+ private static WeakReference<MainActivity> controls=new WeakReference<>(null);
+ private static Navigation offered;
+ record Navigation(String url,List<String> items,int index,int quality) {
+  boolean has(int delta){return index+delta>=0&&index+delta<items.size();}
+ }
+ private final java.util.concurrent.ExecutorService navigationIO=Executors.newSingleThreadExecutor();
+ private Future<?> navigationJob;
+ private long navigationTicket;
+ static void registerControls(MainActivity a){controls=new WeakReference<>(a);}
+ static void unregisterControls(MainActivity a){if(controls.get()==a)controls.clear();}
+ static void offerNavigation(String url,List<String> items,int index,int quality){
+  if(url==null||index<0||index>=items.size()||!url.equals(items.get(index)))return;
+  Navigation n=new Navigation(url,List.copyOf(items),index,quality);
+  if(n.equals(offered))return;
+  offered=n;
+  if(running!=null)running.update();
+ }
+ static Navigation navigationFor(PlaybackBookmark point){
+  return point!=null&&offered!=null&&point.url().equals(offered.url())?offered:null;
+ }
+ private void cancelNavigation(){
+  ++navigationTicket;
+  if(navigationJob!=null)navigationJob.cancel(true);
+  navigationJob=null;
+ }
+ private boolean canSkip(int delta){
+  Navigation n=navigationFor(bookmark);
+  return navigationJob==null&&activePlay!=null&&mayPlay()&&n!=null&&n.has(delta)
+      &&(!bookmark.shorts()||controls.get()!=null);
+ }
+ private void skip(int delta){
+  if(!canSkip(delta))return;
+  if(bookmark.shorts()){
+   MainActivity a=controls.get();
+   if(a!=null)a.skipShortFromMedia(delta);
+   return;
+  }
+  Navigation n=navigationFor(bookmark);
+  PlaybackBookmark from=bookmark;
+  int index=n.index()+delta;
+  String url=n.items().get(index);
+  long ticket=++navigationTicket;
+  navigationJob=navigationIO.submit(()->{
+   try{
+    StreamInfo info=Extractor.info(url);
+    if(!from.music()&&info.isShortFormContent())throw new IllegalArgumentException();
+    var source=PlaybackSelection.choose(info,from.music(),from.audioOnly(),null,n.quality());
+    if(source==null)throw new IllegalArgumentException();
+    List<String> queue=new ArrayList<>(n.items());
+    if(index==queue.size()-1)for(var related:info.getRelatedItems()){
+     if(!(related instanceof StreamInfoItem row)||row.isShortFormContent()
+         ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
+         ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM
+         ||row.getUrl()==null||row.getUrl().contains("/shorts/"))continue;
+     String next=PlaybackBookmark.publicUrl(row.getUrl(),false,from.music());
+     if(next!=null&&!queue.contains(next)){queue.add(next);break;}
+    }
+    handler.post(()->{
+     if(ticket!=navigationTicket||!from.matches(bookmark))return;
+     navigationJob=null;
+     boolean resume=requestedPlay;
+     artist=info.getUploaderName()==null?"":info.getUploaderName();artwork="";
+     var point=new PlaybackBookmark(url,info.getName(),0,false,from.music(),source.audioOnly(),bookmark.full(),null);
+     offered=new Navigation(url,List.copyOf(queue),index,n.quality());
+     if(source.liveUrl()!=null)playLive(this,point,info,point.title(),source.liveUrl(),resume);
+     else play(this,point,info,point.title(),source.video(),source.audio(),source.height(),0,point.music(),
+       source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),resume,false);
+     android.util.Log.d("TubeMediaKeys",point.music()?"music skip":"long-form skip");
+     MainActivity a=controls.get();
+     if(a!=null)a.mediaItemChanged(point);
+    });
+   }catch(Exception ex){handler.post(()->{
+    if(ticket!=navigationTicket)return;
+    navigationJob=null;update();
+    android.util.Log.w("TubeMediaKeys","skip unavailable");
+   });}
+  });
+ }
+
  static void setAppResumed(boolean resumed){
   appResumed=resumed;
-  if(running!=null&&!running.mayPlay())running.pauseOrPlay(false);
+  if(running!=null){if(!running.mayPlay())running.pauseOrPlay(false);running.update();}
  }
  private boolean mayPlay(){return appResumed||bookmark==null||!bookmark.shorts();}
  private PlaybackBookmark bookmark,lastSaved;
@@ -81,12 +167,13 @@ public class PlaybackService extends Service {
   if(force||now-checkpointAt>=5000){PlaybackBookmark.save(this,b);checkpointAt=now;lastSaved=b;}
  }
  static void clearPlayback(Context c){
-  ++command;incomingPoint=null;incomingInfo=null;incomingIntent=null;
-  if(running!=null){running.bookmark=null;running.streamInfo=null;running.activePlay=null;running.requestedPlay=false;}
+  ++command;incomingPoint=null;incomingInfo=null;incomingIntent=null;offered=null;
+  if(running!=null){running.cancelNavigation();running.bookmark=null;running.streamInfo=null;running.activePlay=null;running.requestedPlay=false;}
   if(player!=null){player.stop();player.clearMediaItems();}
   PlaybackBookmark.clear(c);
  }
  private void waiting(Intent i,PlaybackBookmark point,StreamInfo info){
+  cancelNavigation();
   title=i.getStringExtra("title");height=i.getIntExtra("height",0);
   live=i.getStringExtra("hls")!=null;musicMode=!live&&i.getBooleanExtra("music",false);
   sourceAudioKbps=i.getIntExtra("audioKbps",0);
@@ -118,6 +205,18 @@ public class PlaybackService extends Service {
    @Override public void onPause(){pauseOrPlay(false);}
    @Override public void onSeekTo(long pos){player.seekTo(pos);}
    @Override public void onStop(){stopSelf();}
+   @Override public void onSkipToPrevious(){skip(-1);}
+   @Override public void onSkipToNext(){skip(1);}
+   @Override public boolean onMediaButtonEvent(Intent event){
+    KeyEvent key=event.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+    if(key==null)return super.onMediaButtonEvent(event);
+    int code=key.getKeyCode();
+    if(code!=KeyEvent.KEYCODE_MEDIA_NEXT&&code!=KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+     return super.onMediaButtonEvent(event);
+    if(key.getAction()==KeyEvent.ACTION_DOWN&&key.getRepeatCount()==0)
+     skip(code==KeyEvent.KEYCODE_MEDIA_NEXT?1:-1);
+    return true;
+   }
   });session.setActive(true);
   player.addListener(new Player.Listener(){@Override public void onEvents(Player p,Player.Events e){
    if(p.getPlayWhenReady()&&!mayPlay())p.pause();
@@ -135,6 +234,8 @@ public class PlaybackService extends Service {
   });
   player.addListener(new Player.Listener(){
    @Override public void onPlaybackStateChanged(int state){
+    if(state==Player.STATE_ENDED&&bookmark!=null&&!bookmark.shorts()&&!bookmark.music()&&!live&&requestedPlay)
+     skip(1);
     if(state==Player.STATE_BUFFERING&&player.getPlayWhenReady()&&player.getCurrentPosition()>0)
      android.util.Log.d("TubeBuffer","rebuffer at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms");
    }
@@ -155,16 +256,21 @@ public class PlaybackService extends Service {
  private PendingIntent action(String action,int id){return PendingIntent.getService(this,id,new Intent(this,PlaybackService.class).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
  private Notification notification(){
   boolean playing=player!=null&&player.getPlayWhenReady();
-  return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title.isEmpty()?"Tube AIO":title)
+  Notification.Builder notification=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title.isEmpty()?"Tube AIO":title)
    .setContentText(height==0?"음악 재생":height+"p 고정").setContentIntent(PendingIntent.getActivity(this,4,new Intent(this,MainActivity.class).setAction(RETURN_TO_PLAYER).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT))
-   .setVisibility(Notification.VISIBILITY_PUBLIC).addAction(new Notification.Action.Builder(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?"일시정지":"재생",action("toggle",1)).build())
-   .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"종료",action("stop",2)).build())
-   .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1)).build();
+   .setVisibility(Notification.VISIBILITY_PUBLIC);
+  boolean previous=canSkip(-1),next=canSkip(1);
+  if(previous)notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,"\uc774\uc804",action("previous",5)).build());
+  notification.addAction(new Notification.Action.Builder(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?"\uc77c\uc2dc\uc815\uc9c0":"\uc7ac\uc0dd",action("toggle",1)).build());
+  if(next)notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,"\ub2e4\uc74c",action("next",6)).build());
+  notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"\uc885\ub8cc",action("stop",2)).build());
+  return notification.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
+   .setShowActionsInCompactView(previous&&next?new int[]{0,1,2}:new int[]{0,1})).build();
  }
  private void update(){
   if(player==null||session==null)return;
-  session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title).putLong(MediaMetadata.METADATA_KEY_DURATION,Math.max(0,player.getDuration())).build());
-  session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP)
+  session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,Math.max(0,player.getDuration())).build());
+  session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP|(canSkip(-1)?PlaybackState.ACTION_SKIP_TO_PREVIOUS:0)|(canSkip(1)?PlaybackState.ACTION_SKIP_TO_NEXT:0))
    .setState(player.isPlaying()?PlaybackState.STATE_PLAYING:player.getPlayWhenReady()&&player.getPlaybackState()==Player.STATE_BUFFERING?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,player.getCurrentPosition(),player.isPlaying()?1:0).build());
   if(!title.isEmpty())getSystemService(NotificationManager.class).notify(17,notification());
  }
@@ -172,6 +278,7 @@ public class PlaybackService extends Service {
   if(i==null)return START_NOT_STICKY;
   String a=i.getAction();
   if("stop".equals(a)){stopSelf();return START_NOT_STICKY;}
+  if("previous".equals(a)||"next".equals(a)){skip("next".equals(a)?1:-1);return START_NOT_STICKY;}
   if("toggle".equals(a)){pauseOrPlay(!requestedPlay);return START_NOT_STICKY;}
   if("play".equals(a)){
    if(i.getIntExtra("command",-1)==command&&incomingIntent!=null){
@@ -251,5 +358,5 @@ public class PlaybackService extends Service {
   return "";
  }
  @Override public IBinder onBind(Intent i){return null;}
- @Override public void onDestroy(){checkpoint(true);bookmark=null;streamInfo=null;running=null;handler.removeCallbacksAndMessages(null);if(player!=null){player.release();player=null;}if(session!=null){session.release();session=null;}title="";artist="";artwork="";height=0;live=false;musicMode=false;sourceAudioKbps=0;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){checkpoint(true);cancelNavigation();navigationIO.shutdownNow();offered=null;bookmark=null;streamInfo=null;running=null;handler.removeCallbacksAndMessages(null);if(player!=null){player.release();player=null;}if(session!=null){session.release();session=null;}title="";artist="";artwork="";height=0;live=false;musicMode=false;sourceAudioKbps=0;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }

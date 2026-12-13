@@ -1,0 +1,9 @@
+Tube AIO 0.29.0 (versionCode 31)
+APK SHA-256: 6f38f1172f75e4523c63b35bbdc01b233f17c90a4dd354cf4f6a7559428035aa
+Signing certificate SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Source snapshot manifest SHA-256: 0515bd8492e5711d519b62ae664bf3f21552f352ec11ee349041c917cfd05082
+Gradle assembleDebug lintDebug: PASS; SDK, manifest, permissions and dependencies unchanged.
+API 36 AVD media keys: both directions in foreground Shorts, background skip blocked; both directions for long-form and Music after Home.
+API 36 AVD natural long-form end: recovered from paused seek near the end, resumed, then advanced to a different related video and played.
+Physical steering-wheel, Bluetooth and Android Auto end-to-end controls not tested.
+API 36 AVD system media dispatch: Music kept audio-only mode through next and previous after Home.

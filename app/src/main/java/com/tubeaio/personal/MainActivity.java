@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   Extractor.init();
+  PlaybackService.registerControls(this);
   ContentLocale.use(android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0));
   selected=getPreferences(0).getInt("video_quality_mode",VideoModes.ADAPTIVE)==VideoModes.HIGHEST?VideoModes.HIGHEST:VideoModes.ADAPTIVE;
   shortRepeat=getPreferences(0).getBoolean("short_repeat",true);
@@ -1807,6 +1808,38 @@ public class MainActivity extends Activity {
   longIndex=chosen;
   open(url,audio,null,-1,false,Boolean.FALSE,true);
  }
+ private void offerMediaNavigation(){
+  if(currentUrl==null)return;
+  String url=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
+  List<String> items=new ArrayList<>();
+  int at=shortPlayback?shortIndex:longIndex;
+  if(shortPlayback){
+   if(shortQueue==null)return;
+   if(shortIndex<0||shortIndex>=shortQueue.size())return;
+   int start=Math.max(0,shortIndex-1);
+   for(int i=start;i<Math.min(shortQueue.size(),shortIndex+2);i++)
+    items.add(PlaybackBookmark.publicUrl(shortQueue.get(i).getUrl(),true,false));
+   at=shortIndex-start;
+  }else{
+   for(LongEntry item:longQueue)items.add(PlaybackBookmark.publicUrl(item.url(),false,musicContext));
+   if(nextRelated!=null)items.add(PlaybackBookmark.publicUrl(nextRelated.url(),false,musicContext));
+  }
+  for(int i=items.size()-1;i>=0;i--)if(items.get(i)==null){items.remove(i);if(i<at)at--;else if(i==at)return;}
+  PlaybackService.offerNavigation(url,items,at,selected);
+ }
+ void skipShortFromMedia(int delta){
+  if(resumed&&shortPlayback&&!isInPictureInPictureMode()&&changedPlayback){
+   android.util.Log.d("TubeMediaKeys","shorts skip");
+   jumpShort(delta);
+  }
+ }
+ void mediaItemChanged(PlaybackBookmark point){
+  if(isDestroyed()||isFinishing())return;
+  if(!resumed){cancelRecovery();return;}
+  boolean visible=watching;
+  restore(point);
+  if(!visible)displayWatch(false);
+ }
  private void jumpLong(int direction){
   if(!watching||shortPlayback||longIndex<0)return;
   int index=longIndex+direction;
@@ -1895,9 +1928,15 @@ public class MainActivity extends Activity {
      localizedTitle=titleCache.get(ContentLocale.current().toLanguageTag()+":"+key);
      now.setText(displayTitle(info));byline.setText(info.getUploaderName());fillSocial(info);
      if(localizedTitle==null)scheduleLocalizedTitle(info,key,openSeries);
+     PlaybackService.Navigation saved=resume==null||shortPlayback?null:PlaybackService.navigationFor(resume);
+     if(saved!=null){
+      longQueue.clear();
+      for(String item:saved.items())longQueue.add(new LongEntry(item,musicContext));
+      longIndex=saved.index();
+     }
      bindLongQueue(info,url);
      if(resume!=null&&resume.matches(PlaybackService.active())){
-      changedPlayback=true;setObservedPlayer(PlaybackService.player);syncAudioOptions();
+      changedPlayback=true;setObservedPlayer(PlaybackService.player);syncAudioOptions();offerMediaNavigation();
      }else if(resume!=null)startAt(resume.position(),false);
      else startCurrent(false);
      if(resume==null)remember(info,musicContext);
@@ -1938,6 +1977,9 @@ public class MainActivity extends Activity {
  @Override protected void onResume(){
   super.onResume();resumed=true;
   PlaybackService.setAppResumed(true);
+  PlaybackBookmark active=PlaybackService.active();
+  String shown=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
+  if(changedPlayback&&active!=null&&!active.url().equals(shown))mediaItemChanged(active);
   long now=SystemClock.elapsedRealtime(),away=leftAt<0?0:now-leftAt;
   leftAt=-1;
   if(away>=60_000L&&now-lastLandingAt>=60_000L&&!watching&&settingsPage==null&&drawer==null
@@ -2017,6 +2059,7 @@ public class MainActivity extends Activity {
       last instanceof StreamInfoItem?((StreamInfoItem)last).getUploaderName():null,Collections.emptyList(),false);
  }
  private void extendPlayingShorts(){
+  if(shortPlayback&&changedPlayback&&shortQueue!=null)offerMediaNavigation();
   if(!watching||!shortPlayback||!changedPlayback||current==null||shortQueue==null||shortIndex<0
      ||shortQueue.size()-shortIndex-1>5||isInPictureInPictureMode()||!hasWindowFocus())return;
   requestMoreShorts(shortQueue,displayTitle(current),currentUrl,current.getUploaderName(),current.getRelatedItems(),false);
@@ -2055,6 +2098,7 @@ public class MainActivity extends Activity {
     }
     android.util.Log.d("TubeShorts","recommended more "+(list.size()-before)+" total="+list.size());
     if(list==shortQueue&&watching&&shortPlayback){
+     offerMediaNavigation();
      if(swipeWhenMoreArrives&&shortIndex+1<list.size()&&!shortGesture&&!shortPan.isSettling()&&commentSheet==null){
       swipeWhenMoreArrives=false;shortPan.begin(1);shortPan.finish(true);
      }else{
@@ -2101,7 +2145,7 @@ public class MainActivity extends Activity {
    final List<InfoItem> items=distinct(candidates);
    ui.post(()->{
     if(isDestroyed()||series!=ticket||!shortPlayback||shortQueue!=null)return;
-    if(!items.isEmpty()){shortQueue=new ArrayList<>(items);shortIndex=0;warmNext(info,ticket);extendPlayingShorts();}
+    if(!items.isEmpty()){shortQueue=new ArrayList<>(items);shortIndex=0;offerMediaNavigation();warmNext(info,ticket);extendPlayingShorts();}
    });
   });
  }
@@ -2161,6 +2205,8 @@ public class MainActivity extends Activity {
  private void watchForStall(){
   var p=PlaybackService.player;
   if(!changedPlayback||current==null||p==null||reconnecting)return;
+  PlaybackBookmark active=PlaybackService.active();
+  if(active==null||!active.url().equals(PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext)))return;
   long now=SystemClock.elapsedRealtime();
   if(p.isPlaying()){
    if(healthyAt==0)healthyAt=now;
@@ -2449,6 +2495,7 @@ public class MainActivity extends Activity {
    ++streamChange;
    String publicUrl=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
    String owner=localizedCreator!=null?localizedCreator:current.getUploaderName();
+   var source=PlaybackSelection.choose(current,musicContext,playingMusic,audioTrackKey,selected);
   PlaybackService.artist=owner==null?"":owner;
   PlaybackService.artwork=thumb(current.getThumbnails());
   if(isLive(current)){
@@ -2458,7 +2505,7 @@ public class MainActivity extends Activity {
     watchStatus.setText("방송이 시작되지 않았거나 재생 주소를 찾을 수 없어.");return;
    }
    PlaybackService.playLive(this,bookmark(publicUrl,0),current,displayTitle(current),url,allowed);
-   changedPlayback=true;watchStatus.setText("실시간 · 방송 화질 자동");return;
+   changedPlayback=true;offerMediaNavigation();watchStatus.setText("실시간 · 방송 화질 자동");return;
   }
   AudioStream a=AudioTracks.pick(current,audioTrackKey);
   watchControls.setAudioOptions(a!=null&&AudioTracks.choices(current).size()>1,a==null?null:AudioTracks.label(a));
@@ -2466,19 +2513,13 @@ public class MainActivity extends Activity {
   if(musicContext&&!playingMusic&&a!=null&&available.isEmpty())playingMusic=true;
   audioSwitch.setVisibility(musicContext&&a!=null&&!available.isEmpty()?View.VISIBLE:View.GONE);
   audioSwitch.setText(playingMusic?"영상":"음원만");
-  boolean adaptive=!playingMusic&&selected==VideoModes.ADAPTIVE;
-  VideoStream v=playingMusic?null:(adaptive?VideoModes.fallback(current):Extractor.video(current,0));
-  if(playingMusic&&a==null){watchStatus.setText("이 영상에서 음원 스트림을 찾지 못했어.");return;}
-  if(!playingMusic&&v==null){watchStatus.setText("재생 가능한 영상이 없어.");return;}
-  String ladder=adaptive&&a!=null?VideoModes.manifest(current):null;
-  String mpd=ladder!=null?ladder:v!=null&&v.isVideoOnly()?VideoModes.segmented(current,v):null;
-  boolean separateAudio=a!=null;
-  String audioMpd=separateAudio?VideoModes.segmented(current,a):null;
-  PlaybackService.play(this,bookmark(publicUrl,pos),current,displayTitle(current),v==null?null:v.getContent(),separateAudio?a.getContent():null,
-      v==null?0:Extractor.height(v),pos,musicContext,separateAudio?AudioTracks.bitrate(a):0,mpd,audioMpd,adaptive,ladder!=null,allowed,shortPlayback&&shortRepeat);
-  changedPlayback=true;
+  if(source==null&&playingMusic){watchStatus.setText("이 영상에서 음원 스트림을 찾지 못했어.");return;}
+  if(source==null){watchStatus.setText("재생 가능한 영상이 없어.");return;}
+  PlaybackService.play(this,bookmark(publicUrl,pos),current,displayTitle(current),source.video(),source.audio(),
+      source.height(),pos,musicContext,source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),allowed,shortPlayback&&shortRepeat);
+  changedPlayback=true;offerMediaNavigation();
   watchStatus.setText(playingMusic?(available.isEmpty()?"이 곡은 영상 없이 음원으로 재생돼.":"음원만 재생"):
-      (adaptive&&ladder==null?"이 영상은 자동 전환을 지원하지 않아 안정적인 화질로 재생해.":""));
+      (source.adaptive()&&!source.ladder()?"이 영상은 자동 전환을 지원하지 않아 안정적인 화질로 재생해.":""));
  }
  private PlaybackBookmark bookmark(String url,long pos){
   return url==null?null:new PlaybackBookmark(url,displayTitle(current),Math.max(0,pos),shortPlayback,musicContext,playingMusic,full,audioTrackKey);
@@ -2664,5 +2705,5 @@ public class MainActivity extends Activity {
   if(!m.find())return false;
   open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }
