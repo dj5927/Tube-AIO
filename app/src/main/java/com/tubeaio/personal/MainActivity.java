@@ -46,6 +46,9 @@ public class MainActivity extends Activity {
  private final ArrayList<Button> tabButtons=new ArrayList<>();
  private LinearLayout root,header,searchBar,topics,nav,feed,results,watch,watchTools,related;
  private ScrollView scroll,watchScroll;
+ private final PullRefreshGesture feedPull=new PullRefreshGesture();
+ private TextView feedPullHint;
+ private long pullRequest;
  private TextView status,now,watchStatus,byline,stats,fullTitle,fullChannel,fullLikes,musicQuality;
  private Button watchFollow,shortFollow; private String playingFollowId; private boolean followFeedDirty; private MiniPlayer mini; private FrameLayout mainContent; private ImageView creatorAvatar,shortAvatar; private final LruCache<String,org.schabi.newpipe.extractor.channel.ChannelInfo> creatorCache=new LruCache<>(12); private boolean channelOpen; private String channelShortOwner; private final LruCache<String,Long> subscriberCache=new LruCache<>(24);
  private EditText query;
@@ -178,6 +181,11 @@ public class MainActivity extends Activity {
   mainContent=new FrameLayout(this);
   root.addView(mainContent,new LinearLayout.LayoutParams(-1,0,1));
   mainContent.addView(feed,new FrameLayout.LayoutParams(-1,-1));
+  feedPullHint=label("",13,ink);feedPullHint.setGravity(Gravity.CENTER);
+  feedPullHint.setPadding(dp(15),dp(6),dp(15),dp(6));feedPullHint.setBackground(shape(panel,18));
+  feedPullHint.setElevation(dp(4));feedPullHint.setVisibility(View.GONE);
+  feedPullHint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  mainContent.addView(feedPullHint,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
 
   watch=column();
   videoFrame=new FrameLayout(this);videoFrame.setBackgroundColor(Color.BLACK);
@@ -655,12 +663,13 @@ public class MainActivity extends Activity {
   status.setText(text);
   LinearLayout line=row();results.addView(line);button(line,"다시 시도",retry,false);
  }
- private void loadLanding(boolean reuse){
+ private void loadLanding(boolean reuse){loadLanding(reuse,false);}
+ private void loadLanding(boolean reuse,boolean pulled){
   long token=++request;int mode=tab;
   landingRequest=token;landingMode=mode;
   startFeed(mode==SHORTS?"쇼츠 불러오는 중…":mode==MUSIC?"음악 불러오는 중…":"홈 영상 불러오는 중…");
   if(mode==HOME){loadHome(token,reuse);return;}
-  if(mode==MUSIC){loadMusic(token,reuse);return;}
+  if(mode==MUSIC){loadMusic(token,reuse,pulled);return;}
   if(reuse&&!cachedShorts.isEmpty()){landingResult(mode,new ArrayList<>(cachedShorts));return;}
   final List<String> terms=FeedRotation.terms(true,ContentLocale.current(),new Random());
   io.execute(()->{
@@ -707,10 +716,16 @@ public class MainActivity extends Activity {
  private MusicLane musicLane(String term,String filter){
   try{return new MusicLane(term,filter,Extractor.searchPage(term,filter));}catch(Exception e){return null;}
  }
- private void loadMusic(long ticket,boolean reuse){
+ private void loadMusic(long ticket,boolean reuse,boolean pulled){
   if(reuse&&!musicCache.isEmpty()){showMusic();return;}
   List<CompletableFuture<MusicLane>> jobs=new ArrayList<>();
-  for(String term:MUSIC_TERMS)jobs.add(CompletableFuture.supplyAsync(()->{
+  List<String> terms=new ArrayList<>(Arrays.asList(MUSIC_TERMS));
+  if(pulled){
+   Collections.addAll(terms,"\ucd5c\uc2e0 \uc2e0\uace1 \ubba4\uc9c1\ube44\ub514\uc624","\uc778\ub514 \uc74c\uc545","\ud55c\uad6d R&B \uc74c\uc545","\ud53c\uc544\ub178 \uc5f0\uc8fc","\uc601\ud654 OST","\uc2e0\uace1 \ub77c\uc774\ube0c \ubb34\ub300");
+   Collections.shuffle(terms);
+   terms=new ArrayList<>(terms.subList(0,MUSIC_TERMS.length));
+  }
+  for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    MusicLane lane=musicLane(term,"music_videos");
    if(lane!=null&&lane.items.stream().filter(MainActivity::musicEntry).count()>=4)return lane;
    MusicLane alt=musicLane(term,"videos");
@@ -723,18 +738,20 @@ public class MainActivity extends Activity {
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
    if(!valid(ticket))return;
    if(error!=null){failed(ticket,"추천 음악을 불러오지 못했어.",()->loadLanding(false));return;}
-   List<List<InfoItem>> lanes=new ArrayList<>();musicCache.clear();musicPages.clear();musicUsedGeneral=false;
+   List<List<InfoItem>> lanes=new ArrayList<>();
+   ArrayDeque<MusicLane> nextPages=new ArrayDeque<>();boolean general=false;
    for(var job:jobs){
     MusicLane lane=job.getNow(null);if(lane==null)continue;
     List<InfoItem> songs=new ArrayList<>();
     for(InfoItem item:lane.items)if(musicEntry(item))songs.add(item);
-    lanes.add(songs);if(org.schabi.newpipe.extractor.Page.isValid(lane.next))musicPages.addLast(lane);
-    if("videos".equals(lane.filter)&&!songs.isEmpty())musicUsedGeneral=true;
+    lanes.add(songs);if(org.schabi.newpipe.extractor.Page.isValid(lane.next))nextPages.addLast(lane);
+    if("videos".equals(lane.filter)&&!songs.isEmpty())general=true;
    }
-   Set<String> seen=new HashSet<>();
-   int max=0;for(var lane:lanes)max=Math.max(max,lane.size());
-   for(int n=0;n<max;n++)for(var lane:lanes)
-    if(n<lane.size()&&seen.add(videoKey(lane.get(n))))musicCache.add(lane.get(n));
+   int count=0;for(var lane:lanes)count+=lane.size();
+   List<InfoItem> fresh=rotateLanding(MUSIC,lanes,count);
+   if(!fresh.isEmpty()){
+    musicCache.clear();musicCache.addAll(fresh);musicPages.clear();musicPages.addAll(nextPages);musicUsedGeneral=general;
+   }
    if(musicCache.isEmpty())failed(ticket,"추천 음악을 불러오지 못했어.",()->loadLanding(false));
    else showMusic();
   }));
@@ -2335,8 +2352,55 @@ public class MainActivity extends Activity {
    }
   }else if(action==MotionEvent.ACTION_CANCEL){pagingSwipe=null;}
  }
+ private boolean pullFeedReady(){
+  return !watching&&!full&&!isInPictureInPictureMode()&&drawer==null&&settingsPage==null
+      &&!channelOpen&&!browsingLive&&!browsingHype&&!browsingFollows
+      &&(tab==HOME||tab==SHORTS||tab==MUSIC)&&tab==landingMode&&valid(landingRequest)
+      &&scroll.isShown()&&!scroll.canScrollVertically(-1)&&results.getChildCount()>0;
+ }
+ private boolean handleFeedPull(MotionEvent e){
+  int action=e.getActionMasked();
+  float x=e.getRawX(),y=e.getRawY();
+  if(action==MotionEvent.ACTION_DOWN){
+   feedPullHint.setVisibility(View.GONE);
+   Rect hit=new Rect();
+   pullRequest=request;
+   feedPull.begin(pullFeedReady()&&scroll.getGlobalVisibleRect(hit)&&hit.contains((int)x,(int)y),x,y);
+   return false;
+  }
+  if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){
+   boolean owned=feedPull.ownsGesture();feedPull.reset();feedPullHint.setVisibility(View.GONE);return owned;
+  }
+  boolean eligible=pullRequest==request&&pullFeedReady();
+  if(action==MotionEvent.ACTION_MOVE){
+   PullRefreshGesture.Move move=feedPull.move(x,y,dp(12),dp(24),eligible);
+   if(move==PullRefreshGesture.Move.PASS)return false;
+   if(move==PullRefreshGesture.Move.CAPTURE){
+    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
+    super.dispatchTouchEvent(cancel);cancel.recycle();
+   }
+   if(eligible){
+    feedPullHint.setText(feedPull.ready(x,y,dp(78))?"\ub193\uc73c\uba74 \uc0c8\ub85c\uace0\uce68":"\ub2f9\uaca8\uc11c \uc0c8\ub85c\uace0\uce68");
+    feedPullHint.setTranslationY(scroll.getTop()+dp(10));
+    feedPullHint.setVisibility(View.VISIBLE);
+   }else feedPullHint.setVisibility(View.GONE);
+   return true;
+  }
+  if(action==MotionEvent.ACTION_UP){
+   boolean owned=feedPull.ownsGesture();
+   boolean refresh=feedPull.end(x,y,dp(78),eligible);
+   feedPullHint.setVisibility(View.GONE);
+   if(refresh){
+    status.announceForAccessibility("\ucd94\ucc9c \ubaa9\ub85d \uc0c8\ub85c\uace0\uce68");
+    loadLanding(false,true);
+   }
+   return owned;
+  }
+  return feedPull.ownsGesture();
+ }
  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
   markPagingSwipe(e);
+  if(handleFeedPull(e))return true;
   if(settingsPage!=null)return super.dispatchTouchEvent(e);
   if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
    Rect hit=new Rect();

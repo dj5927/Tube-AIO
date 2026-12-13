@@ -1,0 +1,4 @@
+Tube AIO 0.30.0 / versionCode 32
+APK SHA-256: 9365c9328d611246f1b729752779b577b4bbf5cd5b4e88ead7e3deedcfd720b7
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Android API 36: a pull at the top replaced all 12 sampled recommendations in Home, Shorts and Music. A downward swipe while scrolled did not refresh. Existing APK signer matched 0.29.0. Physical device not tested.
