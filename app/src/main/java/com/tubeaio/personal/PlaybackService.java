@@ -64,7 +64,8 @@ public class PlaybackService extends Service {
   return navigationJob==null&&activePlay!=null&&mayPlay()&&n!=null&&n.has(delta)
       &&(!bookmark.shorts()||controls.get()!=null);
  }
- private void skip(int delta){
+ private void skip(int delta){skip(delta,true);}
+ private void skip(int delta,boolean manual){
   if(!canSkip(delta))return;
   if(bookmark.shorts()){
    MainActivity a=controls.get();
@@ -76,11 +77,17 @@ public class PlaybackService extends Service {
   int index=n.index()+delta;
   String url=n.items().get(index);
   long ticket=++navigationTicket;
+  MainActivity activity=controls.get();
+  StreamInfo prefetched=activity==null?null:activity.readyForMediaSkip(url);
+  if(manual&&activity!=null&&!from.music())activity.showMediaSkip(delta);
+  long started=SystemClock.elapsedRealtime();
   navigationJob=navigationIO.submit(()->{
    try{
-    StreamInfo info=Extractor.info(url);
+    var warmSource=prefetched==null?null:PlaybackSelection.choose(prefetched,from.music(),from.audioOnly(),null,n.quality());
+    final StreamInfo info=warmSource==null?Extractor.info(url):prefetched;
+    if(manual)android.util.Log.d("TubeMediaKeys","skip source warm="+(warmSource!=null)+" resolve="+(SystemClock.elapsedRealtime()-started)+"ms");
     if(!from.music()&&info.isShortFormContent())throw new IllegalArgumentException();
-    var source=PlaybackSelection.choose(info,from.music(),from.audioOnly(),null,n.quality());
+    var source=warmSource!=null?warmSource:PlaybackSelection.choose(info,from.music(),from.audioOnly(),null,n.quality());
     if(source==null)throw new IllegalArgumentException();
     List<String> queue=new ArrayList<>(n.items());
     if(index==queue.size()-1)for(var related:info.getRelatedItems()){
@@ -235,7 +242,7 @@ public class PlaybackService extends Service {
   player.addListener(new Player.Listener(){
    @Override public void onPlaybackStateChanged(int state){
     if(state==Player.STATE_ENDED&&bookmark!=null&&!bookmark.shorts()&&!bookmark.music()&&!live&&requestedPlay)
-     skip(1);
+     skip(1,false);
     if(state==Player.STATE_BUFFERING&&player.getPlayWhenReady()&&player.getCurrentPosition()>0)
      android.util.Log.d("TubeBuffer","rebuffer at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms");
    }

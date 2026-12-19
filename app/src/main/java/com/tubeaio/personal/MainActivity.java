@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
  private long lastSeekTap,seekDownAt;
  private int lastSeekZone;
  private Integer orientationBeforeFull;
- private TextView seekHint;
+ private TextView seekHint, mediaSkipHint;
+ private long shortsAutoplayRequest=-1;
  private androidx.media3.common.Player videoObserved;
  private final androidx.media3.common.Player.Listener frameEvent=new androidx.media3.common.Player.Listener(){
   @Override public void onPlaybackStateChanged(int state){
@@ -197,6 +198,14 @@ public class MainActivity extends Activity {
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
+  mediaSkipHint=label("",16,ink);
+  mediaSkipHint.setGravity(Gravity.CENTER);
+  mediaSkipHint.setCompoundDrawablePadding(dp(7));
+  mediaSkipHint.setPadding(dp(14),dp(10),dp(14),dp(10));
+  mediaSkipHint.setBackground(shape(0xe0202020,18));
+  mediaSkipHint.setElevation(dp(6));mediaSkipHint.setVisibility(View.GONE);
+  mediaSkipHint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  videoFrame.addView(mediaSkipHint,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
   makeFullOverlay();
   shortPan=new ShortPan(videoFrame,view,fullOverlay,new ShortPan.Feed(){
    public boolean bind(int direction,ImageView picture,TextView title){return bindShortPreview(direction,picture,title);}
@@ -237,7 +246,7 @@ public class MainActivity extends Activity {
   root.addView(mini,new LinearLayout.LayoutParams(-1,-2));mini.setVisibility(View.GONE);
   nav=row();nav.setBackgroundColor(0xff161616);root.addView(nav);
   for(String name:Arrays.asList("홈","쇼츠","뮤직","보관함")){
-   int target=tabButtons.size();Button b=button(nav,name,()->selectTab(target),true);b.setGravity(Gravity.CENTER);b.setTextSize(11);b.setCompoundDrawablePadding(dp(0));tabButtons.add(b);
+   int target=tabButtons.size();Button b=button(nav,name,()->{if(target==SHORTS)tapShortsTab();else selectTab(target);},true);b.setGravity(Gravity.CENTER);b.setTextSize(11);b.setCompoundDrawablePadding(dp(0));tabButtons.add(b);
   }
   refreshNav();root.requestFocus();
   FollowJob.schedule(this);
@@ -363,7 +372,7 @@ public class MainActivity extends Activity {
  private void displayWatch(boolean yes){
   if(yes&&!watching)feedY=scroll.getScrollY();
   watching=yes;
-  if(!yes){resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
+  if(!yes){hideMediaSkipHint();resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
   if(!yes&&full)setFull(false);
   boolean pip=isInPictureInPictureMode();boolean chrome=!pip&&!full;
   updateOrientation(yes&&full&&!shortPlayback&&!pip);
@@ -642,7 +651,29 @@ public class MainActivity extends Activity {
    b.setCompoundDrawables(null,icon,null,null);b.setTextColor(color);b.setSelected(i==active);
   }
  }
- private void selectTab(int next){
+ private void tapShortsTab(){
+  if(watching&&shortPlayback){
+   if(tab==SHORTS&&!channelOpen&&results.getChildCount()>0){
+    pauseAndShowList();
+   }else{
+    if(PlaybackService.player!=null)PlaybackService.player.pause();
+    if(!changedPlayback){
+     ++series;
+     if(playbackJob!=null)playbackJob.cancel(true);
+    }
+    selectTab(SHORTS);
+   }
+   return;
+  }
+  if(!watching&&tab==SHORTS&&shortsAutoplayRequest==request){
+   // A second press while recommendations are loading requests the list instead.
+   shortsAutoplayRequest=-1;
+   return;
+  }
+  selectTab(SHORTS,true);
+ }
+ private void selectTab(int next){selectTab(next,false);}
+ private void selectTab(int next,boolean autoplayShorts){
   ++request;channelOpen=false;browsingLive=false;browsingHype=false;browsingFollows=false;tab=next;feedY=0;displayWatch(false);hideKeyboard();query.setText("");
   topics.removeAllViews();results.removeAllViews();scroll.scrollTo(0,0);
   refreshNav();
@@ -654,18 +685,21 @@ public class MainActivity extends Activity {
    String term=topic;
    listSearch(term,"videos",true,false);
   },false);}
-  loadLanding(true);
+  loadLanding(true,false,autoplayShorts);
  }
  private boolean valid(long token){return token==request&&!isDestroyed()&&!isFinishing();}
  private void startFeed(String text){displayWatch(false);feedY=0;scroll.scrollTo(0,0);results.removeAllViews();status.setText(text);}
  private void failed(long token,String text,Runnable retry){
   if(!valid(token))return;
+  if(shortsAutoplayRequest==token)shortsAutoplayRequest=-1;
   status.setText(text);
   LinearLayout line=row();results.addView(line);button(line,"다시 시도",retry,false);
  }
  private void loadLanding(boolean reuse){loadLanding(reuse,false);}
- private void loadLanding(boolean reuse,boolean pulled){
+ private void loadLanding(boolean reuse,boolean pulled){loadLanding(reuse,pulled,false);}
+ private void loadLanding(boolean reuse,boolean pulled,boolean autoplayShorts){
   long token=++request;int mode=tab;
+  shortsAutoplayRequest=autoplayShorts&&mode==SHORTS?token:-1;
   landingRequest=token;landingMode=mode;
   startFeed(mode==SHORTS?"쇼츠 불러오는 중…":mode==MUSIC?"음악 불러오는 중…":"홈 영상 불러오는 중…");
   if(mode==HOME){loadHome(token,reuse);return;}
@@ -954,7 +988,7 @@ public class MainActivity extends Activity {
   LinearLayout links=column();scroll.addView(links);
   drawerGroup(links,"바로가기");
   drawerLink(links,0,"홈",tab==HOME&&!browsingLive&&!browsingHype&&!browsingFollows&&!channelOpen,()->selectTab(HOME));
-  drawerLink(links,1,"쇼츠",tab==SHORTS,()->selectTab(SHORTS));
+  drawerLink(links,1,"쇼츠",tab==SHORTS,this::tapShortsTab);
   drawerLink(links,2,"뮤직",tab==MUSIC,()->selectTab(MUSIC));
   drawerGroup(links,"둘러보기");
   drawerLink(links,NavIcon.FOLLOWS,"구독 영상",browsingFollows,this::openFollows);
@@ -1295,6 +1329,11 @@ public class MainActivity extends Activity {
  private void landingResult(int mode,List<InfoItem> data){
   status.setText(mode==SHORTS?"추천 쇼츠":mode==MUSIC?"추천 음악":"추천 영상");
   render(results,data,mode==SHORTS?data:null,mode==MUSIC,true);
+  if(mode!=SHORTS||shortsAutoplayRequest!=request||!valid(request))return;
+  shortsAutoplayRequest=-1;
+  if(!resumed||watching||tab!=SHORTS||settingsPage!=null||drawer!=null)return;
+  ShortsTiles tiles=tilesForQueue(null);
+  if(tiles!=null&&!tiles.queue.isEmpty())open(tiles.queue.get(0).getUrl(),false,tiles.queue,0);
  }
  private static List<InfoItem> distinct(List<? extends InfoItem> list){
   LinkedHashMap<String,InfoItem> m=new LinkedHashMap<>();
@@ -1850,6 +1889,22 @@ public class MainActivity extends Activity {
    jumpShort(delta);
   }
  }
+ private final Runnable dismissMediaSkipHint=()->hideMediaSkipHint();
+ private void hideMediaSkipHint(){
+  ui.removeCallbacks(dismissMediaSkipHint);
+  if(mediaSkipHint!=null)mediaSkipHint.setVisibility(View.GONE);
+ }
+ StreamInfo readyForMediaSkip(String url){return streamWarmup.ready(url);}
+ void showMediaSkip(int direction){
+  if(!resumed||!watching||shortPlayback||isInPictureInPictureMode()||isFinishing()||isDestroyed())return;
+  ui.removeCallbacks(dismissMediaSkipHint);
+  NavIcon icon=new NavIcon(direction<0?NavIcon.PREVIOUS:NavIcon.NEXT,ink);
+  icon.setBounds(0,0,dp(22),dp(22));
+  mediaSkipHint.setCompoundDrawables(icon,null,null,null);
+  mediaSkipHint.setText(direction<0?"이전 영상":"다음 영상");
+  mediaSkipHint.setVisibility(View.VISIBLE);
+  ui.postDelayed(dismissMediaSkipHint,1100);
+ }
  void mediaItemChanged(PlaybackBookmark point){
   if(isDestroyed()||isFinishing())return;
   if(!resumed){cancelRecovery();return;}
@@ -1867,6 +1922,7 @@ public class MainActivity extends Activity {
   }
   longIndex=index;
   LongEntry target=longQueue.get(index);
+  showMediaSkip(direction);
   open(target.url(),target.audio(),null,-1,false,Boolean.FALSE,true);
  }
  private void bindLongQueue(StreamInfo info,String url){
@@ -2007,7 +2063,7 @@ public class MainActivity extends Activity {
   if(watching&&changedPlayback&&PlaybackService.player==null&&!reconnecting)restoreFromCheckpoint();
  }
  @Override protected void onPause(){
-  resumed=false;leftAt=SystemClock.elapsedRealtime();
+  resumed=false;shortsAutoplayRequest=-1;hideMediaSkipHint();leftAt=SystemClock.elapsedRealtime();
   PlaybackService.setAppResumed(false);
   PlaybackService.checkpoint();
   if(shortPlayback&&officialPlayer!=null)officialPlayer.dismiss();

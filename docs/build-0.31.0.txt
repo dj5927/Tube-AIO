@@ -1,0 +1,6 @@
+Tube AIO 0.31.0 / versionCode 33
+APK SHA-256: a440706ec7d13d7aa267ab231615a30bbfe7f51301840a85a6a65630e5e19423
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Gradle assembleDebug lintDebug: PASS
+Physical vehicle media controls and real-world transition time are unverified.
+Android API 36 emulator: Shorts tab opened fullscreen, and a second tap returned to the populated list.

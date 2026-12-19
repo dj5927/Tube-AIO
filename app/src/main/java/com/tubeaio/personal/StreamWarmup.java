@@ -17,9 +17,11 @@ final class StreamWarmup {
   if(id==null&&path!=null&&(path.startsWith("/shorts/")||"youtu.be".equals(u.getHost())))id=u.getLastPathSegment();
   return id!=null&&id.matches("[a-zA-Z0-9_-]{11}")?id:url;
  }
- boolean isWarm(String url){
-  Entry e=cache.get(key(url));return e!=null&&SystemClock.elapsedRealtime()-e.at<150000;
+ StreamInfo ready(String url){
+  Entry e=cache.get(key(url));
+  return e!=null&&SystemClock.elapsedRealtime()-e.at<150000?e.info:null;
  }
+ boolean isWarm(String url){return ready(url)!=null;}
  StreamInfo refresh(String url)throws Exception{
   String k=key(url);cache.remove(k);
   // A prefetch may still be running with the expired address. Do not join it.
