@@ -154,7 +154,7 @@ final class WatchSocial {
   String description=plain(info.getDescription());
   if(!description.isBlank()){
    View rule=new View(a);rule.setBackgroundColor(0xff393939);body.addView(rule,new LinearLayout.LayoutParams(-1,dp(a,1)));
-   TextView desc=text(a,description,15,0xffeeeeee);TextLinks.bind(desc,TextLinks.rich(info.getDescription()));desc.setPadding(0,dp(a,14),0,dp(a,12));body.addView(desc);
+   TextView desc=text(a,description,15,0xffeeeeee);TextLinks.bind(desc,TextLinks.rich(info.getDescription()),info.getUrl());desc.setPadding(0,dp(a,14),0,dp(a,12));body.addView(desc);
   }
   host.addView(sheet,new FrameLayout.LayoutParams(-1,height,Gravity.BOTTOM));sheet.setTranslationY(height);
   sheet.animate().translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
@@ -209,7 +209,7 @@ final class WatchSocial {
   autoTranslate.setTextSize(14);
   autoTranslate.setPadding(0,dp(activity,5),0,dp(activity,5));
   root.addView(autoTranslate,new LinearLayout.LayoutParams(-1,-2));
-  CommentTranslationPanel translation=new CommentTranslationPanel(activity,root,autoTranslate);
+  CommentTranslationPanel translation=new CommentTranslationPanel(activity,root,autoTranslate,url);
   ScrollView scroll=new ScrollView(activity);
   root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout rows=stack(activity);scroll.addView(rows);

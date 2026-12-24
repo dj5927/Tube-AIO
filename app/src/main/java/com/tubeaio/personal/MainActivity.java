@@ -794,7 +794,7 @@ public class MainActivity extends Activity {
   TextView summary=label(UiText.t(R.string.detail_views)+" "+views+"  ·  "+UiText.t(R.string.detail_likes)+" "+likes+"\n"+videoDate(current,true),13,muted);
   inlineDetails.addView(summary);
   CharSequence body=TextLinks.rich(current.getDescription());
-  if(body.length()>0){TextView description=label("",14,ink);description.setPadding(0,dp(10),0,0);TextLinks.bind(description,body);inlineDetails.addView(description);}
+  if(body.length()>0){TextView description=label("",14,ink);description.setPadding(0,dp(10),0,0);TextLinks.bind(description,body,currentUrl);inlineDetails.addView(description);}
   inlineDetails.setVisibility(View.VISIBLE);inlineDetails.setAlpha(0);inlineDetails.animate().alpha(1).setDuration(160).start();
  }
  private void fillSocial(StreamInfo i){
@@ -2547,6 +2547,26 @@ public class MainActivity extends Activity {
   open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue,null);
  }
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume){
+  open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue,resume,0);
+ }
+ void openVideoLink(VideoLink link){
+  var p=PlaybackService.player;
+  if(watching&&changedPlayback&&current!=null&&link.id().equals(current.getId())&&p!=null){
+   if(link.milliseconds()<0)return;
+   if(!p.isCurrentMediaItemSeekable()||!p.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)){
+    Toast.makeText(this,UiText.t(R.string.timestamp_unavailable),Toast.LENGTH_SHORT).show();return;
+   }
+   long at=link.milliseconds(),duration=p.getDuration();
+   if(duration>0)at=Math.min(at,Math.max(0,duration-1));
+   shortEndPending=false;
+   p.seekTo(at);PlaybackService.checkpoint();
+   android.util.Log.d("TubeTiming","timestamp seek "+at);
+   return;
+  }
+  closeSearch();closeSettings();closeDrawer();
+  open(link.url(),link.music(),null,-1,false,link.shorts()?Boolean.TRUE:null,false,null,Math.max(0,link.milliseconds()));
+ }
+ private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume,long initialPosition){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_youtube_link));return;}
   closeComments(false);resetInlineDetails();clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
@@ -2614,6 +2634,7 @@ public class MainActivity extends Activity {
      if(resume!=null&&resume.matches(PlaybackService.active())){
       changedPlayback=true;setObservedPlayer(PlaybackService.player);syncAudioOptions();offerMediaNavigation();
      }else if(resume!=null)startAt(resume.position(),false);
+     else if(initialPosition>0&&!isLive(info))startAt(info.getDuration()>0?Math.min(initialPosition,info.getDuration()*1000-1):initialPosition,true);
      else startCurrent(false);
      if(resume==null)remember(info,musicContext);
      if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
@@ -3520,7 +3541,8 @@ public class MainActivity extends Activity {
   if(s==null)return false;
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("https://[^\\s]+").matcher(s);
   if(!m.find())return false;
-  open(m.group(),false,null,-1);return true;
+  VideoLink link=VideoLink.parse(m.group());
+  if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
  @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }

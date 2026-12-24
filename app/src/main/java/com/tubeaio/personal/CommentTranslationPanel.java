@@ -15,6 +15,7 @@ final class CommentTranslationPanel {
  private static final int ACCENT=0xffa9cbff;
  private final Activity activity;
  private final View root;
+ private final String videoUrl;
  private final ArrayList<Row> rows=new ArrayList<>();
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final Runnable tick=this::scan;
@@ -31,8 +32,8 @@ final class CommentTranslationPanel {
   long retryAt;
   Row(TextView body,TextView action,String original,CharSequence richOriginal){this.body=body;this.action=action;this.original=original;this.richOriginal=richOriginal;}
  }
- CommentTranslationPanel(Activity activity,View root,Switch toggle){
-  this.activity=activity;this.root=root;
+ CommentTranslationPanel(Activity activity,View root,Switch toggle,String videoUrl){
+  this.activity=activity;this.root=root;this.videoUrl=videoUrl;
   enabled=CommentTranslation.enabled(activity);
   toggle.setChecked(enabled);
   toggle.setOnCheckedChangeListener((button,on)->{
@@ -61,7 +62,7 @@ final class CommentTranslationPanel {
  private void render(Row row){
   var result=row.result;
   boolean translated=enabled&&result!=null&&result.state()==CommentTranslation.TRANSLATED;
-  TextLinks.bind(row.body,translated&&!row.originalShown?TextLinks.translated(row.richOriginal,result.text()):row.richOriginal);
+  TextLinks.bind(row.body,translated&&!row.originalShown?TextLinks.translated(row.richOriginal,result.text()):row.richOriginal,videoUrl);
   if(!enabled||!CommentTranslation.hasLetters(row.original)||CommentTranslation.isTargetText(activity,row.original)||
       result!=null&&result.state()==CommentTranslation.ORIGINAL){
    row.action.setVisibility(View.GONE);return;
