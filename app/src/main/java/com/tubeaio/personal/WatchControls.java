@@ -19,7 +19,7 @@ final class WatchControls {
  private Player player;
  private boolean enabled,dragging,large,wasPlaying;
  private final Runnable hide=()->{if(!dragging&&player!=null&&player.getPlayWhenReady())setVisible(false);};
- WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry,Runnable search){
+ WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry,Runnable search,Runnable captions){
   this.retry=retry;
   Context c=host.getContext();layer=new FrameLayout(c);
   host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
@@ -29,6 +29,7 @@ final class WatchControls {
   bar.addView(dismiss,new LinearLayout.LayoutParams(dp(48),dp(43)));
   bar.addView(new View(c),new LinearLayout.LayoutParams(0,1,1));
   bar.addView(action(c,NavIcon.SEARCH,UiText.t(R.string.ui_search),search),new LinearLayout.LayoutParams(dp(45),dp(43)));
+  bar.addView(action(c,NavIcon.CAPTIONS,UiText.t(R.string.cc_title),captions),new LinearLayout.LayoutParams(dp(45),dp(43)));
   audio=action(c,NavIcon.AUDIO,UiText.t(R.string.ui_audio_tracks),selectAudio);
   audio.setVisibility(View.GONE);bar.addView(audio,new LinearLayout.LayoutParams(dp(45),dp(43)));
   resolution=label(c,13);bar.addView(resolution);

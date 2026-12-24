@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cc_title">字幕</string>
+    <string name="cc_enable">显示字幕</string>
+    <string name="cc_enable_detail">播放时显示可用字幕</string>
+    <string name="cc_language">字幕语言</string>
+    <string name="cc_off">关闭</string>
+    <string name="cc_auto_select">自动选择</string>
+    <string name="cc_original">原始语言</string>
+    <string name="cc_auto_generated">自动生成</string>
+    <string name="cc_wait_video">视频准备就绪后即可选择字幕。</string>
+    <string name="cc_unavailable">此视频没有可用的字幕。</string>
+    <string name="cc_loading">正在加载字幕…</string>
+    <string name="cc_load_failed">无法加载字幕，请重新选择。</string>
+    <string name="cc_translate_notice">设备端翻译：译文就绪前显示原始字幕。</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cc_title">字幕</string>
+    <string name="cc_enable">字幕を表示</string>
+    <string name="cc_enable_detail">再生中に利用可能な字幕を表示</string>
+    <string name="cc_language">字幕の言語</string>
+    <string name="cc_off">オフ</string>
+    <string name="cc_auto_select">自動選択</string>
+    <string name="cc_original">元の言語</string>
+    <string name="cc_auto_generated">自動生成</string>
+    <string name="cc_wait_video">動画の準備ができたら字幕を選択できます。</string>
+    <string name="cc_unavailable">この動画には利用可能な字幕がありません。</string>
+    <string name="cc_loading">字幕を読み込み中…</string>
+    <string name="cc_load_failed">字幕を読み込めませんでした。もう一度選択してください。</string>
+    <string name="cc_translate_notice">端末内翻訳：翻訳が完了するまで元の字幕を表示します。</string>
+</resources>

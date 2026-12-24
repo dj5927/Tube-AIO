@@ -1,0 +1,10 @@
+Tube AIO 0.35.0 / versionCode 37
+Build: assembleDebug lintDebug --offline PASS
+APK: TubeAIO-0.35.0-test.apk
+Bytes: 77940820
+SHA-256: A04E759CC6CD2988ABF665C0D2B92F624837AB63F8BF0B6CFC80AD5D3A4C87DD
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Signer matches 0.34.0.
+CaptionTimelineSmoke: PASS (TTML timing, overlap, seek, text, external entity rejection).
+Android 16 emulator: upgrade install PASS. Real video jNQXAC9IVRw loaded English/German tracks. English track (6 cues) selected and rendered at 00:08. Korean selected in language menu, preference persisted, local Korean translation rendered at 00:08.
+Limits: captions depend on public caption tracks being available; translation quality/latency varies and original text is shown while translation is pending. No speech recognition or live captions. Physical-device Nano and exhaustive language/Shorts/PIP regression testing not completed.

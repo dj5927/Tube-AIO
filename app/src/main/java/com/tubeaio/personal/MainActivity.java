@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
  private boolean shortRepeat,shortEndPending;
  private static String[] shortEndLabels(){return new String[]{UiText.t(R.string.ui_repeat_automatically),UiText.t(R.string.ui_automatically_play_next)};}
  private FrameLayout scene,videoFrame,fullOverlay; private View commentSheet; private int sheetHeight; private Button shortComments; private TextView longComments,likePill,commentCount,commentPreview; private ImageView commentPreviewAvatar; private Future<?> commentCountJob; private final ExecutorService counts=Executors.newSingleThreadExecutor(); private LinearLayout shortTop; private FrameLayout shortSignal; private ShortScrubber shortProgress;
- private PlayerView view; private WatchControls watchControls;
+ private PlayerView view; private WatchControls watchControls; private CaptionController captions;
  private int tab=HOME,selected,shortIndex=-1,feedY;
  private boolean watching,full,shortPlayback,playingMusic,musicContext,changedPlayback; private Button audioSwitch, watchDownload;
  private long request=0, series=0;
@@ -101,6 +101,12 @@ public class MainActivity extends Activity {
  private final Runnable monitor=new Runnable(){public void run(){
   setObservedPlayer(PlaybackService.player);
   watchControls.update(PlaybackService.player,PlaybackService.live,PlaybackService.height);
+  if(captions!=null){
+   PlaybackBookmark active=PlaybackService.active();
+   String shown=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
+   boolean same=active!=null&&Objects.equals(active.url(),shown);
+   captions.update(current,same&&resumed&&watching&&changedPlayback&&!playingMusic&&!PlaybackService.live&&commentSheet==null&&settingsPage==null&&drawer==null&&searchOverlay==null&&!shortGesture&&!shortPan.isSettling()&&!longGesture&&!longSettling,shortPlayback,full,watchControls.visible());
+  }
   if(PlaybackService.player!=null){
    updateMini();
    if(full&&shortPlayback){
@@ -197,7 +203,8 @@ public class MainActivity extends Activity {
   view.setUseController(false);view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
   view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
   videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
-  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch);
+  captions=new CaptionController(this,videoFrame);
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch,this::showCaptions);
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
@@ -445,6 +452,7 @@ public class MainActivity extends Activity {
   name.setPadding(dp(7),0,0,0);
   shortTop.addView(name,new LinearLayout.LayoutParams(0,-2,1));
   shortAction(NavIcon.SEARCH,UiText.t(R.string.ui_search),this::openSearch);
+  shortAction(NavIcon.CAPTIONS,UiText.t(R.string.cc_title),this::showCaptions);
   shortAction(NavIcon.MORE,UiText.t(R.string.ui_video_options_3d6a9),this::showVideoOptions);
   shortSignal=new FrameLayout(this);
   shortSignal.setBackground(shape(0xa6000000,32));shortSignal.setForegroundGravity(Gravity.FILL);
@@ -582,6 +590,7 @@ public class MainActivity extends Activity {
   List<String> labels=new ArrayList<>();
   List<Runnable> actions=new ArrayList<>();
   labels.add(UiText.t(R.string.ui_download));actions.add(this::download);
+  labels.add(UiText.t(R.string.cc_title));actions.add(this::showCaptions);
   if(!isLive(current)&&AudioTracks.choices(current).size()>1){
    labels.add(UiText.t(R.string.ui_audio_tracks));actions.add(this::showAudioOptions);
   }
@@ -589,6 +598,9 @@ public class MainActivity extends Activity {
   labels.add(UiText.t(R.string.ui_minimize));actions.add(()->setFull(false));
   labels.add(UiText.t(R.string.ui_settings));actions.add(this::openSettings);
   PanelUi.menu(this,UiText.t(R.string.ui_video_options),labels.toArray(new String[0]),-1,n->actions.get(n).run(),this::restorePlaybackBars);
+ }
+ private void showCaptions(){
+  if(captions!=null)captions.showOptions(this::restorePlaybackBars);
  }
  private boolean unobstructedFullscreen(){
   return watching&&full&&!isInPictureInPictureMode()&&settingsPage==null&&commentSheet==null&&searchOverlay==null;
@@ -1251,6 +1263,10 @@ public class MainActivity extends Activity {
    },null);
   });
   settingsRow(playback,NavIcon.AUDIO,UiText.t(R.string.ui_audio_quality),UiText.t(R.string.ui_auto_best_quality_shown_during_playback),null);
+  LinearLayout subtitle=settingsSection(body,UiText.t(R.string.cc_title));
+  settingsToggle(subtitle,NavIcon.CAPTIONS,UiText.t(R.string.cc_enable),UiText.t(R.string.cc_enable_detail),captions.enabled(),captions::setEnabled);
+  final TextView[] captionLanguage={null};
+  captionLanguage[0]=settingsRow(subtitle,NavIcon.GLOBE,UiText.t(R.string.cc_language),captions.languageLabel(),()->captions.chooseLanguage(()->captionLanguage[0].setText(captions.languageLabel()),this::restorePlaybackBars));
   LinearLayout language=settingsSection(body,UiText.t(R.string.ui_language_translation));
   settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_app_language),UiText.languageName()+" · "+UiText.t(R.string.ui_follow_system_language),null);
   settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_translation_language),CommentTranslation.targetName(this)+" · "+UiText.t(R.string.ui_follow_system_language),null);
@@ -2021,7 +2037,7 @@ public class MainActivity extends Activity {
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_youtube_link));return;}
-  closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();
+  closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
   if(commentCountJob!=null)commentCountJob.cancel(true);
   likePill.setText("?");likePill.setContentDescription(UiText.t(R.string.ui_loading_likes));
   commentCount.setText("");commentPreview.setText(UiText.t(R.string.ui_view_comments));resetAvatar(commentPreviewAvatar);
@@ -2141,6 +2157,7 @@ public class MainActivity extends Activity {
   }
  }
  @Override protected void onPause(){
+  if(captions!=null)captions.hide();
   var player=PlaybackService.player;
   resumeWasPlaying=player!=null&&(player.getPlayWhenReady()||PlaybackService.wantsPlay());
   resumed=false;shortsAutoplayRequest=-1;hideMediaSkipHint();leftAt=SystemClock.elapsedRealtime();
@@ -2922,5 +2939,5 @@ public class MainActivity extends Activity {
   if(!m.find())return false;
   open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }

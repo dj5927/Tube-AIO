@@ -123,13 +123,17 @@ final class CommentTranslation {
   return t;
  }
  static Result translate(Context context,String original){
-  Locale target=targetLocale(context);
+  return translate(context,original,targetLocale(context),null);
+ }
+ static Result translate(Context context,String original,Locale target,String sourceTag){
   Result cached=CACHE.get(key(target,original));
   if(cached!=null)return cached;
   if(original.isBlank()||!hasLetters(original)||isTargetText(target,original))return save(target,original,result(ORIGINAL,original,""));
   if(original.length()>2500)return result(FAILED,original,"");
-  String lang="und";
-  try{lang=identify(original);}catch(InterruptedException e){Thread.currentThread().interrupt();return result(FAILED,original,"");}catch(Exception ignored){}
+  String lang=sourceTag==null?"und":Locale.forLanguageTag(sourceTag).getLanguage();
+  if(lang.isEmpty()||"und".equals(lang)){
+   try{lang=identify(original);}catch(InterruptedException e){Thread.currentThread().interrupt();return result(FAILED,original,"");}catch(Exception ignored){}
+  }
   if(sameLanguage(lang,target))return save(target,original,result(ORIGINAL,original,""));
   try{
    if(original.length()<=1200&&canUseNano(context)){

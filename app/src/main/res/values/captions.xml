@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cc_title">Subtitles</string>
+    <string name="cc_enable">Show subtitles</string>
+    <string name="cc_enable_detail">Display available captions during playback</string>
+    <string name="cc_language">Subtitle language</string>
+    <string name="cc_off">Off</string>
+    <string name="cc_auto_select">Auto select</string>
+    <string name="cc_original">Original language</string>
+    <string name="cc_auto_generated">Auto-generated</string>
+    <string name="cc_wait_video">Captions will appear when the video is ready.</string>
+    <string name="cc_unavailable">No subtitle tracks are available for this video.</string>
+    <string name="cc_loading">Loading subtitles…</string>
+    <string name="cc_load_failed">Couldn\'t load this subtitle track. Select it again to retry.</string>
+    <string name="cc_translate_notice">Local translation: original captions appear until translation is ready.</string>
+</resources>
