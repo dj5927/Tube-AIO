@@ -25,10 +25,11 @@ final class CommentTranslationPanel {
  private static final class Row {
   final TextView body,action;
   final String original;
+  final CharSequence richOriginal;
   CommentTranslation.Result result;
   boolean originalShown;
   long retryAt;
-  Row(TextView body,TextView action,String original){this.body=body;this.action=action;this.original=original;}
+  Row(TextView body,TextView action,String original,CharSequence richOriginal){this.body=body;this.action=action;this.original=original;this.richOriginal=richOriginal;}
  }
  CommentTranslationPanel(Activity activity,View root,Switch toggle){
   this.activity=activity;this.root=root;
@@ -45,8 +46,8 @@ final class CommentTranslationPanel {
   });
   schedule(200);
  }
- void add(TextView body,TextView action,String original){
-  Row row=new Row(body,action,original);
+ void add(TextView body,TextView action,String original,CharSequence richOriginal){
+  Row row=new Row(body,action,original,richOriginal);
   row.result=CommentTranslation.cached(activity,original);
   rows.add(row);
   action.setOnClickListener(v->{
@@ -60,7 +61,7 @@ final class CommentTranslationPanel {
  private void render(Row row){
   var result=row.result;
   boolean translated=enabled&&result!=null&&result.state()==CommentTranslation.TRANSLATED;
-  row.body.setText(translated&&!row.originalShown?result.text():row.original);
+  TextLinks.bind(row.body,translated&&!row.originalShown?TextLinks.translated(row.richOriginal,result.text()):row.richOriginal);
   if(!enabled||!CommentTranslation.hasLetters(row.original)||CommentTranslation.isTargetText(activity,row.original)||
       result!=null&&result.state()==CommentTranslation.ORIGINAL){
    row.action.setVisibility(View.GONE);return;

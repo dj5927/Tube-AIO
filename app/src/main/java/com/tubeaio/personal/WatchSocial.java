@@ -98,7 +98,7 @@ final class WatchSocial {
          body.setSpan(new android.text.style.ForegroundColorSpan(0xffacbad0),0,body.length(),0);
         }
         body.append(msg.text);
-        line.setText(body);line.setPadding(0,dp(activity,5),0,dp(activity,5));
+        TextLinks.bind(line,body);line.setPadding(0,dp(activity,5),0,dp(activity,5));
         rows.addView(line);if(rows.getChildCount()>90)rows.removeViewAt(0);
        }
        state.setText(batch.more?UiText.t(R.string.ui_public_chat_read_only):rows.getChildCount()==0?UiText.t(R.string.ui_public_chat_is_unavailable_for_this_stream):UiText.t(R.string.ui_chat_connection_ended));
@@ -137,8 +137,6 @@ final class WatchSocial {
   LinearLayout top=new LinearLayout(a);top.setGravity(Gravity.CENTER_VERTICAL);
   TextView heading=text(a,UiText.t(R.string.ui_video_details),19,Color.WHITE);heading.setTypeface(null,android.graphics.Typeface.BOLD);
   top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(PanelUi.close(a,UiText.t(R.string.ui_close),close));sheet.addView(top);
-  final float[] start={0};
-  top.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){start[0]=e.getRawY();return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP&&e.getRawY()-start[0]>dp(a,50))close.run();return true;});
   ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout body=stack(a);scroll.addView(body);
   TextView name=text(a,title,19,Color.WHITE);name.setTypeface(null,android.graphics.Typeface.BOLD);name.setPadding(0,dp(a,6),0,dp(a,14));body.addView(name);
@@ -156,7 +154,7 @@ final class WatchSocial {
   String description=plain(info.getDescription());
   if(!description.isBlank()){
    View rule=new View(a);rule.setBackgroundColor(0xff393939);body.addView(rule,new LinearLayout.LayoutParams(-1,dp(a,1)));
-   TextView desc=text(a,description,15,0xffeeeeee);desc.setTextIsSelectable(true);desc.setPadding(0,dp(a,14),0,dp(a,12));body.addView(desc);
+   TextView desc=text(a,description,15,0xffeeeeee);TextLinks.bind(desc,TextLinks.rich(info.getDescription()));desc.setPadding(0,dp(a,14),0,dp(a,12));body.addView(desc);
   }
   host.addView(sheet,new FrameLayout.LayoutParams(-1,height,Gravity.BOTTOM));sheet.setTranslationY(height);
   sheet.animate().translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
@@ -297,7 +295,7 @@ final class WatchSocial {
      TextView content=text(activity,original,15,Color.WHITE);line.addView(content);
      TextView translate=text(activity,UiText.t(R.string.ui_translate),12,0xffa9cbff);
      translate.setPadding(0,dp(activity,5),0,dp(activity,5));line.addView(translate);
-     translation.add(content,translate,original);
+     translation.add(content,translate,original,TextLinks.rich(entry.getCommentText()));
      LinearLayout actions=new LinearLayout(activity);actions.setGravity(Gravity.CENTER_VERTICAL);
      String likes=entry.getLikeCount()>=0?"♡  "+count(entry.getLikeCount()):"";
      if(entry.isHeartedByUploader())likes+=(likes.isEmpty()?"":"  ·  ")+UiText.t(R.string.ui_creator_heart);

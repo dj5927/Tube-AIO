@@ -1,0 +1,58 @@
+package com.tubeaio.personal;
+
+import android.content.*;
+import android.net.Uri;
+import android.text.*;
+import android.text.style.*;
+import android.text.method.LinkMovementMethod;
+import android.text.util.Linkify;
+import android.view.View;
+import android.widget.TextView;
+import org.schabi.newpipe.extractor.stream.Description;
+
+/** Open explicit web links only; never launch arbitrary intent schemes. */
+final class TextLinks {
+ private TextLinks(){}
+ static CharSequence rich(Description d){
+  if(d==null||d.content()==null)return "";
+  return "HTML".equals(d.type().name())?Html.fromHtml(d.content(),Html.FROM_HTML_MODE_LEGACY):d.content();
+ }
+ static void bind(TextView v,CharSequence content){
+  SpannableString s=new SpannableString(content==null?"":content);
+  // Linkify plain URLs without losing existing HTML anchor targets.
+  SpannableString detected=new SpannableString(s.toString());
+  Linkify.addLinks(detected,Linkify.WEB_URLS);
+  for(URLSpan span:detected.getSpans(0,detected.length(),URLSpan.class)){
+   int start=detected.getSpanStart(span),end=detected.getSpanEnd(span);
+   if(s.getSpans(start,end,URLSpan.class).length==0)s.setSpan(span,start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
+  for(URLSpan span:s.getSpans(0,s.length(),URLSpan.class)){
+   int start=s.getSpanStart(span),end=s.getSpanEnd(span);s.removeSpan(span);
+   String url=span.getURL();Uri uri=Uri.parse(url==null?"":url);
+   String scheme=uri.getScheme();
+   if(!("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme))||uri.getHost()==null||uri.getUserInfo()!=null)continue;
+   s.setSpan(new ClickableSpan(){
+    @Override public void onClick(View widget){
+     try{widget.getContext().startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}
+     catch(ActivityNotFoundException|SecurityException ignored){}
+    }
+   },start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
+  v.setLinkTextColor(0xffa9cbff);
+  v.setText(s);
+  v.setMovementMethod(s.getSpans(0,s.length(),ClickableSpan.class).length>0?LinkMovementMethod.getInstance():null);
+ }
+ static CharSequence translated(CharSequence original,String translation){
+  SpannableStringBuilder result=new SpannableStringBuilder(translation);
+  if(original instanceof Spanned source){
+   for(URLSpan link:source.getSpans(0,source.length(),URLSpan.class)){
+    String url=link.getURL();if(url!=null&&!result.toString().contains(url))result.append("\n").append(url);
+   }
+  }
+  SpannableString detected=new SpannableString(original.toString());Linkify.addLinks(detected,Linkify.WEB_URLS);
+  for(URLSpan link:detected.getSpans(0,detected.length(),URLSpan.class)){
+   String url=link.getURL();if(url!=null&&!result.toString().contains(url))result.append("\n").append(url);
+  }
+  return result;
+ }
+}

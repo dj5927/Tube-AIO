@@ -252,13 +252,14 @@ public class MainActivity extends Activity {
   watch.addView(videoFrame,new LinearLayout.LayoutParams(-1,dp(210)));
   watchScroll=new ScrollView(this);watchTools=column();watchTools.setPadding(dp(14),dp(8),dp(14),dp(18));watchScroll.addView(watchTools);
   watch.addView(watchScroll,new LinearLayout.LayoutParams(-1,0,1));
-  now=label("",19,ink);now.setTypeface(null,Typeface.BOLD);watchTools.addView(now);
+  now=label("",19,ink);now.setTypeface(null,Typeface.BOLD);watchTools.addView(now);now.setOnClickListener(v->showDetails());
   LinearLayout meta=row();meta.setPadding(0,dp(4),0,dp(6));watchTools.addView(meta);
   stats=label("",13,muted);stats.setMaxLines(1);stats.setEllipsize(TextUtils.TruncateAt.END);
   meta.addView(stats,new LinearLayout.LayoutParams(0,dp(29),1));
   TextView details=label(UiText.t(R.string.ui_more),13,ink);details.setTypeface(null,Typeface.BOLD);details.setGravity(Gravity.CENTER);
   details.setPadding(dp(10),0,dp(1),0);details.setOnClickListener(v->showDetails());
-  meta.addView(details,new LinearLayout.LayoutParams(-2,dp(40)));
+  meta.addView(details,new LinearLayout.LayoutParams(-2,dp(40)));longDetailsButton=details;
+  inlineDetails=column();inlineDetails.setVisibility(View.GONE);watchTools.addView(inlineDetails,new LinearLayout.LayoutParams(-1,-2));
   byline=label("",15,ink);byline.setPadding(0,dp(3),0,dp(3));creatorAvatar=creatorRow(watchTools,byline,false);
   byline.setOnClickListener(v->openCreator());
   HorizontalScrollView actionScroll=new HorizontalScrollView(this);actionScroll.setHorizontalScrollBarEnabled(false);
@@ -602,6 +603,85 @@ public class MainActivity extends Activity {
      .withEndAction(()->shortSignal.setVisibility(View.INVISIBLE)).start();
  private TextView shortQuality;
  private boolean detailsSheet;
+ private boolean detailsTouch,detailsDragging,detailsHeaderScroll;
+ private float detailsDownX,detailsLastY,detailsTravel,detailsOffset;
+ private ScrollView detailsScroll;
+ private void resetDetailsDrag(){
+  if(detailsSheet&&commentSheet!=null){commentSheet.animate().cancel();commentSheet.animate().setUpdateListener(null);commentSheet.setTranslationY(0);}
+  detailsTouch=detailsDragging=detailsHeaderScroll=false;detailsTravel=detailsOffset=0;detailsScroll=null;
+ }
+ private void moveDetails(float offset){
+  if(!detailsSheet||commentSheet==null)return;
+  detailsOffset=Math.max(0,Math.min(sheetHeight,offset));
+  commentSheet.setTranslationY(detailsOffset);
+  watch.setPadding(0,0,0,Math.max(0,sheetHeight-Math.round(detailsOffset)));
+ }
+ private void settleDetails(boolean dismiss){
+  View panel=commentSheet;if(panel==null)return;
+  detailsTouch=detailsDragging=detailsHeaderScroll=false;
+  panel.animate().cancel();
+  panel.animate().translationY(dismiss?sheetHeight:0).setDuration(190)
+   .setInterpolator(new android.view.animation.DecelerateInterpolator())
+   .setUpdateListener(a->{if(commentSheet==panel&&detailsSheet)watch.setPadding(0,0,0,Math.max(0,sheetHeight-Math.round(panel.getTranslationY())));})
+   .withEndAction(()->{
+    if(commentSheet!=panel||!detailsSheet)return;
+    panel.animate().setUpdateListener(null);detailsOffset=0;
+    if(dismiss){closeComments(false);displayWatch(watching);}
+    else moveDetails(0);
+   }).start();
+ }
+ private boolean handleDetailsDrag(MotionEvent e){
+  if(!detailsSheet||commentSheet==null)return false;
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   Rect hit=new Rect();detailsTouch=commentSheet.getGlobalVisibleRect(hit)&&hit.contains((int)e.getRawX(),(int)e.getRawY());
+   detailsDragging=detailsHeaderScroll=false;detailsTravel=0;
+   detailsDownX=e.getRawX();detailsLastY=e.getRawY();detailsOffset=0;detailsScroll=null;
+   if(detailsTouch&&commentSheet instanceof ViewGroup group){
+    for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i) instanceof ScrollView s){detailsScroll=s;break;}
+   }
+   return false;
+  }
+  if(!detailsTouch)return false;
+  if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+   boolean consumed=detailsDragging||detailsHeaderScroll;
+   if(detailsDragging)settleDetails(false);
+   detailsTouch=detailsDragging=detailsHeaderScroll=false;return consumed;
+  }
+  if(action==MotionEvent.ACTION_UP){
+   boolean consumed=detailsDragging||detailsHeaderScroll;
+   if(detailsDragging)settleDetails(detailsOffset>=sheetHeight*2f/3f);
+   detailsTouch=detailsDragging=detailsHeaderScroll=false;return consumed;
+  }
+  if(action!=MotionEvent.ACTION_MOVE)return false;
+  float delta=e.getRawY()-detailsLastY;detailsLastY=e.getRawY();
+  if(detailsDragging){moveDetails(detailsOffset+delta);return true;}
+  if(delta<=0){detailsTravel=0;return detailsHeaderScroll;}
+  // The scrolling content gets first refusal. Once it reaches its top,
+  // only the remaining downward movement is used to drag the panel.
+  if(detailsScroll!=null&&detailsScroll.canScrollVertically(-1)){
+   detailsTravel=0;
+   Rect r=new Rect();
+   if(detailsScroll.getGlobalVisibleRect(r)&&r.contains((int)e.getRawX(),(int)e.getRawY())&&!detailsHeaderScroll)return false;
+   if(!detailsHeaderScroll){
+    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();detailsHeaderScroll=true;
+   }
+   int before=detailsScroll.getScrollY();detailsScroll.scrollBy(0,-Math.round(delta));delta=Math.max(0,delta-before);
+   if(delta==0)return true;
+  }
+  detailsTravel+=delta;
+  if(detailsTravel<dp(10)||detailsTravel<Math.abs(e.getRawX()-detailsDownX)*.8f)return detailsHeaderScroll;
+  if(!detailsHeaderScroll){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();}
+  commentSheet.animate().cancel();commentSheet.animate().setUpdateListener(null);
+  detailsDragging=true;moveDetails(detailsTravel);return true;
+ }
+ private LinearLayout inlineDetails;
+ private TextView longDetailsButton;
+ private boolean inlineExpanded;
+ private void resetInlineDetails(){
+  inlineExpanded=false;inlineDetails.animate().cancel();inlineDetails.removeAllViews();inlineDetails.setVisibility(View.GONE);
+  longDetailsButton.setText(UiText.t(R.string.ui_more));
+ }
  private void makeShortTop(){
   shortTop=row();shortTop.setPadding(dp(4),0,dp(4),0);
   shortTop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xcf000000,0x26000000}));
@@ -694,12 +774,16 @@ public class MainActivity extends Activity {
    commentSheet=WatchSocial.details(this,scene,displayTitle(current),current,sheetHeight,()->closeComments(true),this::loadThumbnail);
    displayWatch(true);return;
   }
-  long likes=current.getLikeCount(),views=current.getViewCount();String date=videoDate(current,true);
-  String meta=(views>=0?UiText.t(R.string.ui_views_fc950)+WatchSocial.count(views)+UiText.t(R.string.ui_views_n):"")
-       +(likes>=0?UiText.t(R.string.ui_likes)+WatchSocial.count(likes)+UiText.t(R.string.ui_items_n):"")+date;
-  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(displayTitle(current))
-       .setMessage(meta+"\n\n"+WatchSocial.plain(current.getDescription()))
-       .setPositiveButton(UiText.t(R.string.ui_close),null).setOnDismissListener(d->restorePlaybackBars()));
+  if(inlineExpanded){resetInlineDetails();return;}
+  inlineExpanded=true;longDetailsButton.setText(UiText.t(R.string.ui_close));
+  inlineDetails.setBackground(shape(0xff202020,12));inlineDetails.setPadding(dp(12),dp(10),dp(12),dp(12));
+  String likes=current.getLikeCount()<0?"—":WatchSocial.count(current.getLikeCount());
+  String views=current.getViewCount()<0?"—":WatchSocial.count(current.getViewCount());
+  TextView summary=label(UiText.t(R.string.detail_views)+" "+views+"  ·  "+UiText.t(R.string.detail_likes)+" "+likes+"\n"+videoDate(current,true),13,muted);
+  inlineDetails.addView(summary);
+  CharSequence body=TextLinks.rich(current.getDescription());
+  if(body.length()>0){TextView description=label("",14,ink);description.setPadding(0,dp(10),0,0);TextLinks.bind(description,body);inlineDetails.addView(description);}
+  inlineDetails.setVisibility(View.VISIBLE);inlineDetails.setAlpha(0);inlineDetails.animate().alpha(1).setDuration(160).start();
  }
  private void fillSocial(StreamInfo i){
   long likes=i.getLikeCount(),views=i.getViewCount();
@@ -774,6 +858,7 @@ public class MainActivity extends Activity {
  }
  private boolean closeComments(boolean animate){
   if(commentSheet==null)return false;
+  resetDetailsDrag();
   View panel=commentSheet;commentSheet=null;detailsSheet=false;
   panel.setEnabled(false);panel.animate().cancel();
   if(animate)panel.animate().translationY(sheetHeight).setDuration(180).withEndAction(()->scene.removeView(panel)).start();
@@ -784,7 +869,7 @@ public class MainActivity extends Activity {
  private int detailsHeight(){
   int available=scene.getHeight();
   if(available<=0)available=dp(getResources().getConfiguration().screenHeightDp);
-  return Math.max(dp(140),Math.min(dp(650),Math.round(available*.66f)));
+  return Math.max(dp(140),Math.min(dp(490),Math.round(available*.495f)));
  }
  private void showCaptions(){
   if(captions!=null)captions.showOptions(this::restorePlaybackBars);
@@ -863,7 +948,7 @@ public class MainActivity extends Activity {
   super.onConfigurationChanged(c);
   VideoCapabilities.updateDisplay(this);
   if(longSettling||watch.getTranslationY()!=0)resetLongMotion();
-  if(commentSheet!=null){sheetHeight=detailsSheet?dp(Math.min(650,c.screenHeightDp*66/100)):dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
+  if(commentSheet!=null){resetDetailsDrag();sheetHeight=detailsSheet?dp(Math.min(490,Math.round(c.screenHeightDp*.495f))):dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
   sizeVideo();
  }
  private void refreshNav(){
@@ -1822,11 +1907,25 @@ public class MainActivity extends Activity {
   picture.setTag(null);picture.setImageResource(android.R.drawable.ic_menu_myplaces);
  }
  private ImageView creatorRow(LinearLayout target,TextView name,boolean overlay){
-  LinearLayout r=row();r.setPadding(0,dp(3),0,dp(4));
+  LinearLayout r=overlay?new LinearLayout(this){
+   @Override protected void onMeasure(int width,int height){
+    if(getChildCount()>=3&&View.MeasureSpec.getMode(width)!=View.MeasureSpec.UNSPECIFIED){
+     View button=getChildAt(2);
+     int available=View.MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight()-dp(32+8+7);
+     int buttonWidth=0;
+     if(button.getVisibility()!=View.GONE){
+      button.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0,available),View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(dp(38),View.MeasureSpec.EXACTLY));
+      buttonWidth=button.getMeasuredWidth();
+     }
+     int max=Math.max(0,available-buttonWidth);if(name.getMaxWidth()!=max)name.setMaxWidth(max);
+    }
+    super.onMeasure(width,height);
+   }
+  }:row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(0,dp(3),0,dp(4));
   target.addView(r,new LinearLayout.LayoutParams(-1,-2));
   int size=overlay?32:36;ImageView picture=avatar(size);r.addView(picture,new LinearLayout.LayoutParams(dp(size),dp(size)));
   picture.setContentDescription(UiText.t(R.string.ui_creator_profile));
-  LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);right.leftMargin=dp(8);
+  LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(overlay?-2:0,-2,overlay?0:1);right.leftMargin=dp(8);
   name.setGravity(Gravity.CENTER_VERTICAL);name.setPadding(0,0,0,0);name.setTypeface(null,Typeface.BOLD);r.addView(name,right);
   r.setFocusable(true);r.setOnClickListener(v->openCreator());picture.setOnClickListener(v->openCreator());name.setOnClickListener(v->openCreator());
   name.setMaxLines(1);name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1840,7 +1939,7 @@ public class MainActivity extends Activity {
   b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
   b.setStateListAnimator(null);b.setMinWidth(dp(56));
   LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)b.getLayoutParams();
-  lp.height=dp(48);lp.leftMargin=dp(7);lp.rightMargin=0;lp.topMargin=0;lp.bottomMargin=0;
+  lp.height=dp(overlay?38:48);lp.leftMargin=dp(7);lp.rightMargin=0;lp.topMargin=0;lp.bottomMargin=0;
   b.setVisibility(View.GONE);return b;
  }
  private void bindFollow(Button b,String id,String name,String avatar,StreamInfo owner){
@@ -1854,7 +1953,7 @@ public class MainActivity extends Activity {
       android.content.res.ColorStateList.valueOf(followed?0x2affffff:0x28000000),
       new android.graphics.drawable.InsetDrawable(face,0,dp(5),0,dp(5)),
       new android.graphics.drawable.InsetDrawable(shape(Color.WHITE,18),0,dp(5),0,dp(5))));
-  b.setPadding(dp(13),0,dp(13),0);
+  b.setPadding(dp(b==shortFollow?9:13),0,dp(b==shortFollow?9:13),0);
   b.setOnClickListener(v->{
    if(owner!=null&&(owner!=current||!watching))return;
    if(FollowStore.has(this,id))FollowStore.remove(this,id);
@@ -2402,7 +2501,7 @@ public class MainActivity extends Activity {
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_youtube_link));return;}
-  closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
+  closeComments(false);resetInlineDetails();clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
   if(commentCountJob!=null)commentCountJob.cancel(true);
   likePill.setText("?");likePill.setContentDescription(UiText.t(R.string.ui_loading_likes));
   commentCount.setText("");commentPreview.setText(UiText.t(R.string.ui_view_comments));resetAvatar(commentPreviewAvatar);
@@ -2947,6 +3046,7 @@ public class MainActivity extends Activity {
   return feedPull.ownsGesture();
  }
  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+  if(detailsSheet){if(handleDetailsDrag(e))return true;return super.dispatchTouchEvent(e);}
   if(searchOverlay!=null)return super.dispatchTouchEvent(e);
   markPagingSwipe(e);
   if(handleFeedPull(e))return true;
@@ -3348,6 +3448,7 @@ public class MainActivity extends Activity {
   if(searchOverlay!=null){closeSearch();return;}
   if(settingsPage!=null){closeSettings();return;}
   if(closeComments(true))return;
+  if(watching&&!shortPlayback&&inlineExpanded){resetInlineDetails();return;}
   if(drawer!=null){closeDrawer();return;}
   if(full&&shortPlayback){pauseAndShowList();return;}
   if(full){setFull(false);return;}
