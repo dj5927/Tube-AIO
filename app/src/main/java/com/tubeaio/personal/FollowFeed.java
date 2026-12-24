@@ -23,9 +23,12 @@ final class FollowFeed{
  private static final ExecutorService NET=Executors.newFixedThreadPool(4);
  private FollowFeed(){}
  static List<Post> latest(List<FollowStore.Channel> channels)throws Exception{
+  return latest(channels,false);
+ }
+ static List<Post> latest(List<FollowStore.Channel> channels,boolean fresh)throws Exception{
   List<CompletableFuture<List<Post>>> jobs=new ArrayList<>();
   for(var ch:channels)jobs.add(CompletableFuture.supplyAsync(()->{
-   try{return fetch(ch,false);}catch(Exception e){return null;}
+   try{return fetch(ch,fresh);}catch(Exception e){return null;}
   },NET));
   List<Post> all=new ArrayList<>();boolean any=channels.isEmpty();
   for(var job:jobs){

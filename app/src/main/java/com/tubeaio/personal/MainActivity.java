@@ -56,6 +56,9 @@ public class MainActivity extends Activity {
  private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> homePages=new LinkedHashMap<>();
  private final ExecutorService discoveryIO=Executors.newFixedThreadPool(4);
  private final ExecutorService searchIO=Executors.newFixedThreadPool(3);
+ private ExploreCache explore;
+ private final List<CompletableFuture<?>> startupJobs=new ArrayList<>();
+ private long startupDeadline;
  private View drawer; private boolean browsingLive,browsingHype,browsingFollows; private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> livePages=new LinkedHashMap<>(); private final HashSet<String> liveSeen=new HashSet<>();
  private final List<InfoItem> cachedHome=new ArrayList<>(), cachedShorts=new ArrayList<>();
  private final boolean[] landingLoading=new boolean[3],landingSeeded=new boolean[3],landingPrefetched=new boolean[3];
@@ -304,14 +307,58 @@ public class MainActivity extends Activity {
   // Only an explicit media-notification action may reopen the player.
   if(returning)restoreFromCheckpoint();
   else if(PlaybackService.active()==null)PlaybackBookmark.clear(this);
-  // Android supplies the single system splash; show cached cards immediately.
+  // Keep the system splash while the first pages prepare. Never block the UI thread.
   if(state==null&&!returning){
    fetchLanding(HOME,false);
-   ui.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){landingPrefetched[SHORTS]=true;fetchLanding(SHORTS,false);}},350);
-   ui.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){landingPrefetched[MUSIC]=true;fetchLanding(MUSIC,false);}},1100);
+   landingPrefetched[SHORTS]=true;fetchLanding(SHORTS,false);
+   landingPrefetched[MUSIC]=true;fetchLanding(MUSIC,false);
+   preloadExplore();
+   holdStartup();
   }
   ui.postDelayed(this::preloadOtherLandings,900);
   ui.post(this::prepareFirstShort);
+ }
+ private ExploreCache exploreCache(){
+  if(explore==null)explore=new ExploreCache(this);
+  return explore;
+ }
+ private List<String> defaultLiveTerms(){
+  return Arrays.asList(UiText.t(R.string.ui_24_hour_live),UiText.t(R.string.ui_live_news),"lofi hip hop radio live",UiText.t(R.string.ui_live_gaming_streams));
+ }
+ private void preloadExplore(){
+  ExploreCache cache=exploreCache();
+  var live=cache.live(defaultLiveTerms(),true);
+  startupJobs.add(live);
+  live.thenAccept(data->{if(data!=null)ui.post(()->warmMenuThumbnails(data.items()));});
+  for(int key:new int[]{ExploreCache.GAME,ExploreCache.FILM,ExploreCache.PODCAST}){
+   String term=key==ExploreCache.GAME?UiText.t(R.string.ui_gaming):key==ExploreCache.FILM?UiText.t(R.string.ui_movie_trailers):UiText.t(R.string.ui_korean_podcasts);
+   var job=cache.browse(key,term);startupJobs.add(job);
+   job.thenAccept(data->{if(data!=null)ui.post(()->warmMenuThumbnails(data.items()));});
+  }
+  var hype=cache.hype(ContentLocale.current(),false);startupJobs.add(hype);
+  hype.thenAccept(data->{if(data!=null)ui.post(()->{if(!isDestroyed())for(int i=0;i<Math.min(3,data.rows.size());i++)loadThumbnail(new ImageView(this),data.rows.get(i).art());});});
+  var follows=cache.follows(FollowStore.all(this),false);startupJobs.add(follows);
+  follows.thenAccept(data->{if(data!=null)ui.post(()->{if(!isDestroyed())for(int i=0;i<Math.min(3,data.size());i++)loadThumbnail(new ImageView(this),data.get(i).art());});});
+ }
+ private void warmMenuThumbnails(List<InfoItem> items){
+  if(isDestroyed()||isFinishing())return;
+  for(int i=0;i<Math.min(3,items.size());i++)loadThumbnail(new ImageView(this),thumb(items.get(i).getThumbnails()));
+ }
+ private void holdStartup(){
+  startupDeadline=SystemClock.elapsedRealtime()+6500;
+  long ticket=request;
+  scene.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+   @Override public boolean onPreDraw(){
+    boolean done=!landingLoading[HOME]&&!landingLoading[SHORTS]&&!landingLoading[MUSIC]&&startupJobs.stream().allMatch(CompletableFuture::isDone);
+    if(done||SystemClock.elapsedRealtime()>=startupDeadline||!valid(ticket)){
+     if(scene.getViewTreeObserver().isAlive())scene.getViewTreeObserver().removeOnPreDrawListener(this);
+     android.util.Log.d("TubeStartup","first draw preloads complete="+done+" pending="+startupJobs.stream().filter(j->!j.isDone()).count());
+     startupJobs.clear();return true;
+    }
+    return false;
+   }
+  });
+  scene.postDelayed(()->{if(!isDestroyed())scene.invalidate();},6500);
  }
  private void prepareFirstShort(){
   if(isDestroyed()||isFinishing()||watching||!resumed||cachedShorts.isEmpty())return;
@@ -1441,10 +1488,13 @@ public class MainActivity extends Activity {
  private void closeDrawer(){if(drawer!=null){scene.removeView(drawer);drawer=null;}}
  private static final int FOLLOW_NOTICE_REQUEST=902;
  private void openFollows(){
+  openFollows(false);
+ }
+ private void openFollows(boolean refresh){
   followFeedDirty=false;long token=++request;channelOpen=false;browsingHype=false;browsingLive=false;browsingFollows=true;tab=HOME;
   hideKeyboard();query.setText("");startFeed(UiText.t(R.string.ui_only_videos_from_subscribed_channels));topics.removeAllViews();
   List<FollowStore.Channel> channels=FollowStore.all(this);
-  button(topics,UiText.t(R.string.ui_refresh),this::openFollows,false);
+  button(topics,UiText.t(R.string.ui_refresh),()->openFollows(true),false);
   button(topics,FollowStore.alerts(this)&&FollowJob.permitted(this)?UiText.t(R.string.ui_new_video_notifications_on):UiText.t(R.string.ui_new_video_notifications),this::toggleFollowAlerts,false);
   if(channels.isEmpty()){
    followHeading(results,UiText.t(R.string.ui_no_subscriptions_yet));
@@ -1455,21 +1505,24 @@ public class MainActivity extends Activity {
   LinearLayout bar=row();strip.addView(bar);results.addView(strip);
   for(var ch:channels)button(bar,ch.name,()->openChannel(ch.url(),ch.name),false);
   LinearLayout listing=column();results.addView(listing);
-  followHeading(listing,UiText.t(R.string.ui_loading_new_videos));
-  discoveryIO.submit(()->{
-   try{
-    List<FollowFeed.Post> posts=FollowFeed.latest(channels);
-    ui.post(()->{
-     if(!valid(token)||!browsingFollows||listing.getParent()!=results)return;
-     listing.removeAllViews();
-     if(posts.isEmpty()){followHeading(listing,UiText.t(R.string.ui_no_new_public_videos));return;}
-     showFollowBatch(listing,posts,0,followReel(posts));
-    });
-   }catch(Exception e){ui.post(()->{
-    if(!valid(token)||listing.getParent()!=results)return;
-    listing.removeAllViews();followHeading(listing,UiText.t(R.string.ui_couldn_t_load_subscription_videos));
-   });}
-  });
+  var future=exploreCache().follows(channels,refresh);
+  List<FollowFeed.Post> saved=exploreCache().savedFollows(channels);
+  if(future.isDone()){renderFollowMenu(listing,future.getNow(null),saved);return;}
+  if(!saved.isEmpty())showFollowBatch(listing,saved,0,followReel(saved));
+  else followHeading(listing,UiText.t(R.string.ui_loading_new_videos));
+  future.whenComplete((posts,error)->ui.post(()->{
+   if(!valid(token)||!browsingFollows||listing.getParent()!=results)return;
+   renderFollowMenu(listing,error==null?posts:null,saved);
+  }));
+ }
+ private void renderFollowMenu(LinearLayout listing,List<FollowFeed.Post> posts,List<FollowFeed.Post> saved){
+  AutoTail tail=tailAt(results);if(tail!=null)tail.remove();
+  listing.removeAllViews();
+  if(posts==null){
+   if(!saved.isEmpty())showFollowBatch(listing,saved,0,followReel(saved));
+   else followHeading(listing,UiText.t(R.string.ui_couldn_t_load_subscription_videos));
+  }else if(posts.isEmpty())followHeading(listing,UiText.t(R.string.ui_no_new_public_videos));
+  else showFollowBatch(listing,posts,0,followReel(posts));
  }
  private void toggleFollowAlerts(){
   if(FollowStore.alerts(this)&&FollowJob.permitted(this)){
@@ -1556,9 +1609,11 @@ public class MainActivity extends Activity {
   followHomePanel=column();results.addView(followHomePanel,0);bindFollowHome();
   if(followHomeReady||followHomeLoading)return;
   followHomeLoading=true;long generation=++followHomeGeneration;
+  var feedFuture=exploreCache().follows(channels,false);
   discoveryIO.submit(()->{
    try{
-    List<FollowFeed.Post> posts=FollowFeed.latest(channels);
+    List<FollowFeed.Post> posts=feedFuture.get();
+    if(posts==null)throw new IOException("Subscription feed unavailable");
     ui.post(()->{
      if(isDestroyed()||generation!=followHomeGeneration)return;
      followHomePosts=posts;followHomeSuggestions=Collections.emptyList();followHomeReady=true;followHomeLoading=false;bindFollowHome();
@@ -1585,24 +1640,29 @@ public class MainActivity extends Activity {
   });
  }
  private void openHype(){
+  openHype(false);
+ }
+ private void openHype(boolean refresh){
   long ticket=++request;
   Locale locale=ContentLocale.current();
   browsingHype=true;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();query.setText("");
-  startFeed(UiText.t(R.string.ui_loading_official_hype_ranking));topics.removeAllViews();
-  discoveryIO.submit(()->{
-   try{
-    HypeChart.Listing chart=HypeChart.load(locale);
-    ui.post(()->{if(valid(ticket)&&browsingHype)renderHype(chart,0,locale);});
-   }catch(Exception ignored){
-    ui.post(()->{
-     if(!valid(ticket)||!browsingHype)return;
-     status.setText(UiText.t(R.string.ui_couldn_t_load_official_hype_rankings_for_this_region));
-     LinearLayout actions=row();results.addView(actions);
-     button(actions,UiText.t(R.string.ui_try_again),this::openHype,false);
-     button(actions,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
-    });
-   }
-  });
+  startFeed(UiText.t(R.string.ui_official_hype_ranking));topics.removeAllViews();
+  query.setHint(UiText.t(R.string.ui_search_youtube));refreshNav();
+  var future=exploreCache().hype(locale,refresh);var saved=exploreCache().savedHype();
+  if(future.isDone()){finishHype(future.getNow(null),saved,locale);return;}
+  if(saved!=null)renderHype(saved,0,locale);else landingPlaceholder(HOME);
+  future.whenComplete((chart,error)->ui.post(()->{
+   if(valid(ticket)&&browsingHype)finishHype(error==null?chart:null,saved,locale);
+  }));
+ }
+ private void finishHype(HypeChart.Listing chart,HypeChart.Listing saved,Locale locale){
+  if(chart!=null){renderHype(chart,0,locale);return;}
+  if(saved!=null){renderHype(saved,0,locale);return;}
+  results.removeAllViews();
+  status.setText(UiText.t(R.string.ui_couldn_t_load_official_hype_rankings_for_this_region));
+  LinearLayout actions=row();results.addView(actions);
+  button(actions,UiText.t(R.string.ui_try_again),()->openHype(true),false);
+  button(actions,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
  }
  private void openHypeOfficial(Locale locale){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(HypeChart.official(locale))));}
@@ -1620,7 +1680,7 @@ public class MainActivity extends Activity {
    if(i==page){b.setTextColor(accent);b.setSelected(true);}
   }
   LinearLayout toolbar=row();toolbar.setPadding(dp(8),0,dp(8),dp(5));results.addView(toolbar);
-  button(toolbar,UiText.t(R.string.ui_refresh),this::openHype,false);
+  button(toolbar,UiText.t(R.string.ui_refresh),()->openHype(true),false);
   button(toolbar,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
   for(HypeChart.Row entry:chart){
    if(entry.rank<=page*25||entry.rank>(page+1)*25)continue;
@@ -1748,36 +1808,32 @@ public class MainActivity extends Activity {
  private void openLive(String term){
   long token=++request;
   browsingHype=false;browsingFollows=false;browsingLive=true;channelOpen=false;tab=HOME;refreshNav();
-  startFeed(UiText.t(R.string.ui_loading_live_streams));
+  startFeed(term==null?UiText.t(R.string.ui_all_live_streams):UiText.t(R.string.ui_live)+term);
   query.setHint(UiText.t(R.string.ui_search_live_streams));query.setText(term==null?"":term);
   topics.removeAllViews();
   button(topics,UiText.t(R.string.ui_all),()->openLive(null),false);
   button(topics,UiText.t(R.string.ui_news),()->openLive(UiText.t(R.string.ui_live_news)),false);
-  button(topics,UiText.t(R.string.ui_music),()->openLive("lofi radio live"),false);
+  button(topics,UiText.t(R.string.ui_music),()->openLive("lofi hip hop radio live"),false);
   button(topics,UiText.t(R.string.ui_gaming),()->openLive(UiText.t(R.string.ui_live_gaming_streams)),false);
+  button(topics,UiText.t(R.string.ui_refresh),()->{exploreCache().retryLive();openLive(term);},false);
   livePages.clear();liveSeen.clear();
-  List<String> terms=term==null?Arrays.asList(UiText.t(R.string.ui_24_hour_live),UiText.t(R.string.ui_live_news),"lofi hip hop radio live",UiText.t(R.string.ui_live_gaming_streams)):Collections.singletonList(term.contains("라이브")||term.toLowerCase(Locale.ROOT).contains("live")?term:term+UiText.t(R.string.ui_live_a0d4b));
-  List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
-  for(String t:terms)jobs.add(CompletableFuture.supplyAsync(()->{
-   try{return Extractor.searchPage(t,"videos");}catch(Exception e){return null;}
-  },discoveryIO));
-  CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((ignore,error)->ui.post(()->{
-   if(!valid(token)||error!=null)return;
-   List<List<InfoItem>> slots=new ArrayList<>();
-   for(int j=0;j<jobs.size();j++){
-    var info=jobs.get(j).getNow(null);
-    if(info==null)continue;
-    List<InfoItem> group=new ArrayList<>();
-    int limit=term==null?7:24;
-    for(InfoItem item:info.getRelatedItems())if(isLiveItem(item)&&group.size()<limit)group.add(item);
-    slots.add(group);
-    if(info.hasNextPage())livePages.put(terms.get(j),info.getNextPage());
-   }
-   List<InfoItem> ordered=new ArrayList<>();
-   for(int i=0;i<24;i++)for(List<InfoItem> group:slots)if(i<group.size()&&liveSeen.add(group.get(i).getUrl()))ordered.add(group.get(i));
-   status.setText(ordered.isEmpty()?UiText.t(R.string.ui_no_live_streams_found_in_these_results):term==null?UiText.t(R.string.ui_all_live_streams):UiText.t(R.string.ui_live)+term);
-   render(results,ordered,null,false,true);appendLiveMore(0);
+  List<String> terms=term==null?defaultLiveTerms():Collections.singletonList(defaultLiveTerms().contains(term)||term.contains("라이브")||term.toLowerCase(Locale.ROOT).contains("live")?term:term+UiText.t(R.string.ui_live_a0d4b));
+  var future=exploreCache().live(terms,term==null);
+  List<InfoItem> saved=term==null?exploreCache().savedLive():Collections.emptyList();
+  if(future.isDone()){renderLiveMenu(term,future.getNow(null),saved);return;}
+  if(!saved.isEmpty())renderSearchBatch(saved,false,false);else landingPlaceholder(HOME);
+  future.whenComplete((data,error)->ui.post(()->{
+   if(valid(token)&&browsingLive)renderLiveMenu(term,error==null?data:null,saved);
   }));
+ }
+ private void renderLiveMenu(String term,ExploreCache.Live data,List<InfoItem> saved){
+  results.removeAllViews();livePages.clear();liveSeen.clear();
+  List<InfoItem> items=data==null?saved:data.items();
+  if(data!=null)livePages.putAll(data.pages());
+  for(var item:items)liveSeen.add(item.getUrl());
+  status.setText(items.isEmpty()?UiText.t(R.string.ui_no_live_streams_found_in_these_results):term==null?UiText.t(R.string.ui_all_live_streams):UiText.t(R.string.ui_live)+term);
+  for(int i=0;i<items.size();i+=24)render(results,items.subList(i,Math.min(i+24,items.size())),null,false,true);
+  appendLiveMore(0);
  }
  private void appendLiveMore(int blanks){
   if(livePages.isEmpty()||blanks>=3)return;
@@ -1801,7 +1857,32 @@ public class MainActivity extends Activity {
   });
  }
  private void openBrowse(String term){
-  selectTab(HOME);query.setText(term);listSearch(term,"videos",true,false);
+  openBrowse(term,false);
+ }
+ private void openBrowse(String term,boolean refresh){
+  int key=term.equals(UiText.t(R.string.ui_gaming))?ExploreCache.GAME:term.equals(UiText.t(R.string.ui_movie_trailers))?ExploreCache.FILM:ExploreCache.PODCAST;
+  long ticket=++request;
+  browsingHype=false;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();
+  startFeed(term);topics.removeAllViews();refreshNav();
+  query.setHint(UiText.t(R.string.ui_search_youtube));query.setText(term);
+  button(topics,UiText.t(R.string.ui_refresh),()->openBrowse(term,true),false);
+  if(refresh)exploreCache().retryBrowse(key);
+  var future=exploreCache().browse(key,term);List<InfoItem> saved=exploreCache().savedBrowse(key);
+  if(future.isDone()){renderBrowseMenu(term,future.getNow(null),saved,ticket);return;}
+  if(!saved.isEmpty())renderSearchBatch(saved,false,false);else landingPlaceholder(HOME);
+  future.whenComplete((data,error)->ui.post(()->{
+   if(valid(ticket))renderBrowseMenu(term,error==null?data:null,saved,ticket);
+  }));
+ }
+ private void renderBrowseMenu(String term,ExploreCache.Browse data,List<InfoItem> saved,long ticket){
+  results.removeAllViews();
+  List<InfoItem> items=data==null?saved:data.items();
+  status.setText(items.isEmpty()?term+UiText.t(R.string.ui_no_results):term);
+  renderSearchBatch(items,false,false);
+  if(data!=null&&org.schabi.newpipe.extractor.Page.isValid(data.next())){
+   ArrayDeque<SearchCursor> pages=new ArrayDeque<>();pages.add(new SearchCursor(term,"videos",data.next(),0));
+   addSearchPages(term,"videos",new SearchResult(items,pages,"",false,false,new HashMap<>()),videoKeys(items),ticket);
+  }
  }
  private void landingResult(int mode,List<InfoItem> data){
   status.setText(mode==SHORTS?UiText.t(R.string.ui_recommended_shorts):mode==MUSIC?UiText.t(R.string.ui_recommended_music):UiText.t(R.string.ui_recommended_videos));
@@ -2624,8 +2705,14 @@ public class MainActivity extends Activity {
   if(shortPlayback){clearLongQueue();return;}
   if(longIndex<0){longQueue.add(new LongEntry(url,musicContext));longIndex=0;}
   for(InfoItem candidate:info.getRelatedItems()){
-   if(longCandidate(candidate)&&!containsLong(candidate.getUrl())){
+   if(longCandidate(candidate)&&!containsLong(candidate.getUrl())&&(!musicContext||!MusicSearchRank.likelyNonMusic(candidate.getName()))){
     nextRelated=new LongEntry(candidate.getUrl(),musicContext);break;
+   }
+  }
+  if(musicContext&&nextRelated==null){
+   List<InfoItem> candidates=musicCache.isEmpty()?LandingSnapshot.read(this,MUSIC):musicCache;
+   for(InfoItem candidate:candidates)if(musicRecommendation(candidate)&&!containsLong(candidate.getUrl())){
+    nextRelated=new LongEntry(candidate.getUrl(),true);break;
    }
   }
   refreshLongNavigation();
@@ -3649,5 +3736,5 @@ public class MainActivity extends Activity {
   VideoLink link=VideoLink.parse(m.group());
   if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
 }

@@ -101,9 +101,18 @@ public class PlaybackService extends Service {
      if(!(related instanceof StreamInfoItem row)||row.isShortFormContent()
          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM
-         ||row.getUrl()==null||row.getUrl().contains("/shorts/"))continue;
+         ||row.getUrl()==null||row.getUrl().contains("/shorts/")||(from.music()&&MusicSearchRank.likelyNonMusic(row.getName())))continue;
      String next=PlaybackBookmark.publicUrl(row.getUrl(),false,from.music());
      if(next!=null&&!queue.contains(next)){queue.add(next);break;}
+    }
+    if(from.music()&&index==queue.size()-1){
+     for(var candidate:LandingSnapshot.read(this,2)){
+      if(!(candidate instanceof StreamInfoItem row)||row.isShortFormContent()||MusicSearchRank.likelyNonMusic(row.getName())
+          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
+          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM)continue;
+      String next=PlaybackBookmark.publicUrl(row.getUrl(),false,true);
+      if(next!=null&&!queue.contains(next)){queue.add(next);if(queue.size()-index>3)break;}
+     }
     }
     handler.post(()->{
      if(ticket!=navigationTicket||!from.matches(bookmark))return;
@@ -123,6 +132,8 @@ public class PlaybackService extends Service {
     if(ticket!=navigationTicket)return;
     navigationJob=null;update();
     android.util.Log.w("TubeMediaKeys","skip unavailable");
+    if(!manual&&from.music()&&delta>0&&delta<3&&requestedPlay&&from.matches(bookmark)&&player!=null
+        &&player.getPlaybackState()==Player.STATE_ENDED&&n.has(delta+1))skip(delta+1,false);
    });}
   });
  }
@@ -319,7 +330,7 @@ public class PlaybackService extends Service {
   });
   player.addListener(new Player.Listener(){
    @Override public void onPlaybackStateChanged(int state){
-    if(state==Player.STATE_ENDED&&bookmark!=null&&!bookmark.shorts()&&!bookmark.music()&&!live&&requestedPlay)
+    if(state==Player.STATE_ENDED&&bookmark!=null&&!bookmark.shorts()&&!live&&requestedPlay)
      skip(1,false);
     if(state==Player.STATE_BUFFERING&&player.getPlayWhenReady()&&player.getCurrentPosition()>0)
      android.util.Log.d("TubeBuffer","rebuffer at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms");
