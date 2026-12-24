@@ -1,0 +1,11 @@
+Tube AIO 1.0.0 / versionCode 56
+Baseline: 0.53.0 bfdfcc5e642b25abd857ff6075e5ea00f92d871e
+Build: assembleDebug lintDebug --offline PASS
+APK: TubeAIO-1.0.0-test.apk
+Bytes: 77769913
+SHA-256: A9E2D617EB4391FB052D6DE88B3E1BF50A020D3FF565054A033E88D9B051B414
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Application ID: com.tubeaio.personal (unchanged)
+Launcher icon: vector traced from supplied red play/waveform image, adaptive icon with device-specific mask; flat colors instead of original raster texture.
+Android 16 emulator: installed over 0.53.0 without uninstall; version 1.0.0/code 56 confirmed by package manager. New launcher icon and system splash verified visually. Cold launch reached Home with recommendation cards; no new AndroidRuntime errors observed.
+Scope: branding/version release of 0.53.0, no playback logic changes. Prior feature QA recorded in local development log. Full physical-device regression, long-duration streaming and actual authenticated in-app OTA remain unverified. The APK uses the existing debug signing identity for private OTA compatibility; repository stays private.
