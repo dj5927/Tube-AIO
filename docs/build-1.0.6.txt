@@ -1,0 +1,6 @@
+Tube AIO 1.0.6 / versionCode 62
+APK bytes: 77815629
+SHA-256: 368644BFC04986D96C99AB46999AB323489B578E61E69D183FE9D8F187063242
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Shorts default and automatic modes prioritize supported 720p HDR, then 1080p HDR. Default SDR capped at 720p; adaptive SDR capped at 1080p. Explicit other quality choices and long-form behavior retained. First/next Shorts warmup uses the same selection policy.
+ShortHdrPolicySmoke, assembleDebug, lintDebug and Android 16 upgrade PASS. Actual SDR emulator playback and 720p selection confirmed; HDR capable device/actual HDR output not verified. Existing third-party license compatibility caveat remains.

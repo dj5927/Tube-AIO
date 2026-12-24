@@ -428,11 +428,11 @@ public class MainActivity extends Activity {
     StreamInfo info=streamWarmup.get(url);
     android.util.Log.d("TubeTiming","first Shorts metadata prepared");
     if(epoch!=PlayerBytes.epoch()||PlaybackPriority.urgent()||Thread.currentThread().isInterrupted())return;
-    var source=PlaybackSelection.choose(info,false,false,null,quality);
+    var source=PlaybackSelection.choose(info,false,false,null,quality,true);
     if(source==null||source.liveUrl()!=null)return;
     PlayerBytes.warm(getApplicationContext(),source.audio(),epoch);
     PlayerBytes.warm(getApplicationContext(),source.video(),epoch);
-    var video=quality==VideoModes.SHORT_AUTO?VideoModes.fallback(info,VideoModes.SHORT_AUTO_MAX):VideoModes.fixed(info,quality);
+    var video=PlaybackSelection.videoChoice(info,quality,true).video();
     if(video!=null&&video.getIndexStart()>=0&&video.getIndexEnd()>=video.getIndexStart()&&video.getIndexEnd()-video.getIndexStart()<256*1024)
      PlayerBytes.warmRange(getApplicationContext(),source.video(),video.getIndexStart(),video.getIndexEnd()-video.getIndexStart()+1,epoch);
     android.util.Log.d("TubeTiming","first Shorts prefix warmup attempted");
@@ -994,12 +994,16 @@ public class MainActivity extends Activity {
   if(current==null||isLive(current)||playingMusic)return;
   VideoCapabilities.updateDisplay(this);
   List<String> labels=new ArrayList<>();List<Integer> values=new ArrayList<>();
-  if(shortPlayback){labels.add(UiText.t(R.string.short_auto_quality));values.add(VideoModes.SHORT_AUTO);}
+  if(shortPlayback){
+   labels.add(UiText.t(R.string.short_default_hdr_quality));values.add(VideoModes.SHORT_DEFAULT);
+   labels.add(UiText.t(R.string.short_auto_quality));values.add(VideoModes.SHORT_AUTO);
+  }
   else{labels.addAll(Arrays.asList(VideoModes.labels()));values.addAll(Arrays.asList(VideoModes.HIGHEST,VideoModes.ADAPTIVE));}
   var available=VideoModes.available(current);
   List<Integer> keys=new ArrayList<>(available.keySet());
   keys.sort(Comparator.<Integer>comparingInt(k->k%VideoModes.HDR_OFFSET).thenComparingInt(k->k).reversed());
   for(int key:keys){
+   if(shortPlayback&&key==VideoModes.SHORT_DEFAULT)continue;
    int h=key%VideoModes.HDR_OFFSET;values.add(key);
    labels.add((h==2160?"2160p · 4K":h==4320?"4320p · 8K":h+"p")+(VideoCapabilities.hdrHint(available.get(key))?" HDR":""));
   }
@@ -3267,11 +3271,11 @@ public class MainActivity extends Activity {
   final long activeEpoch=PlayerBytes.epoch();
   mediaWarmIO.submit(()->{
    if(PlaybackPriority.urgent()||activeEpoch!=PlayerBytes.epoch())return;
-   var source=PlaybackSelection.choose(info,music,audioOnly,null,quality);
+   var source=PlaybackSelection.choose(info,music,audioOnly,null,quality,true);
    if(source==null||source.liveUrl()!=null)return;
    PlayerBytes.warm(getApplicationContext(),source.audio(),activeEpoch);
    PlayerBytes.warm(getApplicationContext(),source.video(),activeEpoch);
-   var video=source.audioOnly()?null:quality==VideoModes.SHORT_AUTO?VideoModes.fallback(info,VideoModes.SHORT_AUTO_MAX):VideoModes.fixed(info,quality);
+   var video=source.audioOnly()?null:PlaybackSelection.videoChoice(info,quality,true).video();
    if(video!=null&&video.getIndexStart()>=0&&video.getIndexEnd()>=video.getIndexStart()&&video.getIndexEnd()-video.getIndexStart()<256*1024)
     PlayerBytes.warmRange(getApplicationContext(),source.video(),video.getIndexStart(),video.getIndexEnd()-video.getIndexStart()+1,activeEpoch);
   });
@@ -3669,7 +3673,9 @@ public class MainActivity extends Activity {
    ++streamChange;
    String publicUrl=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
    String owner=localizedCreator!=null?localizedCreator:current.getUploaderName();
-   var source=PlaybackSelection.choose(current,musicContext,playingMusic,audioTrackKey,playbackQuality());
+   var source=PlaybackSelection.choose(current,musicContext,playingMusic,audioTrackKey,playbackQuality(),shortPlayback);
+   if(shortPlayback&&source!=null&&source.liveUrl()==null)
+    android.util.Log.d("TubeQuality","short selected "+source.height()+"p adaptive="+source.adaptive()+" preference="+playbackQuality());
   PlaybackService.artist=owner==null?"":owner;
   PlaybackService.artwork=thumb(current.getThumbnails());
   if(isLive(current)){

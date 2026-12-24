@@ -54,22 +54,26 @@ final class VideoModes {
  }
  static VideoStream fallback(StreamInfo info){return fallback(info,Integer.MAX_VALUE);}
  static VideoStream fallback(StreamInfo info,int maximum){
-  TreeMap<Integer,VideoStream> rungs=ladder(info,maximum);
+  return fallback(info,maximum,false);
+ }
+ static VideoStream fallback(StreamInfo info,int maximum,boolean sdrOnly){
+  TreeMap<Integer,VideoStream> rungs=ladder(info,maximum,sdrOnly);
   if(rungs.size()>=2){var entry=rungs.floorEntry(480);return entry==null?rungs.firstEntry().getValue():entry.getValue();}
   List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());
   boolean audio=Extractor.audio(info)!=null;
   return all.stream().filter(Extractor::direct).filter(v->Extractor.height(v)>0&&Extractor.height(v)<=480&&(!v.isVideoOnly()||audio))
-      .filter(VideoCapabilities::supported).max(Comparator.comparingInt(Extractor::height)
+      .filter(VideoCapabilities::supported).filter(v->!sdrOnly||!VideoCapabilities.hdrHint(v)).max(Comparator.comparingInt(Extractor::height)
       .thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)).orElseGet(()->{
        if(maximum==Integer.MAX_VALUE)return highest(info);
-       return available(info).values().stream().filter(v->Extractor.height(v)<=maximum).min(Comparator.comparingInt(Extractor::height)).orElse(null);
+       return available(info).values().stream().filter(v->Extractor.height(v)<=maximum&&(!sdrOnly||!VideoCapabilities.hdrHint(v))).min(Comparator.comparingInt(Extractor::height)).orElse(null);
       });
  }
  // A DASH adaptation set must contain switch-compatible, indexed video tracks.
  // Audio is kept separately, so a video rendition change does not downgrade it.
- private static TreeMap<Integer,VideoStream> ladder(StreamInfo info,int maximum){
+ private static TreeMap<Integer,VideoStream> ladder(StreamInfo info,int maximum,boolean sdrOnly){
   Map<String,TreeMap<Integer,VideoStream>> groups=new LinkedHashMap<>();
   for(VideoStream v:info.getVideoOnlyStreams()){
+   if(sdrOnly&&VideoCapabilities.hdrHint(v))continue;
    String family=VideoCapabilities.codecFamily(v);
    if(!Extractor.direct(v)||family.isEmpty()||v.getFormat()==null||!VideoCapabilities.supported(v)||
        v.getWidth()<=0||v.getHeight()<=0||v.getBitrate()<=0||
@@ -92,8 +96,11 @@ final class VideoModes {
  }
  static String manifest(StreamInfo info){return manifest(info,Integer.MAX_VALUE);}
  static String manifest(StreamInfo info,int maximum){
+  return manifest(info,maximum,false);
+ }
+ static String manifest(StreamInfo info,int maximum,boolean sdrOnly){
   if(info.getDuration()<=0)return null;
-  TreeMap<Integer,VideoStream> rungs=ladder(info,maximum);
+  TreeMap<Integer,VideoStream> rungs=ladder(info,maximum,sdrOnly);
   if(rungs.size()<2)return null;
   String mime="webm".equals(rungs.firstEntry().getValue().getFormat().getSuffix())?"video/webm":"video/mp4";
   long duration=info.getDuration()*1000;
