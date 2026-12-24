@@ -58,6 +58,27 @@ final class FeedRotation {
   return result;
  }
  static String shortSuffix(Locale locale){return switch(locale.getLanguage()){case "ko"->" 쇼츠";case "ja"->" ショート";case "zh"->" 短视频";default->" shorts";};}
+ static List<String> blendedTerms(boolean shorts,Locale locale,Random random,List<String> watched,List<String> searched,List<String> followed){
+  LinkedHashSet<String> selected=new LinkedHashSet<>();
+  addLane(selected,watched,shorts,locale,random,true);
+  addLane(selected,searched,shorts,locale,random,true);
+  addLane(selected,followed,shorts,locale,random,false);
+  if(!shorts){List<String> extra=new ArrayList<>(watched);if(extra.size()>1)extra.remove(0);addLane(selected,extra,shorts,locale,random,false);}
+  String anchor=switch(locale.getLanguage()){case "ko"->shorts?KSHORT[0]:KR[0];case "ja"->shorts?JSHORT[0]:JA[0];case "zh"->shorts?ZSHORT[0]:ZH[0];default->shorts?ESHORT[0]:EN[0];};
+  selected.add(anchor);
+  for(String topic:terms(shorts,locale,random)){
+   if(selected.size()>=(shorts?5:6))break;selected.add(topic);
+  }
+  return new ArrayList<>(selected);
+ }
+ private static void addLane(Set<String> selected,List<String> candidates,boolean shorts,Locale locale,Random random,boolean ranked){
+  List<String> choices=new ArrayList<>();
+  for(String raw:candidates){String term=cleanInterest(raw);if(term.isEmpty())continue;
+   if(shorts&&!term.endsWith("쇼츠")&&!term.endsWith("ショート")&&!term.endsWith("短视频")&&!term.toLowerCase(Locale.ROOT).endsWith("shorts"))term+=shortSuffix(locale);
+   if(!selected.contains(term)&&!choices.contains(term))choices.add(term);
+  }
+  if(!choices.isEmpty())selected.add(choices.get(ranked&&random.nextBoolean()?0:random.nextInt(Math.min(choices.size(),ranked?4:choices.size()))));
+ }
  // Interleave topics. Previously visible items move behind new candidates,
  // but remain a fallback when a topic has few results.
  static <T> List<T> mix(List<? extends List<T>> lanes,Set<String> previous,

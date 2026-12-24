@@ -59,8 +59,10 @@ public class MainActivity extends Activity {
  private final List<InfoItem> cachedHome=new ArrayList<>(), cachedShorts=new ArrayList<>();
  private final boolean[] landingLoading=new boolean[3],landingSeeded=new boolean[3],landingPrefetched=new boolean[3];
  private final int[] landingScroll=new int[3];
- private View startupCover;
- private long startupShownAt;
+ private CompletableFuture<List<InfoItem>> publicPopular;
+ private long popularRequestedAt;
+ private long profileSeries=-1,profilePlayed,profileTick;
+ private boolean profileRecorded;
  private long lastLandingAt,landingRequest=-1,leftAt=-1;
  private int landingMode=-1;
  private android.app.Dialog officialPlayer;
@@ -133,6 +135,7 @@ public class MainActivity extends Activity {
    captions.update(current,same&&resumed&&watching&&changedPlayback&&!playingMusic&&!PlaybackService.live&&commentSheet==null&&settingsPage==null&&drawer==null&&searchOverlay==null&&!shortGesture&&!shortPan.isSettling()&&!longGesture&&!longSettling,shortPlayback,full,watchControls.visible());
   }
   if(PlaybackService.player!=null){
+   observeInterest();
    updateMini();
    if(full&&shortPlayback){
     var p=PlaybackService.player;
@@ -295,13 +298,16 @@ public class MainActivity extends Activity {
   cachedHome.addAll(LandingSnapshot.read(this,HOME));
   cachedShorts.addAll(LandingSnapshot.read(this,SHORTS));
   musicCache.addAll(LandingSnapshot.read(this,MUSIC));
-  showStartupCover();
   selectTab(HOME);
   // A launcher start is always Home. A saved position is not a request to play.
   // Only an explicit media-notification action may reopen the player.
   if(returning)restoreFromCheckpoint();
   else if(PlaybackService.active()==null)PlaybackBookmark.clear(this);
-  if(watching)hideStartupCover();
+  // Android supplies the single system splash; show cached cards immediately.
+  if(state==null&&!returning){
+   fetchLanding(HOME,false);
+   ui.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){landingPrefetched[SHORTS]=true;fetchLanding(SHORTS,false);}},350);
+  }
   ui.postDelayed(this::preloadOtherLandings,900);
   ui.post(this::prepareFirstShort);
  }
@@ -330,21 +336,6 @@ public class MainActivity extends Activity {
     android.util.Log.d("TubeTiming","first Shorts prefix warmup attempted");
    }catch(Exception ignored){}
   });
- }
- private void showStartupCover(){
-  LinearLayout splash=column();splash.setBackgroundColor(bg);splash.setGravity(Gravity.CENTER);
-  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.app_icon);splash.addView(logo,new LinearLayout.LayoutParams(dp(80),dp(80)));
-  TextView brand=label("Tube AIO",26,ink);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(0,dp(18),0,0);splash.addView(brand);
-  splash.setClickable(true);splash.setElevation(dp(32));startupCover=splash;
-  startupShownAt=SystemClock.elapsedRealtime();
-  scene.addView(splash,new FrameLayout.LayoutParams(-1,-1));
-  ui.postDelayed(this::hideStartupCover,2200);
- }
- private void hideStartupCover(){
-  View cover=startupCover;if(cover==null)return;startupCover=null;
-  long delay=Math.max(0,350-(SystemClock.elapsedRealtime()-startupShownAt));
-  if(delay>0){ui.postDelayed(()->scene.removeView(cover),delay);return;}
-  scene.removeView(cover);
  }
  private List<InfoItem> landingItems(int mode){return mode==HOME?cachedHome:mode==SHORTS?cachedShorts:musicCache;}
  private boolean activeLanding(int mode){return tab==mode&&landingMode==mode&&valid(landingRequest);}
@@ -381,7 +372,7 @@ public class MainActivity extends Activity {
   if(mode==SHORTS)prepareFirstShort();
   if(activeLanding(mode)&&!watching){
    if(list.isEmpty()){
-    results.removeAllViews();hideStartupCover();
+    results.removeAllViews();
     failed(landingRequest,UiText.t(R.string.ui_couldn_t_load_the_list),()->loadLanding(false));
    }else presentLanding(mode);
   }
@@ -393,7 +384,6 @@ public class MainActivity extends Activity {
   if(mode==HOME)showHomeList(landingRequest);
   else if(mode==MUSIC)showMusic();
   else landingResult(mode,new ArrayList<>(cachedShorts));
-  hideStartupCover();
   if(!watching)scroll.post(()->{if(activeLanding(mode)&&!watching)scroll.scrollTo(0,y);});
  }
  private void landingPlaceholder(int mode){
@@ -1042,6 +1032,7 @@ public class MainActivity extends Activity {
   if(mode==HOME){loadHome(0,false);return;}
   if(mode==MUSIC){loadMusic(0,false,pulled);return;}
   final List<String> terms=interestTerms(true);
+  var popular=popularLane();
   List<CompletableFuture<List<InfoItem>>> jobs=new ArrayList<>();
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return ShortsCatalog.search(term).stream().filter(MainActivity::isShort).limit(16).collect(java.util.stream.Collectors.toList());}
@@ -1052,6 +1043,8 @@ public class MainActivity extends Activity {
      if(isDestroyed())return;
      List<List<InfoItem>> lanes=new ArrayList<>();
      for(var job:jobs)if(!job.isCompletedExceptionally())lanes.add(job.getNow(Collections.emptyList()));
+     List<InfoItem> publicHits=popular.getNow(Collections.emptyList()).stream().filter(MainActivity::isShort).collect(java.util.stream.Collectors.toList());
+     if(!publicHits.isEmpty())lanes.add(publicHits);
      List<InfoItem> data=rotateLanding(mode,lanes,32);
      finishLanding(SHORTS,data);
   }));
@@ -1152,6 +1145,7 @@ public class MainActivity extends Activity {
  private void recordInterest(String term){
   term=FeedRotation.cleanInterest(term);
   if(term.isEmpty())return;
+  InterestProfile.note(getPreferences(0),InterestProfile.SEARCH,Collections.singletonList(term));
   String key="local_interests";
   try{
    JSONArray old=new JSONArray(getPreferences(0).getString(key,"[]")),next=new JSONArray();
@@ -1164,27 +1158,70 @@ public class MainActivity extends Activity {
   }catch(JSONException ignored){}
  }
  private List<String> interestTerms(boolean shorts){
-  List<String> personal=new ArrayList<>();
+  List<String> searched=InterestProfile.ranked(getPreferences(0),InterestProfile.SEARCH);
+  List<String> personal=InterestProfile.ranked(getPreferences(0),InterestProfile.WATCH);
+  List<String> follows=new ArrayList<>();for(var c:FollowStore.all(this))follows.add(c.name);
   try{
    JSONArray saved=new JSONArray(getPreferences(0).getString("local_interests","[]"));
-   for(int i=0;i<saved.length();i++)personal.add(saved.optString(i));
+   if(searched.isEmpty())for(int i=0;i<saved.length();i++)searched.add(saved.optString(i));
   }catch(JSONException ignored){}
   JSONArray watched=history();
   for(int i=0;i<Math.min(12,watched.length());i++){
    JSONObject entry=watched.optJSONObject(i);
    if(entry!=null)personal.add(entry.optString("name"));
   }
-  return FeedRotation.personalTerms(shorts,ContentLocale.current(),new Random(),personal);
+  return FeedRotation.blendedTerms(shorts,ContentLocale.current(),new Random(),personal,searched,follows);
+ }
+ private void observeInterest(){
+  long now=SystemClock.elapsedRealtime();
+  if(profileSeries!=series){profileSeries=series;profilePlayed=0;profileRecorded=false;profileTick=now;}
+  long dt=Math.min(1000,Math.max(0,now-profileTick));profileTick=now;
+  if(profileRecorded||!resumed||!watching||musicContext||!changedPlayback||current==null||!PlaybackService.player.isPlaying())return;
+  var point=PlaybackService.active();
+  if(point==null||!sameVideo(point.url(),currentUrl))return;
+  profilePlayed+=dt;if(profilePlayed<5000)return;profileRecorded=true;
+  List<String> topics=new ArrayList<>();
+  topics.add(displayTitle(current));topics.add(current.getUploaderName());
+  if(current.getTags()!=null){int count=0;for(String tag:current.getTags()){if(FeedRotation.cleanInterest(tag).length()<3)continue;topics.add(tag);if(++count>=3)break;}}
+  InterestProfile.note(getPreferences(0),InterestProfile.WATCH,topics);
+ }
+ private CompletableFuture<List<InfoItem>> popularLane(){
+  long now=SystemClock.elapsedRealtime();
+  if(publicPopular!=null&&now-popularRequestedAt<120000)return publicPopular;
+  popularRequestedAt=now;
+  publicPopular=CompletableFuture.supplyAsync(()->{
+   try{
+    var kiosks=ContentLocale.YOUTUBE.getKioskList();
+    List<String> candidates=new ArrayList<>();candidates.add("Trending");
+    List<String> specific=new ArrayList<>(Arrays.asList("trending_gaming","trending_movies_and_shows","trending_podcasts_episodes"));
+    Collections.shuffle(specific);candidates.add(specific.get(0));
+    for(String id:candidates)try{
+     if(!kiosks.getAvailableKiosks().contains(id))continue;
+     var info=org.schabi.newpipe.extractor.kiosk.KioskInfo.getInfo(kiosks.getExtractorById(id,null));
+     List<InfoItem> hits=new ArrayList<>(info.getRelatedItems());
+     hits.removeIf(x->!(x instanceof StreamInfoItem)||isLiveItem(x));
+     if(!hits.isEmpty()){android.util.Log.d("TubeFeed","public popular lane "+id+" items="+hits.size());return hits;}
+    }catch(Exception ignored){}
+   }catch(Exception ignored){}
+   android.util.Log.d("TubeFeed","public popular feed unavailable; using popular search");
+   return Collections.emptyList();
+  },discoveryIO);
+  return publicPopular;
  }
  private List<InfoItem> rotateLanding(int mode,List<List<InfoItem>> lanes,int count){
   String key="landing_last_ids_"+mode+"_"+ContentLocale.current().toLanguageTag();
   Set<String> previous=new HashSet<>(getPreferences(0).getStringSet(key,Collections.emptySet()));
+  previous.addAll(videoKeys(landingItems(mode)));
   JSONArray watched=history();
   for(int i=0;i<watched.length();i++){
    JSONObject entry=watched.optJSONObject(i);
    if(entry!=null)previous.add(shortVideoKey(entry.optString("url")));
   }
   List<InfoItem> ranked=FeedRotation.mix(lanes,previous,MainActivity::videoKey,count);
+  // When the public candidate pool repeats, vary the repeated tail without
+  // displacing genuinely unseen items.
+  int boundary=0;while(boundary<ranked.size()&&!previous.contains(videoKey(ranked.get(boundary))))boundary++;
+  Collections.shuffle(ranked.subList(boundary,ranked.size()));
   if(!ranked.isEmpty()){
    Set<String> top=videoKeys(ranked);
    if(previous.size()<80)top.addAll(previous);
@@ -1195,6 +1232,7 @@ public class MainActivity extends Activity {
  private void loadHome(long token,boolean reuse){
   if(reuse&&!cachedHome.isEmpty()){showHomeList(token);return;}
   List<String> terms=interestTerms(false);
+  var popular=popularLane();
   List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return Extractor.searchPage(term,"videos");}catch(Exception e){return null;}
@@ -1216,6 +1254,8 @@ public class MainActivity extends Activity {
     lanes.add(entries);
     if(data.hasNextPage())pages.put(terms.get(j),data.getNextPage());
    }
+   List<InfoItem> publicHits=popular.getNow(Collections.emptyList()).stream().filter(x->x instanceof StreamInfoItem&&!isShort(x)).collect(java.util.stream.Collectors.toList());
+   if(!publicHits.isEmpty())lanes.add(publicHits);
    List<InfoItem> fresh=rotateLanding(HOME,lanes,28);
    if(!fresh.isEmpty()){
     // Keep first-page results not chosen for the visible batch before paging.
@@ -1611,6 +1651,12 @@ public class MainActivity extends Activity {
    },null);
   });
   settingsRow(playback,NavIcon.AUDIO,UiText.t(R.string.ui_audio_quality),UiText.t(R.string.ui_auto_best_quality_shown_during_playback),null);
+  settingsToggle(playback,NavIcon.AUDIO,UiText.t(R.string.stable_volume),UiText.t(R.string.stable_volume_detail),StableAudio.enabled(this),on->PlaybackService.setStableAudio(this,on));
+  String[] tones={UiText.t(R.string.tone_original),UiText.t(R.string.tone_clarity),UiText.t(R.string.tone_bass),UiText.t(R.string.tone_warm)};
+  final TextView[] toneRow={null};
+  toneRow[0]=settingsRow(playback,NavIcon.AUDIO,UiText.t(R.string.music_tone),tones[StableAudio.tone(this)],()->{
+   PanelUi.menu(this,UiText.t(R.string.music_tone),tones,StableAudio.tone(this),next->{PlaybackService.setMusicTone(this,next);toneRow[0].setText(tones[next]);},null);
+  });
   LinearLayout subtitle=settingsSection(body,UiText.t(R.string.cc_title));
   settingsToggle(subtitle,NavIcon.CAPTIONS,UiText.t(R.string.cc_enable),UiText.t(R.string.cc_enable_detail),captions.enabled(),captions::setEnabled);
   final TextView[] captionLanguage={null};
@@ -1623,7 +1669,7 @@ public class MainActivity extends Activity {
   settingsRow(data,NavIcon.HISTORY,UiText.t(R.string.ui_clear_watch_history),UiText.t(R.string.ui_downloaded_files_are_kept),()->PanelUi.show(this,
    new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_clear_watch_history)).setMessage(UiText.t(R.string.ui_clear_only_this_app_s_watch_history))
     .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_clear),(d,w)->{
-     getPreferences(0).edit().remove("history").apply();
+     getPreferences(0).edit().remove("history").remove(InterestProfile.WATCH).apply();
      if(!watching&&tab==LIBRARY)library(false);
      Toast.makeText(this,UiText.t(R.string.ui_watch_history_cleared),Toast.LENGTH_SHORT).show();
     })));
@@ -3316,7 +3362,6 @@ public class MainActivity extends Activity {
   return url==null?null:new PlaybackBookmark(url,displayTitle(current),Math.max(0,pos),shortPlayback,musicContext,playingMusic,full,audioTrackKey);
  }
  private void remember(StreamInfo i,boolean audio){
-  recordInterest(i.getName());
   try{
    JSONArray old=history(),fresh=new JSONArray();
    JSONObject entry=new JSONObject().put("name",displayTitle(i)).put("url",currentUrl).put("by",i.getUploaderName()).put("thumb",thumb(i.getThumbnails())).put("audio",audio);

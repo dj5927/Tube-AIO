@@ -1,0 +1,9 @@
+<resources>
+ <string name="stable_volume">Stable volume</string>
+ <string name="stable_volume_detail">Smooth loud peaks · music stays original</string>
+ <string name="music_tone">Music equalizer</string>
+ <string name="tone_original">Original</string>
+ <string name="tone_clarity">Clarity</string>
+ <string name="tone_bass">Bass</string>
+ <string name="tone_warm">Warm</string>
+</resources>

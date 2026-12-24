@@ -18,6 +18,15 @@ public final class FeedRotationSmoke {
   var mixed=FeedRotation.mix(lanes,Set.of("seen"),s->s,4);
   check(mixed.equals(List.of("a","c","b","seen")),"fresh items before repeated items");
   check(FeedRotation.cleanInterest("https://www.youtube.com/watch?v=test").isEmpty(),"discard link");
+  for(boolean shortForm:new boolean[]{false,true}){
+   var blend=FeedRotation.blendedTerms(shortForm,Locale.ENGLISH,new Random(3),List.of("dog training"),List.of("retro hardware"),List.of("Blender"));
+   String suffix=shortForm?" shorts":"";
+   check(blend.contains("dog training"+suffix),"watch lane");
+   check(blend.contains("retro hardware"+suffix),"search lane");
+   check(blend.contains("Blender"+suffix),"subscription lane");
+   check(blend.contains(shortForm?"popular shorts":"popular videos this week"),"popularity lane");
+   check(blend.size()==(shortForm?5:6),"bounded blended lanes");
+  }
   System.out.println("PASS personal topics, Shorts terms, unique lanes, unseen-first ranking");
  }
 }

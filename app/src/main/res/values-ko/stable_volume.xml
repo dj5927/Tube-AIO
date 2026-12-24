@@ -1,0 +1,9 @@
+<resources>
+ <string name="stable_volume">일정한 볼륨</string>
+ <string name="stable_volume_detail">큰 소리 완화 · 음악은 원본 유지</string>
+ <string name="music_tone">뮤직 이퀄라이저</string>
+ <string name="tone_original">원음</string>
+ <string name="tone_clarity">선명하게</string>
+ <string name="tone_bass">저음 강조</string>
+ <string name="tone_warm">부드럽게</string>
+</resources>

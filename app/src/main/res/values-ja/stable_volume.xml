@@ -1,0 +1,9 @@
+<resources>
+ <string name="stable_volume">一定音量</string>
+ <string name="stable_volume_detail">大きな音を抑える · 音楽は原音のまま</string>
+ <string name="music_tone">音楽イコライザー</string>
+ <string name="tone_original">原音</string>
+ <string name="tone_clarity">クリア</string>
+ <string name="tone_bass">低音強調</string>
+ <string name="tone_warm">ソフト</string>
+</resources>

@@ -148,6 +148,23 @@ public class PlaybackService extends Service {
  private boolean requestedPlay;
  private MediaSession session; private long openingAt; private static int sourceAudioKbps; private Intent activePlay; private boolean dashActive,segmentedActive,adaptiveActive;
  private final Handler handler=new Handler(Looper.getMainLooper());
+ private StableAudio stableAudio;
+ static void setStableAudio(Context c,boolean on){
+  StableAudio.save(c,on);
+  if(running!=null)running.applyStableAudio();
+ }
+ static void setMusicTone(Context c,int mode){
+  StableAudio.saveTone(c,mode);
+  if(running!=null)running.applyStableAudio();
+ }
+ private void applyStableAudio(){
+  if(stableAudio==null)return;
+  boolean music=musicMode||(streamInfo!=null&&"music".equalsIgnoreCase(streamInfo.getCategory()));
+  boolean on=StableAudio.enabled(this)&&!music;
+  stableAudio.setEnabled(on);
+  stableAudio.setTone(music?StableAudio.tone(this):0);
+  android.util.Log.d("TubeSound","stable volume "+on+" music bypass="+music);
+ }
  private final Runnable ticker=new Runnable(){public void run(){update();handler.postDelayed(this,1000);}};
  static void play(Context c,PlaybackBookmark point,StreamInfo info,String title,String video,String audio,int height,long position,boolean music,int nominalAudioKbps,String dash,String audioDash,boolean autoQuality,boolean adaptive,boolean playWhenReady,boolean loopShort){
   Intent i=new Intent(c,PlaybackService.class).setAction("play").putExtra("title",title).putExtra("video",video).putExtra("audio",audio).putExtra("height",height).putExtra("position",position).putExtra("music",music).putExtra("audioKbps",nominalAudioKbps).putExtra("dash",dash).putExtra("audioDash",audioDash).putExtra("autoQuality",autoQuality).putExtra("adaptive",adaptive).putExtra("playWhenReady",playWhenReady).putExtra("loopShort",loopShort);
@@ -203,6 +220,7 @@ public class PlaybackService extends Service {
   live=i.getStringExtra("hls")!=null;musicMode=!live&&i.getBooleanExtra("music",false);
   sourceAudioKbps=i.getIntExtra("audioKbps",0);
   startForeground(17,notification());activePlay=i;bookmark=point;streamInfo=info;
+  applyStableAudio();
   checkpointAt=SystemClock.elapsedRealtime();
   lastSaved=point;if(point!=null)PlaybackBookmark.save(this,point);
   startMedia(i,false,i.getLongExtra("position",0),i.getBooleanExtra("playWhenReady",true));
@@ -223,7 +241,15 @@ public class PlaybackService extends Service {
       .setInitialBitrateEstimate(1_500_000L).build();
   var adaptive=new androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(15000,30000,45000,0.65f);
   var selector=new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this,adaptive);
-  player=new ExoPlayer.Builder(this).setBandwidthMeter(meter).setTrackSelector(selector)
+  stableAudio=new StableAudio();applyStableAudio();
+  var renderers=new androidx.media3.exoplayer.DefaultRenderersFactory(this){
+   @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(Context context,boolean floatOutput,boolean playbackParams){
+    return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+     .setEnableFloatOutput(false).setEnableAudioOutputPlaybackParameters(playbackParams)
+     .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{stableAudio}).build();
+   }
+  };
+  player=new ExoPlayer.Builder(this,renderers).setBandwidthMeter(meter).setTrackSelector(selector)
       .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
        .setBufferDurationsMs(PlaybackStability.MIN_BUFFER,PlaybackStability.MAX_BUFFER,PlaybackStability.START_BUFFER,PlaybackStability.RESUME_BUFFER)
        .setPrioritizeTimeOverSizeThresholds(true).setBackBuffer(5000,true).build()).build();

@@ -1,0 +1,9 @@
+<resources>
+ <string name="stable_volume">稳定音量</string>
+ <string name="stable_volume_detail">平缓响亮峰值 · 音乐保留原声</string>
+ <string name="music_tone">音乐均衡器</string>
+ <string name="tone_original">原声</string>
+ <string name="tone_clarity">清晰</string>
+ <string name="tone_bass">低音增强</string>
+ <string name="tone_warm">柔和</string>
+</resources>
