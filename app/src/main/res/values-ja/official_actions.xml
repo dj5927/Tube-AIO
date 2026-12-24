@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_action_title">YouTube 操作アシスタント（試験）</string>
+    <string name="auto_action_disclosure">YouTube 専用の任意のユーザー補助サービスです。ユーザーが開始した高評価またはコメントの操作を一度だけ試行します。公式アプリを表示し、操作対象を確認します。操作中のみ画面を読み取り、認証情報や履歴を収集しません。確認できない場合は停止します。Android 設定で有効にでき、いつでも無効にできます。</string>
+    <string name="auto_action_comment_hint">対象と操作ボタンを確認できた場合、公式アプリでコメントを一度入力し投稿します。</string>
+    <string name="auto_action_post">YouTube に投稿</string>
+    <string name="auto_action_running">YouTube で操作中…</string>
+    <string name="auto_action_unconfirmed">操作を確認できませんでした。再試行前に YouTube を確認してください。</string>
+    <string name="auto_action_signin">ログインが必要です。操作は未確認です。</string>
+    <string name="auto_action_already">すでに高評価済みです。</string>
+    <string name="auto_action_liked">YouTube の高評価を確認しました。</string>
+    <string name="auto_action_comment_visible">コメントを画面で確認しました。投稿状況は YouTube で確認してください。</string>
+    <string name="auto_action_enabled">オン · 試験機能</string>
+    <string name="auto_action_disabled">オフ · 許可が必要</string>
+</resources>

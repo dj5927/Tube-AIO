@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_action_title">YouTube 操作助手（实验）</string>
+    <string name="auto_action_disclosure">可选的无障碍服务，仅用于 YouTube。对于您明确发起的单次点赞或评论请求，显示官方应用，确认目标后尝试一次操作。仅在请求期间读取可见界面，不收集账号凭据或历史记录。无法确认时停止。您可以在 Android 无障碍设置中启用或随时关闭。</string>
+    <string name="auto_action_comment_hint">确认目标和操作按钮后，在官方应用中输入并发布一次评论。</string>
+    <string name="auto_action_post">发布到 YouTube</string>
+    <string name="auto_action_running">正在 YouTube 中处理…</string>
+    <string name="auto_action_unconfirmed">无法确认操作。重试前请检查 YouTube。</string>
+    <string name="auto_action_signin">需要登录。未确认操作。</string>
+    <string name="auto_action_already">已在 YouTube 点赞。</string>
+    <string name="auto_action_liked">已确认 YouTube 点赞。</string>
+    <string name="auto_action_comment_visible">已在界面看到评论。请在 YouTube 检查发布状态。</string>
+    <string name="auto_action_enabled">已启用 · 实验</string>
+    <string name="auto_action_disabled">已关闭 · 需明确授权</string>
+</resources>

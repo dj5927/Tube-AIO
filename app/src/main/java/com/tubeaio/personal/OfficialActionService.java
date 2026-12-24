@@ -1,0 +1,197 @@
+package com.tubeaio.personal;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Toast;
+import java.text.Normalizer;
+import java.util.*;
+import java.util.function.Predicate;
+
+/**
+ * Optional, foreground, single-request UI assistance. No account credentials,
+ * clipboard, coordinate taps, background posting, retries or batch actions.
+ */
+@androidx.media3.common.util.UnstableApi
+public final class OfficialActionService extends AccessibilityService {
+ private static final String YOUTUBE="com.google.android.youtube";
+ private static volatile OfficialActionService connected;
+ private final Handler ui=new Handler(Looper.getMainLooper());
+ private Request request;
+ private static final int VERIFY=0, OPEN_COMMENTS=1, EDIT=2, SEND=3, CHECK_LIKE=4, CHECK_COMMENT=5;
+ private static final long TIMEOUT=12000;
+ private static final class Request {
+  final String id,title,channel,draft;
+  final long until=SystemClock.elapsedRealtime()+TIMEOUT;
+  int stage=VERIFY,window=-1;
+  boolean entered;
+  Request(String id,String title,String channel,String draft){
+   this.id=id;this.title=norm(title);this.channel=norm(channel);this.draft=draft;
+  }
+ }
+ static boolean ready(){return connected!=null;}
+ static boolean begin(String id,String title,String channel,String draft){
+  OfficialActionService s=connected;
+  if(s==null||s.request!=null||id==null||!id.matches("[A-Za-z0-9_-]{11}")||norm(title).isEmpty()||norm(channel).isEmpty())return false;
+  s.request=new Request(id,title,channel,draft);s.ui.postDelayed(s.tick,120);return true;
+ }
+ static void cancel(){OfficialActionService s=connected;if(s!=null)s.clear();}
+ private void clear(){request=null;ui.removeCallbacks(tick);}
+ @Override protected void onServiceConnected(){connected=this;}
+ @Override public void onInterrupt(){clear();}
+ @Override public void onDestroy(){clear();if(connected==this)connected=null;super.onDestroy();}
+ @Override public void onAccessibilityEvent(AccessibilityEvent e){
+  if(request==null||e==null||!YOUTUBE.contentEquals(Objects.toString(e.getPackageName(),"")))return;
+  ui.removeCallbacks(tick);ui.post(tick);
+ }
+ private final Runnable tick=new Runnable(){@Override public void run(){
+  Request r=request;if(r==null)return;
+  if(SystemClock.elapsedRealtime()>=r.until){finish(R.string.auto_action_unconfirmed,r.entered);return;}
+  AccessibilityNodeInfo root=getRootInActiveWindow();
+  if(root!=null&&YOUTUBE.contentEquals(Objects.toString(root.getPackageName(),""))){
+   r.entered=true;
+   try{step(root,r);}catch(RuntimeException e){finish(R.string.auto_action_unconfirmed,true);}
+  }else if(r.entered){clear();return;}
+  if(request==r)ui.postDelayed(this,150);
+ }};
+ private static String norm(CharSequence text){
+  return Normalizer.normalize(Objects.toString(text,""),Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").trim();
+ }
+ private static String desc(AccessibilityNodeInfo n){return norm(n.getContentDescription());}
+ private static String txt(AccessibilityNodeInfo n){return norm(n.getText());}
+ private static boolean label(AccessibilityNodeInfo n,String... names){
+  for(String name:names){String v=norm(name);if(v.equals(desc(n))||v.equals(txt(n)))return true;}
+  return false;
+ }
+ private static List<AccessibilityNodeInfo> nodes(AccessibilityNodeInfo root){
+  ArrayList<AccessibilityNodeInfo> result=new ArrayList<>();
+  ArrayDeque<AccessibilityNodeInfo> queue=new ArrayDeque<>();queue.add(root);
+  while(!queue.isEmpty()&&result.size()<800){
+   AccessibilityNodeInfo n=queue.removeFirst();
+   if(!YOUTUBE.contentEquals(Objects.toString(n.getPackageName(),"")))continue;
+   if(n.isVisibleToUser())result.add(n);
+   for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null)queue.addLast(c);}
+  }
+  return result;
+ }
+ private static AccessibilityNodeInfo unique(List<AccessibilityNodeInfo> all,Predicate<AccessibilityNodeInfo> match){
+  AccessibilityNodeInfo found=null;
+  for(AccessibilityNodeInfo n:all)if(match.test(n)){if(found!=null&&!found.equals(n))return null;found=n;}
+  return found;
+ }
+ private static boolean click(AccessibilityNodeInfo n){
+  return n!=null&&n.isEnabled()&&n.isClickable()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+ }
+ private static boolean watch(List<AccessibilityNodeInfo> all){
+  return all.stream().anyMatch(n->(YOUTUBE+":id/watch_player").equals(n.getViewIdResourceName()));
+ }
+ private static boolean identity(List<AccessibilityNodeInfo> all,Request r){
+  if(!watch(all))return false;
+  boolean title=all.stream().anyMatch(n->r.title.equals(txt(n))||r.title.equals(desc(n)));
+  boolean channel=all.stream().anyMatch(n->r.channel.equals(txt(n))||r.channel.equals(desc(n))||
+   desc(n).startsWith(r.channel+" ")&&(desc(n).contains("subscribers")||desc(n).contains("구독자")||desc(n).contains("登録者"))||
+   desc(n).equals("subscribe to "+r.channel+"."));
+  return title&&channel;
+ }
+ private static boolean signIn(List<AccessibilityNodeInfo> all){
+  return all.stream().anyMatch(n->label(n,"Sign in","Log in","로그인","ログイン","登录","Sign in to like videos","Sign in to comment","댓글을 작성하려면 로그인하세요"));
+ }
+ private static boolean unliked(AccessibilityNodeInfo n){
+  if(!n.isClickable()||!n.isEnabled())return false;
+  String d=desc(n);
+  return d.startsWith("like this video along with ")||d.equals("like this video")||
+    d.equals("이 동영상에 좋아요 표시")||d.startsWith("이 동영상에 좋아요를 표시")||
+    d.equals("この動画を高く評価")||d.equals("赞此视频");
+ }
+ private static boolean liked(AccessibilityNodeInfo n){
+  String d=desc(n);
+  return n.isClickable()&&(d.startsWith("unlike this video")||d.startsWith("remove like")||
+   d.contains("좋아요 취소")||d.contains("좋아요 표시 취소")||d.contains("高評価を取り消")||d.contains("取消赞"));
+ }
+ private static boolean commentEntry(AccessibilityNodeInfo n){
+  return n.isClickable()&&(label(n,"Comments","댓글","コメント","评论","Add a comment...","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…")||
+    desc(n).matches("^(comments|댓글|コメント|评论)\\s*[0-9][0-9,.km만천 ]*$"));
+ }
+ private static boolean editor(AccessibilityNodeInfo n){
+  return n.isEnabled()&&n.isEditable()&&"android.widget.EditText".contentEquals(Objects.toString(n.getClassName(),""));
+ }
+ private void step(AccessibilityNodeInfo root,Request r){
+  List<AccessibilityNodeInfo> all=nodes(root);
+  if(signIn(all)){finish(R.string.auto_action_signin,true);return;}
+  if(r.stage==VERIFY){
+   if(!identity(all,r))return;
+   r.window=root.getWindowId();
+   if(r.draft==null){
+    if(unique(all,OfficialActionService::liked)!=null){finish(R.string.auto_action_already,true);return;}
+    AccessibilityNodeInfo n=unique(all,OfficialActionService::unliked);
+    if(n!=null){r.stage=CHECK_LIKE;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
+   }else{
+    AccessibilityNodeInfo n=unique(all,OfficialActionService::commentEntry);
+    if(n!=null){r.stage=OPEN_COMMENTS;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
+   }
+   return;
+  }
+  if(root.getWindowId()!=r.window)return;
+  if(r.stage==CHECK_LIKE){
+   if(identity(all,r)&&unique(all,OfficialActionService::liked)!=null)finish(R.string.auto_action_liked,true);
+   return;
+  }
+  // Preserve the confirmed watch context. Stop instead of posting into an
+  // unknown screen or a pre-existing user draft.
+  if(!identity(all,r))return;
+  if(r.stage==OPEN_COMMENTS){
+   AccessibilityNodeInfo n=unique(all,OfficialActionService::editor);
+   if(n!=null){
+    if(!txt(n).isEmpty()&&!label(n,"Add a comment...","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…")){
+     finish(R.string.auto_action_unconfirmed,true);return;
+    }
+    Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,r.draft);
+    r.stage=EDIT;
+    if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))finish(R.string.auto_action_unconfirmed,true);
+   }else{
+    AccessibilityNodeInfo field=unique(all,n1->n1.isClickable()&&label(n1,"Add a comment...","Add a comment…","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…"));
+    if(field!=null){r.stage=SEND;if(!click(field))finish(R.string.auto_action_unconfirmed,true);}
+   }
+   return;
+  }
+  if(r.stage==SEND){
+   AccessibilityNodeInfo n=unique(all,OfficialActionService::editor);
+   if(n==null)return;
+   if(!txt(n).isEmpty()&&!label(n,"Add a comment...","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…")){finish(R.string.auto_action_unconfirmed,true);return;}
+   Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,r.draft);
+   r.stage=EDIT;
+   if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))finish(R.string.auto_action_unconfirmed,true);
+   return;
+  }
+  if(r.stage==EDIT){
+   AccessibilityNodeInfo field=unique(all,OfficialActionService::editor);
+   if(field==null||!r.draft.contentEquals(Objects.toString(field.getText(),"")))return;
+   // Only an unambiguous comment-specific submit action, never generic Send.
+   AccessibilityNodeInfo send=unique(all,n->n.isClickable()&&n.isEnabled()&&label(n,"Post comment","Submit comment","댓글 게시","댓글 등록","コメントを投稿","发布评论"));
+   if(send==null)return;
+   r.stage=CHECK_COMMENT;if(!click(send))finish(R.string.auto_action_unconfirmed,true);
+   return;
+  }
+  if(r.stage==CHECK_COMMENT){
+   AccessibilityNodeInfo visible=unique(all,n->!n.isEditable()&&r.draft.contentEquals(Objects.toString(n.getText(),"")));
+   if(visible!=null&&unique(all,OfficialActionService::editor)==null)finish(R.string.auto_action_comment_visible,true);
+  }
+ }
+ private void finish(int message,boolean returnToApp){
+  clear();
+  Toast.makeText(this,UiText.t(message),Toast.LENGTH_LONG).show();
+  if(returnToApp){
+   AccessibilityNodeInfo root=getRootInActiveWindow();
+   if(root!=null&&YOUTUBE.contentEquals(Objects.toString(root.getPackageName(),""))){
+    try{startActivity(new Intent(this,MainActivity.class).setAction("com.tubeaio.personal.RETURN_FROM_ACTION")
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}
+    catch(RuntimeException ignored){}
+   }
+  }
+ }
+}

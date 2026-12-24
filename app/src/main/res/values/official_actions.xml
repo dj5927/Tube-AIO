@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_action_title">YouTube action assistant (experimental)</string>
+    <string name="auto_action_disclosure">Optional accessibility service for YouTube only. A single Like or comment request you explicitly start opens the official app visibly, checks the target, and attempts that action once. It reads the visible YouTube interface only while a request is active; no account credentials or history are collected. If the target or result cannot be verified, it stops. Enable in Android accessibility settings if you agree, and turn off at any time.</string>
+    <string name="auto_action_comment_hint">Your comment will be entered and submitted once in the official YouTube app, if the target and controls can be verified.</string>
+    <string name="auto_action_post">Post comment via YouTube</string>
+    <string name="auto_action_running">Processing your request in YouTube…</string>
+    <string name="auto_action_unconfirmed">Action not confirmed. Check YouTube before trying again.</string>
+    <string name="auto_action_signin">Sign in is required. No action was confirmed.</string>
+    <string name="auto_action_already">Already liked in YouTube.</string>
+    <string name="auto_action_liked">Like confirmed in YouTube.</string>
+    <string name="auto_action_comment_visible">Comment is visible in YouTube. Check its posting status there.</string>
+    <string name="auto_action_enabled">Enabled · experimental</string>
+    <string name="auto_action_disabled">Off · requires explicit permission</string>
+</resources>

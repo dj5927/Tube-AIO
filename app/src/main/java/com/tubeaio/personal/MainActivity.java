@@ -602,9 +602,10 @@ public class MainActivity extends Activity {
  }
  private void composeOfficialComment(){
   if(current==null||isLive(current))return;
+  if(!OfficialActionService.ready()){showOfficialActionSettings();return;}
   final long ticket=series;
   LinearLayout body=column();body.setPadding(dp(20),dp(4),dp(20),dp(8));
-  TextView hint=label(UiText.t(R.string.handoff_comment_hint),13,muted);body.addView(hint);
+  TextView hint=label(UiText.t(R.string.auto_action_comment_hint),13,muted);body.addView(hint);
   EditText draft=new EditText(this);draft.setHint(UiText.t(R.string.handoff_comment));draft.setTextColor(ink);
   draft.setMinLines(3);draft.setMaxLines(6);draft.setGravity(Gravity.TOP|Gravity.START);
   draft.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -612,33 +613,47 @@ public class MainActivity extends Activity {
   body.addView(draft,new LinearLayout.LayoutParams(-1,-2));
   PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.handoff_comment)).setView(body)
    .setNegativeButton(UiText.t(R.string.ui_cancel),null)
-   .setPositiveButton(UiText.t(R.string.handoff_copy_open),(d,w)->{
+   .setPositiveButton(UiText.t(R.string.auto_action_post),(d,w)->{
     if(ticket!=series)return;
     String value=draft.getText().toString().trim();if(!value.isEmpty())officialAction(value);
    }).setOnDismissListener(d->restorePlaybackBars()));
  }
  private void officialAction(String draft){
-  if(current==null||handoffPlayer!=null||!resumed)return;
+  if(current==null||handoffSeries>=0||!resumed)return;
+  if(!OfficialActionService.ready()){showOfficialActionSettings();return;}
   String id=current.getId();
   if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))return;
   Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id)).setPackage("com.google.android.youtube");
+  if(!OfficialActionService.begin(id,current.getName(),current.getUploaderName(),draft)){
+   Toast.makeText(this,UiText.t(R.string.auto_action_unconfirmed),Toast.LENGTH_SHORT).show();return;
+  }
   Player p=PlaybackService.player;handoffPlayer=p;handoffSeries=series;
   handoffResume=p!=null&&p.getPlayWhenReady();
   if(p!=null){p.pause();PlaybackService.checkpoint();}
   try{
-   if(draft!=null)getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("YouTube comment",draft));
    startActivity(intent);
-   Toast.makeText(this,UiText.t(draft==null?R.string.handoff_like_hint:R.string.handoff_paste_hint),Toast.LENGTH_LONG).show();
+   Toast.makeText(this,UiText.t(R.string.auto_action_running),Toast.LENGTH_SHORT).show();
   }catch(ActivityNotFoundException|SecurityException e){
+   OfficialActionService.cancel();
    restoreHandoff();
    Toast.makeText(this,UiText.t(R.string.handoff_unavailable),Toast.LENGTH_SHORT).show();
   }
  }
  private void restoreHandoff(){
+  OfficialActionService.cancel();
   Player p=handoffPlayer;boolean same=handoffSeries==series&&p!=null&&p==PlaybackService.player;
   boolean resume=handoffResume;
   handoffPlayer=null;handoffSeries=-1;handoffResume=false;
   if(same&&resume&&p.getPlayerError()==null&&p.getPlaybackState()!=Player.STATE_ENDED)p.play();
+ }
+ private void showOfficialActionSettings(){
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.auto_action_title))
+   .setMessage(UiText.t(R.string.auto_action_disclosure))
+   .setNegativeButton(UiText.t(R.string.ui_cancel),null)
+   .setPositiveButton(UiText.t(R.string.ui_settings),(d,w)->{
+    try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+    catch(ActivityNotFoundException ignored){}
+   }).setOnDismissListener(d->restorePlaybackBars()));
  }
  private void showVideoOptions(){
   if(current==null)return;
@@ -1351,6 +1366,7 @@ public class MainActivity extends Activity {
   settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_translation_language),CommentTranslation.targetName(this)+" · "+UiText.t(R.string.ui_follow_system_language),null);
   settingsToggle(language,NavIcon.QUEUE,UiText.t(R.string.ui_auto_translate_comments),"Gemini Nano / ML Kit",CommentTranslation.enabled(this),on->CommentTranslation.setEnabled(this,on));
   LinearLayout data=settingsSection(body,UiText.t(R.string.ui_data));
+  settingsRow(data,NavIcon.LIKE,UiText.t(R.string.auto_action_title),UiText.t(OfficialActionService.ready()?R.string.auto_action_enabled:R.string.auto_action_disabled),this::showOfficialActionSettings);
   settingsRow(data,NavIcon.HISTORY,UiText.t(R.string.ui_clear_watch_history),UiText.t(R.string.ui_downloaded_files_are_kept),()->PanelUi.show(this,
    new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_clear_watch_history)).setMessage(UiText.t(R.string.ui_clear_only_this_app_s_watch_history))
     .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_clear),(d,w)->{
