@@ -47,12 +47,12 @@ public final class FollowJob extends JobService {
  @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
  private void notifyChannel(FollowStore.Channel channel,FollowFeed.Post post,int count){
   NotificationManager manager=getSystemService(NotificationManager.class);
-  manager.createNotificationChannel(new NotificationChannel(CHANNEL,"구독 채널 새 영상",NotificationManager.IMPORTANCE_DEFAULT));
+  manager.createNotificationChannel(new NotificationChannel(CHANNEL,UiText.t(R.string.ui_new_subscription_videos),NotificationManager.IMPORTANCE_DEFAULT));
   Intent open=new Intent(this,MainActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain")
       .putExtra(Intent.EXTRA_TEXT,post.url()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
   PendingIntent pi=PendingIntent.getActivity(this,channel.id.hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   manager.notify("follow_"+channel.id,1,new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
-      .setContentTitle(channel.name+" · 새 영상"+(count>1?" "+count+"개":"")).setContentText(post.title)
+      .setContentTitle(channel.name+UiText.t(R.string.ui_new_videos)+(count>1?" "+count+UiText.t(R.string.ui_items_712bf):"")).setContentText(post.title)
       .setStyle(new Notification.BigTextStyle().bigText(post.title)).setContentIntent(pi)
       .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build());
  }

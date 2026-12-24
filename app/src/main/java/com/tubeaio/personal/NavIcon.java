@@ -4,7 +4,7 @@ import android.graphics.*;
 import android.graphics.drawable.Drawable;
 
 final class NavIcon extends Drawable {
- static final int BACK=4, SEARCH=5, MORE=6, PLAY=7, PAUSE=8, CLOSE=9, SETTINGS=10, EXPAND=11, SHRINK=12, MENU=13, GAME=14, FILM=15, PODCAST=16, LIVE=17, HISTORY=18, DOWNLOAD=19, AUDIO=20, QUEUE=21, SHARE=22, LIKE=23, COPY=24, PICTURE_IN_PICTURE=25, HYPE=26, FOLLOWS=27, TRASH=28, PREVIOUS=29, NEXT=30;
+ static final int BACK=4, SEARCH=5, MORE=6, PLAY=7, PAUSE=8, CLOSE=9, SETTINGS=10, EXPAND=11, SHRINK=12, MENU=13, GAME=14, FILM=15, PODCAST=16, LIVE=17, HISTORY=18, DOWNLOAD=19, AUDIO=20, QUEUE=21, SHARE=22, LIKE=23, COPY=24, PICTURE_IN_PICTURE=25, HYPE=26, FOLLOWS=27, TRASH=28, PREVIOUS=29, NEXT=30,GLOBE=31;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final int kind, offsetY;
  NavIcon(int kind,int color){this(kind,color,0);}
@@ -14,6 +14,8 @@ final class NavIcon extends Drawable {
   c.translate(b.left,b.top+offsetY);c.scale(b.width()/24f,b.height()/24f);
   p.setStyle(Paint.Style.STROKE);Path path=new Path();
   switch(kind){
+   case GLOBE:
+    c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
    case 0:
     path.moveTo(3,10.5f);path.lineTo(12,3);path.lineTo(21,10.5f);
     path.lineTo(19.4f,10.5f);path.lineTo(19.4f,21);path.lineTo(14.5f,21);

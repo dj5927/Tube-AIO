@@ -35,13 +35,13 @@ final class SearchOverlay extends FrameLayout {
   addView(card,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
   LinearLayout bar=new LinearLayout(a);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(5),dp(4),dp(5),dp(4));
   card.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
-  ImageButton back=icon(NavIcon.BACK,"검색 닫기",close);
+  ImageButton back=icon(NavIcon.BACK,UiText.t(R.string.ui_close_search),close);
   bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
   input=new EditText(a);input.setSingleLine(true);input.setTextSize(16);input.setTextColor(Color.WHITE);input.setHintTextColor(0xffb0b0b0);
   input.setHint(hint);input.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
   input.setBackground(PanelUi.round(a,0xff292929,20));input.setPadding(dp(12),0,dp(12),0);
   bar.addView(input,new LinearLayout.LayoutParams(0,dp(43),1));
-  bar.addView(icon(NavIcon.SEARCH,"검색 실행",()->accept(input.getText().toString())),new LinearLayout.LayoutParams(dp(44),dp(44)));
+  bar.addView(icon(NavIcon.SEARCH,UiText.t(R.string.ui_run_search),()->accept(input.getText().toString())),new LinearLayout.LayoutParams(dp(44),dp(44)));
   input.setOnEditorActionListener((v,action,event)->{
    if(action==EditorInfo.IME_ACTION_SEARCH||event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_UP){accept(input.getText().toString());return true;}
    return false;

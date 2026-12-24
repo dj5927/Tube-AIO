@@ -57,7 +57,7 @@ final class ShortsCatalog {
   String id=e.optString("videoId"), name=title.optString("content");
   if(!ID.matcher(id).matches()||name.isEmpty()||out.containsKey(id))return;
   StreamInfoItem i=new StreamInfoItem(0,"https://www.youtube.com/watch?v="+id,name,StreamType.VIDEO_STREAM);
-  i.setShortFormContent(true);i.setUploaderName("쇼츠");i.setDuration(-1);
+  i.setShortFormContent(true);i.setUploaderName("");i.setDuration(-1);
   JSONObject v=object(s,"thumbnailViewModel","thumbnailViewModel","image");
   JSONArray a=v==null?null:v.optJSONArray("sources");JSONObject thumb=a==null?null:a.optJSONObject(0);
   String url=thumb==null?"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg":thumb.optString("url");

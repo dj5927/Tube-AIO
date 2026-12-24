@@ -5,7 +5,7 @@ import org.schabi.newpipe.extractor.stream.*;
 
 final class VideoModes {
  static final int HIGHEST=0, ADAPTIVE=1;
- static final String[] LABELS={"자동 최고","자동 화질 조정"};
+ static String[] labels(){return new String[]{UiText.t(R.string.ui_auto_best),UiText.t(R.string.ui_adaptive_quality)};}
  private VideoModes(){}
  static VideoStream fallback(StreamInfo info){
   SortedSet<Integer> q=Extractor.qualities(info);

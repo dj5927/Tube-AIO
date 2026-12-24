@@ -23,7 +23,7 @@ final class ShortScrubber extends View {
   density=getResources().getDisplayMetrics().density;
   scaledSp=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,14,getResources().getDisplayMetrics());
   slop=ViewConfiguration.get(c).getScaledTouchSlop();
-  setFocusable(true);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setContentDescription("쇼츠 재생 위치");
+  setFocusable(true);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setContentDescription(UiText.t(R.string.ui_shorts_playback_position));
  }
  private float dp(float px){return density*px;}
  private float start(){return dp(12);}

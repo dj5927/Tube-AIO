@@ -47,7 +47,7 @@ final class CommentTranslationPanel {
  }
  void add(TextView body,TextView action,String original){
   Row row=new Row(body,action,original);
-  row.result=CommentTranslation.cached(original);
+  row.result=CommentTranslation.cached(activity,original);
   rows.add(row);
   action.setOnClickListener(v->{
    if(!enabled)return;
@@ -61,16 +61,16 @@ final class CommentTranslationPanel {
   var result=row.result;
   boolean translated=enabled&&result!=null&&result.state()==CommentTranslation.TRANSLATED;
   row.body.setText(translated&&!row.originalShown?result.text():row.original);
-  if(!enabled||!CommentTranslation.hasLetters(row.original)||CommentTranslation.isKoreanText(row.original)||
+  if(!enabled||!CommentTranslation.hasLetters(row.original)||CommentTranslation.isTargetText(activity,row.original)||
       result!=null&&result.state()==CommentTranslation.ORIGINAL){
    row.action.setVisibility(View.GONE);return;
   }
   row.action.setVisibility(View.VISIBLE);
   row.action.setTextColor(ACCENT);
-  if(translated)row.action.setText((row.originalShown?"번역 보기":"원문 보기")+" · "+result.engine());
-  else if(result!=null&&result.state()==CommentTranslation.PENDING)row.action.setText("번역 모델 준비 중 · Wi-Fi");
-  else if(result!=null&&result.state()==CommentTranslation.FAILED)row.action.setText("번역 다시 시도");
-  else row.action.setText(current==row?"번역 중…":"한국어 번역");
+  if(translated)row.action.setText((row.originalShown?UiText.t(R.string.ui_show_translation):UiText.t(R.string.ui_show_original))+" · "+result.engine());
+  else if(result!=null&&result.state()==CommentTranslation.PENDING)row.action.setText(UiText.t(R.string.ui_preparing_translation_model_wi_fi));
+  else if(result!=null&&result.state()==CommentTranslation.FAILED)row.action.setText(UiText.t(R.string.ui_retry_translation));
+  else row.action.setText(current==row?UiText.t(R.string.ui_translating):UiText.t(R.string.ui_translate));
  }
  private void schedule(long delay){if(closed||!enabled)return;ui.removeCallbacks(tick);ui.postDelayed(tick,delay);}
  private void stopWork(){
@@ -90,7 +90,7 @@ final class CommentTranslationPanel {
    if(!row.body.isShown()||!row.body.getGlobalVisibleRect(new Rect()))continue;
    if(row.result!=null&&row.result.state()!=CommentTranslation.PENDING)continue;
    if(row.retryAt>now)continue;
-   if(!CommentTranslation.hasLetters(row.original)||CommentTranslation.isKoreanText(row.original))continue;
+   if(!CommentTranslation.hasLetters(row.original)||CommentTranslation.isTargetText(activity,row.original))continue;
    current=row;render(row);
    int ticket=generation;
    final android.content.Context context=activity.getApplicationContext();

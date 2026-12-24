@@ -25,7 +25,7 @@ final class SharePanel {
  static void show(Activity a,String url,String title,Runnable closed){
   Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
       .putExtra(Intent.EXTRA_TEXT,url).putExtra(Intent.EXTRA_SUBJECT,title);
-  send.setClipData(ClipData.newPlainText("YouTube 링크",url));
+  send.setClipData(ClipData.newPlainText(UiText.t(R.string.ui_youtube_link),url));
   Dialog dialog=new Dialog(a);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
   body.setPadding(dp(a,14),dp(a,8),dp(a,14),dp(a,12));body.setBackground(PanelUi.round(a,SURFACE,24));
@@ -33,10 +33,10 @@ final class SharePanel {
   LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(a,38),dp(a,4));hp.gravity=Gravity.CENTER_HORIZONTAL;
   hp.bottomMargin=dp(a,10);body.addView(handle,hp);
   LinearLayout heading=new LinearLayout(a);heading.setGravity(Gravity.CENTER_VERTICAL);body.addView(heading);
-  TextView h=text(a,"공유",20,TEXT);h.setTypeface(null,Typeface.BOLD);
+  TextView h=text(a,UiText.t(R.string.ui_share_19143),20,TEXT);h.setTypeface(null,Typeface.BOLD);
   if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);
   heading.addView(h,new LinearLayout.LayoutParams(0,dp(a,44),1));
-  heading.addView(PanelUi.close(a,"공유 닫기",dialog::dismiss));
+  heading.addView(PanelUi.close(a,UiText.t(R.string.ui_close_share),dialog::dismiss));
   PackageManager pm=a.getPackageManager();
   Map<String,ResolveInfo> unique=new LinkedHashMap<>();
   for(ResolveInfo item:pm.queryIntentActivities(send,PackageManager.MATCH_DEFAULT_ONLY)){
@@ -54,7 +54,7 @@ final class SharePanel {
    for(ResolveInfo app:apps){
     String label=appName(app,pm);
     LinearLayout tile=new LinearLayout(a);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);
-    tile.setPadding(dp(a,3),dp(a,6),dp(a,3),dp(a,8));tile.setFocusable(true);tile.setContentDescription(label+"에 공유");
+    tile.setPadding(dp(a,3),dp(a,6),dp(a,3),dp(a,8));tile.setFocusable(true);tile.setContentDescription(label+UiText.t(R.string.ui_share));
     ImageView icon=new ImageView(a);icon.setImageDrawable(app.loadIcon(pm));icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
     tile.addView(icon,new LinearLayout.LayoutParams(dp(a,43),dp(a,43)));
     TextView text=text(a,label,12,MUTED);text.setGravity(Gravity.CENTER);text.setSingleLine(true);
@@ -69,12 +69,12 @@ final class SharePanel {
    LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,SharePanel.dp(a,1));dp.topMargin=SharePanel.dp(a,8);dp.bottomMargin=SharePanel.dp(a,5);
    body.addView(divider,dp);
   }
-  body.addView(option(a,NavIcon.COPY,"주소 복사",url,()->{
-   a.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("YouTube 링크",url));
+  body.addView(option(a,NavIcon.COPY,UiText.t(R.string.ui_copy_link),url,()->{
+   a.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(UiText.t(R.string.ui_youtube_link),url));
    dialog.dismiss();
-   if(Build.VERSION.SDK_INT<33)Toast.makeText(a,"주소를 복사했어.",Toast.LENGTH_SHORT).show();
+   if(Build.VERSION.SDK_INT<33)Toast.makeText(a,UiText.t(R.string.ui_link_copied),Toast.LENGTH_SHORT).show();
   }));
-  body.addView(option(a,NavIcon.SHARE,"더보기","Android 공유 메뉴",()->systemShare(a,send,dialog)));
+  body.addView(option(a,NavIcon.SHARE,UiText.t(R.string.ui_more),UiText.t(R.string.ui_android_share_menu),()->systemShare(a,send,dialog)));
   dialog.setContentView(body);dialog.setCanceledOnTouchOutside(true);dialog.setOnDismissListener(d->closed.run());
   dialog.show();Window w=dialog.getWindow();
   if(w!=null){
@@ -84,8 +84,8 @@ final class SharePanel {
   }
  }
  private static void systemShare(Activity a,Intent send,Dialog dialog){
-  try{a.startActivity(Intent.createChooser(send,"공유"));dialog.dismiss();}
-  catch(ActivityNotFoundException e){Toast.makeText(a,"공유할 앱이 없어. 주소를 복사할 수 있어.",Toast.LENGTH_SHORT).show();}
+  try{a.startActivity(Intent.createChooser(send,UiText.t(R.string.ui_share_19143)));dialog.dismiss();}
+  catch(ActivityNotFoundException e){Toast.makeText(a,UiText.t(R.string.ui_no_sharing_apps_available_you_can_copy_the_link),Toast.LENGTH_SHORT).show();}
  }
  private static String appName(ResolveInfo app,PackageManager pm){
   CharSequence l=app.activityInfo.applicationInfo.loadLabel(pm);

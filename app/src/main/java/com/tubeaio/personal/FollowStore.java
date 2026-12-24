@@ -23,7 +23,7 @@ final class FollowStore {
    for(int i=0;i<a.length();i++){
     JSONObject j=a.optJSONObject(i);if(j==null)continue;
     String id=j.optString("id");
-    if(valid(id))out.add(new Channel(id,j.optString("name","채널"),j.optString("avatar"),j.optLong("added"),j.optLong("seen")));
+    if(valid(id))out.add(new Channel(id,j.optString("name",UiText.t(R.string.ui_channel)),j.optString("avatar"),j.optLong("added"),j.optLong("seen")));
    }
   }catch(JSONException ignored){}
   return out;

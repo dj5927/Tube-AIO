@@ -1,0 +1,364 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="ui_10s" formatted="false">"+10s"</string>
+    <string name="ui_10s_6d041" formatted="false">"−10s"</string>
+    <string name="ui_24_hour_live" formatted="false">"24-hour live"</string>
+    <string name="ui_about" formatted="false">"About"</string>
+    <string name="ui_access_token_removed_from_this_device" formatted="false">"Access token removed from this device."</string>
+    <string name="ui_adaptive_quality" formatted="false">"Adaptive quality"</string>
+    <string name="ui_adaptive_switching_is_unavailable_playing_at_a_stable_quality" formatted="false">"Adaptive switching is unavailable; playing at a stable quality."</string>
+    <string name="ui_all" formatted="false">"All"</string>
+    <string name="ui_all_live_streams" formatted="false">"All live streams"</string>
+    <string name="ui_allow_notifications_in_android_app_settings" formatted="false">"Allow notifications in Android app settings."</string>
+    <string name="ui_android_settings" formatted="false">"Android settings"</string>
+    <string name="ui_android_share_menu" formatted="false">"Android share menu"</string>
+    <string name="ui_apk_failed_the_release_sha_256_check" formatted="false">"APK failed the release SHA-256 check."</string>
+    <string name="ui_apk_file_size_doesn_t_match_the_release" formatted="false">"APK file size doesn't match the release."</string>
+    <string name="ui_apk_hash_and_app_signature_verified" formatted="false">" APK hash and app signature verified."</string>
+    <string name="ui_app_id_version_or_signature_doesn_t_match_the_installed_tube_aio" formatted="false">"App ID, version or signature doesn't match the installed Tube AIO."</string>
+    <string name="ui_app_language" formatted="false">"App language"</string>
+    <string name="ui_app_update" formatted="false">"App update"</string>
+    <string name="ui_app_version" formatted="false">"App version"</string>
+    <string name="ui_audio_description" formatted="false">" · Audio description"</string>
+    <string name="ui_audio_only" formatted="false">"Audio only"</string>
+    <string name="ui_audio_only_playback" formatted="false">"Audio-only playback"</string>
+    <string name="ui_audio_quality" formatted="false">"Audio quality"</string>
+    <string name="ui_audio_quality_auto_best" formatted="false">"Audio quality · Auto (best) · "</string>
+    <string name="ui_audio_track" formatted="false">"Audio track · "</string>
+    <string name="ui_audio_tracks" formatted="false">"Audio tracks"</string>
+    <string name="ui_auto_best" formatted="false">"Auto (best)"</string>
+    <string name="ui_auto_best_quality_shown_during_playback" formatted="false">"Auto (best) · Quality shown during playback"</string>
+    <string name="ui_auto_translate" formatted="false">"Auto-translate"</string>
+    <string name="ui_auto_translate_comments" formatted="false">"Auto-translate comments"</string>
+    <string name="ui_automatically_play_next" formatted="false">"Automatically play next"</string>
+    <string name="ui_back" formatted="false">"Back"</string>
+    <string name="ui_back_from_settings" formatted="false">"Back from settings"</string>
+    <string name="ui_bitrate_unavailable" formatted="false">"Bitrate unavailable"</string>
+    <string name="ui_can_t_play" formatted="false">"Can't play"</string>
+    <string name="ui_cancel" formatted="false">"Cancel"</string>
+    <string name="ui_cannot_access_github_release_http" formatted="false">"Cannot access GitHub release (HTTP "</string>
+    <string name="ui_channel" formatted="false">"Channel"</string>
+    <string name="ui_channel_shorts" formatted="false">"Channel Shorts"</string>
+    <string name="ui_channel_videos" formatted="false">"Channel videos"</string>
+    <string name="ui_chat_connection_ended" formatted="false">"Chat connection ended."</string>
+    <string name="ui_check_for_updates" formatted="false">"Check for updates"</string>
+    <string name="ui_check_github_connection_available_storage_or_android_app_verifica" formatted="false">"Check GitHub connection, available storage or Android app verification, then retry."</string>
+    <string name="ui_check_github_releases" formatted="false">"Check GitHub releases"</string>
+    <string name="ui_check_installation_permission_for_this_source_in_android_settings" formatted="false">"Check installation permission for this source in Android settings."</string>
+    <string name="ui_check_latest_version" formatted="false">"Check latest version"</string>
+    <string name="ui_check_token_expiry_tube_aio_repository_access_and_contents_read_o" formatted="false">"). Check token expiry, Tube-AIO repository access and Contents: Read-only permission."</string>
+    <string name="ui_checking" formatted="false">"Checking"</string>
+    <string name="ui_checking_github_connection" formatted="false">"Checking GitHub connection…"</string>
+    <string name="ui_checking_latest_version" formatted="false">"Checking latest version…"</string>
+    <string name="ui_clear" formatted="false">"Clear"</string>
+    <string name="ui_clear_only_this_app_s_watch_history" formatted="false">"Clear only this app's watch history?"</string>
+    <string name="ui_clear_watch_history" formatted="false">"Clear watch history"</string>
+    <string name="ui_close" formatted="false">"Close"</string>
+    <string name="ui_close_comments" formatted="false">"Close comments"</string>
+    <string name="ui_close_live_chat" formatted="false">"Close live chat"</string>
+    <string name="ui_close_menu" formatted="false">"Close menu"</string>
+    <string name="ui_close_search" formatted="false">"Close search"</string>
+    <string name="ui_close_share" formatted="false">"Close share"</string>
+    <string name="ui_close_video" formatted="false">"Close video"</string>
+    <string name="ui_comments" formatted="false">"Comments: "</string>
+    <string name="ui_comments_3ae2d" formatted="false">"Comments"</string>
+    <string name="ui_comments_are_available_once_the_video_loads" formatted="false">"Comments are available once the video loads."</string>
+    <string name="ui_comments_are_disabled" formatted="false">"Comments are disabled"</string>
+    <string name="ui_comments_are_disabled_for_this_video" formatted="false">"Comments are disabled for this video."</string>
+    <string name="ui_comments_disabled" formatted="false">"Comments disabled"</string>
+    <string name="ui_connect" formatted="false">"Connect"</string>
+    <string name="ui_connecting_to_public_chat" formatted="false">"Connecting to public chat…"</string>
+    <string name="ui_connection_lost_press_play_to_reconnect" formatted="false">"Connection lost. Press Play to reconnect."</string>
+    <string name="ui_cooking" formatted="false">"Cooking"</string>
+    <string name="ui_copy_link" formatted="false">"Copy link"</string>
+    <string name="ui_couldn_t_check_version_information" formatted="false">"Couldn't check version information."</string>
+    <string name="ui_couldn_t_delete_the_file_refresh_the_list" formatted="false">"Couldn't delete the file. Refresh the list."</string>
+    <string name="ui_couldn_t_find_an_audio_stream_for_this_video" formatted="false">"Couldn't find an audio stream for this video."</string>
+    <string name="ui_couldn_t_find_this_app_s_apk_in_the_release" formatted="false">"Couldn't find this app's APK in the release."</string>
+    <string name="ui_couldn_t_load_channel" formatted="false">"Couldn't load channel."</string>
+    <string name="ui_couldn_t_load_channel_list" formatted="false">"Couldn't load channel list."</string>
+    <string name="ui_couldn_t_load_chat_close_and_reopen_it" formatted="false">"Couldn't load chat. Close and reopen it."</string>
+    <string name="ui_couldn_t_load_comments" formatted="false">"Couldn't load comments."</string>
+    <string name="ui_couldn_t_load_music_recommendations" formatted="false">"Couldn't load music recommendations."</string>
+    <string name="ui_couldn_t_load_official_hype_rankings_for_this_region" formatted="false">"Couldn't load official Hype rankings for this region."</string>
+    <string name="ui_couldn_t_load_recommendations" formatted="false">"Couldn't load recommendations."</string>
+    <string name="ui_couldn_t_load_subscription_videos" formatted="false">"Couldn't load subscription videos"</string>
+    <string name="ui_couldn_t_load_swipe_up_to_retry" formatted="false">"Couldn't load. Swipe up to retry."</string>
+    <string name="ui_couldn_t_load_the_list" formatted="false">"Couldn't load the list."</string>
+    <string name="ui_couldn_t_load_video_information" formatted="false">"Couldn't load video information."</string>
+    <string name="ui_couldn_t_open_android_installer_install_directly_from_github_rele" formatted="false">"Couldn't open Android installer. Install directly from GitHub releases."</string>
+    <string name="ui_couldn_t_open_browser" formatted="false">"Couldn't open browser."</string>
+    <string name="ui_couldn_t_open_the_list" formatted="false">"Couldn't open the list."</string>
+    <string name="ui_couldn_t_open_this_file" formatted="false">"Couldn't open this file."</string>
+    <string name="ui_couldn_t_read_saved_access_information_reconnect_the_token" formatted="false">"Couldn't read saved access information. Reconnect the token."</string>
+    <string name="ui_couldn_t_reconnect_press_play_to_retry" formatted="false">"Couldn't reconnect. Press Play to retry."</string>
+    <string name="ui_couldn_t_save_the_token_on_this_device" formatted="false">"Couldn't save the token on this device."</string>
+    <string name="ui_couldn_t_save_the_video_try_again_shortly" formatted="false">"Couldn't save the video. Try again shortly."</string>
+    <string name="ui_couldn_t_start_download" formatted="false">"Couldn't start download."</string>
+    <string name="ui_couldn_t_verify_github_s_download_server_url" formatted="false">"Couldn't verify GitHub's download server URL."</string>
+    <string name="ui_couldn_t_verify_the_github_api_url" formatted="false">"Couldn't verify the GitHub API URL."</string>
+    <string name="ui_creator_heart" formatted="false">"Creator heart"</string>
+    <string name="ui_creator_info_unavailable" formatted="false">"Creator info unavailable"</string>
+    <string name="ui_creator_profile" formatted="false">"Creator profile"</string>
+    <string name="ui_data" formatted="false">"Data"</string>
+    <string name="ui_days_ago" formatted="false">" days ago"</string>
+    <string name="ui_default_audio" formatted="false">"Default audio"</string>
+    <string name="ui_default_video_quality" formatted="false">"Default video quality"</string>
+    <string name="ui_delete" formatted="false">"Delete"</string>
+    <string name="ui_delete_download" formatted="false">"Delete download"</string>
+    <string name="ui_delete_download_de170" formatted="false">"Delete download: "</string>
+    <string name="ui_delete_this_file_from_your_device_n_n" formatted="false">"Delete this file from your device?\n\n"</string>
+    <string name="ui_download" formatted="false">"Download"</string>
+    <string name="ui_download_audio" formatted="false">"Download audio"</string>
+    <string name="ui_download_complete" formatted="false">"Download complete"</string>
+    <string name="ui_download_complete_video_audio" formatted="false">"Download complete · Video + audio"</string>
+    <string name="ui_download_deleted" formatted="false">"Download deleted."</string>
+    <string name="ui_download_failed" formatted="false">"Download failed"</string>
+    <string name="ui_download_started_check_library" formatted="false">"Download started. Check Library."</string>
+    <string name="ui_download_video" formatted="false">"Download video"</string>
+    <string name="ui_downloaded_files_are_kept" formatted="false">"Downloaded files are kept"</string>
+    <string name="ui_downloading" formatted="false">"Downloading"</string>
+    <string name="ui_downloading_and_verifying_apk" formatted="false">"Downloading and verifying APK…"</string>
+    <string name="ui_dubbed" formatted="false">" · Dubbed"</string>
+    <string name="ui_enable_allow_from_this_source_for_tube_aio_return_to_the_app_and" formatted="false">"Enable Allow from this source for Tube AIO, return to the app and tap Install downloaded update again."</string>
+    <string name="ui_enter_a_fine_grained_token_starting_with_github_pat" formatted="false">"Enter a fine-grained token starting with github_pat_."</string>
+    <string name="ui_enter_a_youtube_link" formatted="false">"Enter a YouTube link."</string>
+    <string name="ui_exit_fullscreen" formatted="false">"Exit fullscreen"</string>
+    <string name="ui_expand" formatted="false">" expand"</string>
+    <string name="ui_explore" formatted="false">"Explore"</string>
+    <string name="ui_fine_grained_access_token" formatted="false">"Fine-grained access token"</string>
+    <string name="ui_follow_system_language" formatted="false">"Follow system language"</string>
+    <string name="ui_food" formatted="false">"Food"</string>
+    <string name="ui_found" formatted="false">" found"</string>
+    <string name="ui_fullscreen" formatted="false">"Fullscreen"</string>
+    <string name="ui_game_ost" formatted="false">"Game OST"</string>
+    <string name="ui_gaming" formatted="false">"Gaming"</string>
+    <string name="ui_github_response_error_http" formatted="false">"GitHub response error (HTTP "</string>
+    <string name="ui_github_token_settings" formatted="false">"GitHub token settings"</string>
+    <string name="ui_go" formatted="false">"Go"</string>
+    <string name="ui_hide_replies" formatted="false">"Hide replies"</string>
+    <string name="ui_hide_replies_a4734" formatted="false">"Hide replies  ︿"</string>
+    <string name="ui_home" formatted="false">"Home"</string>
+    <string name="ui_hype_rankings" formatted="false">"Hype rankings"</string>
+    <string name="ui_indie_music" formatted="false">"Indie music"</string>
+    <string name="ui_install" formatted="false">"Install"</string>
+    <string name="ui_install_downloaded_update" formatted="false">"Install downloaded update"</string>
+    <string name="ui_installation_permission" formatted="false">"Installation permission"</string>
+    <string name="ui_installation_permission_required" formatted="false">"Installation permission required"</string>
+    <string name="ui_is_the_latest_version" formatted="false">" is the latest version."</string>
+    <string name="ui_items" formatted="false">" items"</string>
+    <string name="ui_items_712bf" formatted="false">" items"</string>
+    <string name="ui_items_n" formatted="false">" items\n"</string>
+    <string name="ui_jazz" formatted="false">"Jazz"</string>
+    <string name="ui_jazz_performances" formatted="false">"Jazz performances"</string>
+    <string name="ui_korean_ballad_music_videos" formatted="false">"Korean ballad music videos"</string>
+    <string name="ui_korean_podcasts" formatted="false">"Korean podcasts"</string>
+    <string name="ui_korean_r_b_music" formatted="false">"Korean R&amp;B music"</string>
+    <string name="ui_language_code">en</string>
+    <string name="ui_language_translation" formatted="false">"Language &amp; translation"</string>
+    <string name="ui_later" formatted="false">"Later"</string>
+    <string name="ui_latest_music_videos" formatted="false">"Latest music videos"</string>
+    <string name="ui_library" formatted="false">"Library"</string>
+    <string name="ui_likes" formatted="false">"Likes: "</string>
+    <string name="ui_link_copied" formatted="false">"Link copied."</string>
+    <string name="ui_live" formatted="false">"Live · "</string>
+    <string name="ui_live_a0d4b" formatted="false">" live"</string>
+    <string name="ui_live_automatic_quality" formatted="false">"Live · Automatic quality"</string>
+    <string name="ui_live_chat" formatted="false">"Live chat"</string>
+    <string name="ui_live_f59c8" formatted="false">"Live"</string>
+    <string name="ui_live_gaming_streams" formatted="false">"Live gaming streams"</string>
+    <string name="ui_live_news" formatted="false">"Live news"</string>
+    <string name="ui_live_streams_cannot_be_downloaded_while_broadcasting" formatted="false">"Live streams cannot be downloaded while broadcasting."</string>
+    <string name="ui_loading" formatted="false">" · Loading…"</string>
+    <string name="ui_loading_884ca" formatted="false">"Loading…"</string>
+    <string name="ui_loading_comments" formatted="false">"Loading comments…"</string>
+    <string name="ui_loading_home_videos" formatted="false">"Loading home videos…"</string>
+    <string name="ui_loading_likes" formatted="false">"Loading likes"</string>
+    <string name="ui_loading_live_streams" formatted="false">"Loading live streams…"</string>
+    <string name="ui_loading_music" formatted="false">"Loading music…"</string>
+    <string name="ui_loading_new_videos" formatted="false">"Loading new videos…"</string>
+    <string name="ui_loading_next_video" formatted="false">"Loading next video…"</string>
+    <string name="ui_loading_official_hype_ranking" formatted="false">"Loading official Hype ranking…"</string>
+    <string name="ui_loading_shorts" formatted="false">"Loading Shorts…"</string>
+    <string name="ui_loading_video" formatted="false">"Loading video…"</string>
+    <string name="ui_manage_access_settings" formatted="false">"Manage access settings"</string>
+    <string name="ui_media_playback" formatted="false">"Media playback"</string>
+    <string name="ui_minimize" formatted="false">"Minimize"</string>
+    <string name="ui_months_ago" formatted="false">" months ago"</string>
+    <string name="ui_more" formatted="false">"More"</string>
+    <string name="ui_more_comments" formatted="false">"More comments"</string>
+    <string name="ui_more_replies" formatted="false">"More replies"</string>
+    <string name="ui_movie_soundtracks" formatted="false">"Movie soundtracks"</string>
+    <string name="ui_movie_trailers" formatted="false">"Movie trailers"</string>
+    <string name="ui_movies_shows" formatted="false">"Movies &amp; shows"</string>
+    <string name="ui_music" formatted="false">"Music"</string>
+    <string name="ui_music_9dc3a" formatted="false">"Music"</string>
+    <string name="ui_music_playback" formatted="false">"Music playback"</string>
+    <string name="ui_ndownload_android_will_separately_ask_to_confirm_installation" formatted="false">"\nDownload? Android will separately ask to confirm installation."</string>
+    <string name="ui_new_music_live_performances" formatted="false">"New music live performances"</string>
+    <string name="ui_new_subscription_videos" formatted="false">"New subscription videos"</string>
+    <string name="ui_new_video_notifications" formatted="false">"New video notifications"</string>
+    <string name="ui_new_video_notifications_on" formatted="false">"New video notifications on"</string>
+    <string name="ui_new_videos" formatted="false">" · New videos"</string>
+    <string name="ui_news" formatted="false">"News"</string>
+    <string name="ui_next" formatted="false">"Next"</string>
+    <string name="ui_next_short" formatted="false">"Next Short"</string>
+    <string name="ui_next_video" formatted="false">"Next video"</string>
+    <string name="ui_no_app_available_to_open_the_youtube_link" formatted="false">"No app available to open the YouTube link."</string>
+    <string name="ui_no_app_available_to_open_youtube" formatted="false">"No app available to open YouTube."</string>
+    <string name="ui_no_comments_to_display" formatted="false">"No comments to display."</string>
+    <string name="ui_no_comments_yet" formatted="false">"No comments yet"</string>
+    <string name="ui_no_downloaded_files" formatted="false">"No downloaded files."</string>
+    <string name="ui_no_format_found_that_can_be_saved_with_audio" formatted="false">"No format found that can be saved with audio."</string>
+    <string name="ui_no_live_streams_found_in_these_results" formatted="false">"No live streams found in these results."</string>
+    <string name="ui_no_matching_shorts_found" formatted="false">"No matching Shorts found."</string>
+    <string name="ui_no_music_only_results_searching_videos" formatted="false">"No music-only results · Searching videos"</string>
+    <string name="ui_no_new_public_videos" formatted="false">"No new public videos"</string>
+    <string name="ui_no_playable_video_found" formatted="false">"No playable video found."</string>
+    <string name="ui_no_regular_videos_posted" formatted="false">"No regular videos posted."</string>
+    <string name="ui_no_results" formatted="false">" · No results"</string>
+    <string name="ui_no_saved_video_or_audio" formatted="false">"No saved video or audio."</string>
+    <string name="ui_no_sharing_apps_available_you_can_copy_the_link" formatted="false">"No sharing apps available. You can copy the link."</string>
+    <string name="ui_no_shorts_posted" formatted="false">"No Shorts posted."</string>
+    <string name="ui_no_subscriptions_yet" formatted="false">"No subscriptions yet"</string>
+    <string name="ui_no_videos" formatted="false">" · No videos"</string>
+    <string name="ui_no_videos_to_display" formatted="false">"No videos to display."</string>
+    <string name="ui_no_watch_history_yet" formatted="false">"No watch history yet."</string>
+    <string name="ui_not_an_installable_stable_release" formatted="false">"Not an installable stable release."</string>
+    <string name="ui_notifications_enabled_new_videos_are_checked_periodically_in_the" formatted="false">"Notifications enabled. New videos are checked periodically in the background."</string>
+    <string name="ui_now_playing_up_next" formatted="false">"Now playing · Up next"</string>
+    <string name="ui_nsave_video_and_audio_together_in_one_file" formatted="false">"\nSave video and audio together in one file."</string>
+    <string name="ui_official_game_soundtracks" formatted="false">"Official game soundtracks"</string>
+    <string name="ui_official_hype_ranking" formatted="false">"Official Hype ranking"</string>
+    <string name="ui_official_pop_music_videos" formatted="false">"Official pop music videos"</string>
+    <string name="ui_ok" formatted="false">"OK"</string>
+    <string name="ui_only_download_content_you_have_permission_to_save" formatted="false">"Only download content you have permission to save."</string>
+    <string name="ui_only_videos_from_subscribed_channels" formatted="false">"Only videos from subscribed channels"</string>
+    <string name="ui_open" formatted="false">"Open"</string>
+    <string name="ui_open_a_video_s_channel_profile_and_tap_subscribe_to_see_new_video" formatted="false">"Open a video's channel profile and tap Subscribe to see new videos here."</string>
+    <string name="ui_open_github_releases" formatted="false">"Open GitHub releases"</string>
+    <string name="ui_open_in_youtube_or_browser" formatted="false">"Open in YouTube or browser"</string>
+    <string name="ui_original" formatted="false">" · Original"</string>
+    <string name="ui_original_audio" formatted="false">"Original audio"</string>
+    <string name="ui_other_audio" formatted="false">" · Other audio"</string>
+    <string name="ui_p_fixed" formatted="false">"p fixed"</string>
+    <string name="ui_pause" formatted="false">"Pause"</string>
+    <string name="ui_pets" formatted="false">"Pets"</string>
+    <string name="ui_piano_performances" formatted="false">"Piano performances"</string>
+    <string name="ui_playback" formatted="false">"Playback"</string>
+    <string name="ui_playback_position" formatted="false">"Playback position"</string>
+    <string name="ui_playlists" formatted="false">"Playlists"</string>
+    <string name="ui_podcasts" formatted="false">"Podcasts"</string>
+    <string name="ui_popular_k_pop_music_videos" formatted="false">"Popular K-pop music videos"</string>
+    <string name="ui_preparing_translation_model_wi_fi" formatted="false">"Preparing translation model · Wi-Fi"</string>
+    <string name="ui_previous" formatted="false">"Previous"</string>
+    <string name="ui_previous_playback_information_is_unavailable_press_play_to_retry" formatted="false">"Previous playback information is unavailable. Press Play to retry."</string>
+    <string name="ui_previous_short" formatted="false">"Previous Short"</string>
+    <string name="ui_previous_video" formatted="false">"Previous video"</string>
+    <string name="ui_private_update_information" formatted="false">"Private update information"</string>
+    <string name="ui_private_update_settings" formatted="false">"Private update settings"</string>
+    <string name="ui_public_chat_is_unavailable_for_this_stream" formatted="false">"Public chat is unavailable for this stream."</string>
+    <string name="ui_public_chat_read_only" formatted="false">"Public chat · Read only"</string>
+    <string name="ui_public_comments" formatted="false">"Public comments"</string>
+    <string name="ui_public_like_count" formatted="false">"Public like count"</string>
+    <string name="ui_public_like_count_unavailable" formatted="false">"Public like count unavailable"</string>
+    <string name="ui_pull_to_refresh" formatted="false">"Pull to refresh"</string>
+    <string name="ui_queue" formatted="false">"Queue"</string>
+    <string name="ui_recommended_music" formatted="false">"Recommended music"</string>
+    <string name="ui_recommended_music_includes_videos" formatted="false">"Recommended music · Includes videos"</string>
+    <string name="ui_recommended_shorts" formatted="false">"Recommended Shorts"</string>
+    <string name="ui_recommended_videos" formatted="false">"Recommended videos"</string>
+    <string name="ui_recommended_videos_by_topic" formatted="false">"Recommended videos · By topic"</string>
+    <string name="ui_reconnecting" formatted="false">"Reconnecting…"</string>
+    <string name="ui_reconnecting_to_chat" formatted="false">"Reconnecting to chat…"</string>
+    <string name="ui_refresh" formatted="false">"Refresh"</string>
+    <string name="ui_refresh_recommendations" formatted="false">"Refresh recommendations"</string>
+    <string name="ui_release_information_is_too_large" formatted="false">"Release information is too large."</string>
+    <string name="ui_release_to_refresh" formatted="false">"Release to refresh"</string>
+    <string name="ui_remove_access_token_from_this_device" formatted="false">"Remove access token from this device"</string>
+    <string name="ui_removing_access_information" formatted="false">"Removing access information…"</string>
+    <string name="ui_repeat_automatically" formatted="false">"Repeat automatically"</string>
+    <string name="ui_replace_access_token" formatted="false">"Replace access token"</string>
+    <string name="ui_replies" formatted="false">"Replies: "</string>
+    <string name="ui_retry_translation" formatted="false">"Retry translation"</string>
+    <string name="ui_run_search" formatted="false">"Run search"</string>
+    <string name="ui_saving_video_and_audio_together" formatted="false">"Saving video and audio together…"</string>
+    <string name="ui_science" formatted="false">"Science"</string>
+    <string name="ui_search" formatted="false">"Search"</string>
+    <string name="ui_search_1aa8d" formatted="false">" search"</string>
+    <string name="ui_search_failed_please_try_again_shortly" formatted="false">"Search failed. Please try again shortly."</string>
+    <string name="ui_search_live_streams" formatted="false">"Search live streams"</string>
+    <string name="ui_search_music" formatted="false">"Search music"</string>
+    <string name="ui_search_results" formatted="false">"Search results · "</string>
+    <string name="ui_search_shorts" formatted="false">"Search Shorts"</string>
+    <string name="ui_search_youtube" formatted="false">"Search YouTube"</string>
+    <string name="ui_searching" formatted="false">"’ Searching…"</string>
+    <string name="ui_set_the_update_access_token_again" formatted="false">"Set the update access token again."</string>
+    <string name="ui_settings" formatted="false">"Settings"</string>
+    <string name="ui_share" formatted="false">" · Share"</string>
+    <string name="ui_share_19143" formatted="false">"Share"</string>
+    <string name="ui_share_short" formatted="false">"Share Short"</string>
+    <string name="ui_shorts" formatted="false">" · Shorts"</string>
+    <string name="ui_shorts_7f690" formatted="false">"  ·  Shorts"</string>
+    <string name="ui_shorts_e9096" formatted="false">"Shorts"</string>
+    <string name="ui_shorts_playback_position" formatted="false">"Shorts playback position"</string>
+    <string name="ui_shorts_search_failed" formatted="false">"Shorts search failed."</string>
+    <string name="ui_show_original" formatted="false">"Show original"</string>
+    <string name="ui_show_translation" formatted="false">"Show translation"</string>
+    <string name="ui_similar_to_your_subscriptions" formatted="false">"Similar to your subscriptions"</string>
+    <string name="ui_stop" formatted="false">"Stop"</string>
+    <string name="ui_stop_playback" formatted="false">"Stop playback"</string>
+    <string name="ui_storage_is_unavailable" formatted="false">"Storage is unavailable."</string>
+    <string name="ui_subscribe" formatted="false">"Subscribe"</string>
+    <string name="ui_subscribe_cf6a9" formatted="false">"Subscribe: "</string>
+    <string name="ui_subscribed" formatted="false">"Subscribed"</string>
+    <string name="ui_subscribed_d2029" formatted="false">"Subscribed: "</string>
+    <string name="ui_subscribers" formatted="false">"Subscribers: "</string>
+    <string name="ui_subscribers_22cc0" formatted="false">" subscribers"</string>
+    <string name="ui_subscription_videos" formatted="false">"Subscription videos"</string>
+    <string name="ui_subscription_videos_bae0c" formatted="false">"Subscription videos"</string>
+    <string name="ui_text" formatted="false">".  "</string>
+    <string name="ui_the_downloaded_file_is_invalid_download_the_update_again" formatted="false">"The downloaded file is invalid. Download the update again."</string>
+    <string name="ui_the_release_apk_size_or_verification_data_is_invalid" formatted="false">"The release APK size or verification data is invalid."</string>
+    <string name="ui_the_stream_hasn_t_started_or_its_playback_url_is_unavailable" formatted="false">"The stream hasn't started or its playback URL is unavailable."</string>
+    <string name="ui_this_private_repository_requires_a_one_time_github_access_setup_e" formatted="false">"This private repository requires a one-time GitHub access setup. Enter a fine-grained token with Contents: Read-only permission for Tube-AIO only. Alternatively, sign in to GitHub in your browser to download releases without a token."</string>
+    <string name="ui_this_track_plays_as_audio_only" formatted="false">"This track plays as audio only."</string>
+    <string name="ui_this_version_is_not_newer_than_the_installed_app" formatted="false">"This version is not newer than the installed app."</string>
+    <string name="ui_today" formatted="false">"Today"</string>
+    <string name="ui_translate" formatted="false">"Translate"</string>
+    <string name="ui_translating" formatted="false">"Translating…"</string>
+    <string name="ui_translation_language" formatted="false">"Translation language"</string>
+    <string name="ui_try_again" formatted="false">"Try again"</string>
+    <string name="ui_try_again_shortly" formatted="false">"). Try again shortly."</string>
+    <string name="ui_tube_aio_update" formatted="false">"Tube AIO update · "</string>
+    <string name="ui_unable_to_install" formatted="false">"Unable to install"</string>
+    <string name="ui_unable_to_update" formatted="false">"Unable to update"</string>
+    <string name="ui_up_next" formatted="false">"Up next"</string>
+    <string name="ui_update" formatted="false">" update"</string>
+    <string name="ui_update_access" formatted="false">"Update access"</string>
+    <string name="ui_update_access_settings" formatted="false">"Update access settings"</string>
+    <string name="ui_update_downloaded" formatted="false">"Update downloaded"</string>
+    <string name="ui_verifying_apk" formatted="false">"Verifying APK…"</string>
+    <string name="ui_video" formatted="false">"Video"</string>
+    <string name="ui_video_details" formatted="false">"Video details"</string>
+    <string name="ui_video_options" formatted="false">"Video options"</string>
+    <string name="ui_video_options_3d6a9" formatted="false">"Video options"</string>
+    <string name="ui_video_saved_audio_included" formatted="false">"Video saved · Audio included"</string>
+    <string name="ui_videos" formatted="false">"Videos"</string>
+    <string name="ui_view_chat" formatted="false">"View chat"</string>
+    <string name="ui_view_comments" formatted="false">"View comments"</string>
+    <string name="ui_view_replies" formatted="false">"View replies"</string>
+    <string name="ui_views" formatted="false">" views"</string>
+    <string name="ui_views_fc950" formatted="false">"Views: "</string>
+    <string name="ui_views_n" formatted="false">" views\n"</string>
+    <string name="ui_watch_history" formatted="false">"Watch history"</string>
+    <string name="ui_watch_history_cleared" formatted="false">"Watch history cleared."</string>
+    <string name="ui_watch_in_youtube_player" formatted="false">"Watch in YouTube player"</string>
+    <string name="ui_watch_on_youtube" formatted="false">"Watch on YouTube"</string>
+    <string name="ui_when_a_short_ends" formatted="false">"When a Short ends"</string>
+    <string name="ui_years_ago" formatted="false">" years ago"</string>
+    <string name="ui_you_can_save_once_the_video_is_ready" formatted="false">"You can save once the video is ready."</string>
+    <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"You can save up to 50 subscriptions."</string>
+    <string name="ui_youtube_link" formatted="false">"YouTube link"</string>
+    <string name="ui_youtube_player" formatted="false">"YouTube player"</string>
+</resources>

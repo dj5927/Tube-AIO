@@ -49,13 +49,13 @@ final class AudioTracks {
  static String label(AudioStream a){
   String name=a.getAudioTrackName();
   Locale language=a.getAudioLocale();
-  String label=language!=null&&!language.getLanguage().isEmpty()?language.getDisplayName(Locale.KOREAN):name==null?"":name.trim();
+  String label=language!=null&&!language.getLanguage().isEmpty()?language.getDisplayName(UiText.locale()):name==null?"":name.trim();
   AudioTrackType role=a.getAudioTrackType();
-  if(label.isEmpty())label=role==AudioTrackType.ORIGINAL?"원본 음성":"기본 음성";
-  else if(role==AudioTrackType.ORIGINAL)label+=" · 원본";
-  if(role==AudioTrackType.DUBBED)label+=" · 더빙";
-  else if(role==AudioTrackType.DESCRIPTIVE)label+=" · 화면 해설";
-  else if(role==AudioTrackType.SECONDARY)label+=" · 다른 음성";
+  if(label.isEmpty())label=role==AudioTrackType.ORIGINAL?UiText.t(R.string.ui_original_audio):UiText.t(R.string.ui_default_audio);
+  else if(role==AudioTrackType.ORIGINAL)label+=UiText.t(R.string.ui_original);
+  if(role==AudioTrackType.DUBBED)label+=UiText.t(R.string.ui_dubbed);
+  else if(role==AudioTrackType.DESCRIPTIVE)label+=UiText.t(R.string.ui_audio_description);
+  else if(role==AudioTrackType.SECONDARY)label+=UiText.t(R.string.ui_other_audio);
   return label;
  }
 }

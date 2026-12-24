@@ -15,7 +15,7 @@ import java.util.concurrent.Executor;
 
 final class WatchSocial {
  private WatchSocial(){}
- static String count(long value){return NumberFormat.getIntegerInstance(Locale.KOREA).format(value);}
+ static String count(long value){return NumberFormat.getIntegerInstance(UiText.locale()).format(value);}
  static String plain(Description d){
   if(d==null||d.content()==null)return "";
   String s=d.content();
@@ -51,6 +51,8 @@ final class WatchSocial {
   commentCache.put(url,new CachedComments(fresh));return fresh;
  }
  static String compact(long value){
+  if(!"ko".equals(UiText.locale().getLanguage()))
+   return android.icu.text.CompactDecimalFormat.getInstance(UiText.locale(),android.icu.text.CompactDecimalFormat.CompactStyle.SHORT).format(value);
   long unit=value>=10000?10000:value>=1000?1000:1;
   if(unit==1)return count(value);
   String n=String.format(Locale.KOREA,"%.1f",value/(double)unit);
@@ -62,10 +64,10 @@ final class WatchSocial {
   sheet.setBackground(PanelUi.sheet(activity));sheet.setElevation(dp(activity,15));sheet.setClickable(true);
   sheet.setPadding(dp(activity,16),dp(activity,8),dp(activity,16),dp(activity,14));
   LinearLayout bar=new LinearLayout(activity);bar.setGravity(Gravity.CENTER_VERTICAL);sheet.addView(bar);
-  TextView header=text(activity,"실시간 채팅",20,Color.WHITE);header.setTypeface(null,android.graphics.Typeface.BOLD);
+  TextView header=text(activity,UiText.t(R.string.ui_live_chat),20,Color.WHITE);header.setTypeface(null,android.graphics.Typeface.BOLD);
   bar.addView(header,new LinearLayout.LayoutParams(0,-2,1));
-  bar.addView(PanelUi.close(activity,"실시간 채팅 닫기",close));
-  TextView state=text(activity,"공개 채팅 연결 중…",13,0xffbbbbbb);sheet.addView(state);
+  bar.addView(PanelUi.close(activity,UiText.t(R.string.ui_close_live_chat),close));
+  TextView state=text(activity,UiText.t(R.string.ui_connecting_to_public_chat),13,0xffbbbbbb);sheet.addView(state);
   ScrollView scroll=new ScrollView(activity);
   sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout rows=stack(activity);scroll.addView(rows);
@@ -99,14 +101,14 @@ final class WatchSocial {
         line.setText(body);line.setPadding(0,dp(activity,5),0,dp(activity,5));
         rows.addView(line);if(rows.getChildCount()>90)rows.removeViewAt(0);
        }
-       state.setText(batch.more?"공개 채팅 · 읽기 전용":rows.getChildCount()==0?"공개 채팅을 사용할 수 없는 방송이야.":"채팅 연결이 끝났어.");
+       state.setText(batch.more?UiText.t(R.string.ui_public_chat_read_only):rows.getChildCount()==0?UiText.t(R.string.ui_public_chat_is_unavailable_for_this_stream):UiText.t(R.string.ui_chat_connection_ended));
        if(bottom)scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
        if(batch.more)handler.postDelayed(this::poll,batch.waitMs);
       });
      }catch(Exception e){activity.runOnUiThread(()->{
       if(!active())return;
-      if(++failures<2){state.setText("채팅 연결 재시도 중…");handler.postDelayed(this::poll,6000);}
-      else state.setText("채팅을 불러오지 못했어. 닫고 다시 열어봐.");
+      if(++failures<2){state.setText(UiText.t(R.string.ui_reconnecting_to_chat));handler.postDelayed(this::poll,6000);}
+      else state.setText(UiText.t(R.string.ui_couldn_t_load_chat_close_and_reopen_it));
      });}
     });
    }
@@ -137,9 +139,9 @@ final class WatchSocial {
   LinearLayout.LayoutParams handleBox=new LinearLayout.LayoutParams(dp(activity,42),dp(activity,4));
   handleBox.gravity=Gravity.CENTER_HORIZONTAL;handleBox.bottomMargin=dp(activity,4);root.addView(handle,handleBox);
   LinearLayout top=new LinearLayout(activity);top.setGravity(Gravity.CENTER_VERTICAL);root.addView(top);
-  TextView title=text(activity,"댓글",22,Color.WHITE);title.setTypeface(null,android.graphics.Typeface.BOLD);
+  TextView title=text(activity,UiText.t(R.string.ui_comments_3ae2d),22,Color.WHITE);title.setTypeface(null,android.graphics.Typeface.BOLD);
   top.addView(title,new LinearLayout.LayoutParams(0,dp(activity,45),1));title.setGravity(Gravity.CENTER_VERTICAL);
-  top.addView(PanelUi.close(activity,"댓글 닫기",close));
+  top.addView(PanelUi.close(activity,UiText.t(R.string.ui_close_comments),close));
   final float[] tap={0};
   top.setOnTouchListener((v,event)->{
    switch(event.getActionMasked()){
@@ -148,10 +150,10 @@ final class WatchSocial {
     default:return true;
    }
   });
-  TextView state=text(activity,"댓글 불러오는 중…",14,0xffbdbdbd);
+  TextView state=text(activity,UiText.t(R.string.ui_loading_comments),14,0xffbdbdbd);
   root.addView(state);
   Switch autoTranslate=new Switch(activity);
-  autoTranslate.setText("한국어 자동 번역");
+  autoTranslate.setText(UiText.t(R.string.ui_auto_translate)+" · "+CommentTranslation.targetName(activity));
   autoTranslate.setTextColor(Color.WHITE);
   autoTranslate.setTextSize(14);
   autoTranslate.setPadding(0,dp(activity,5),0,dp(activity,5));
@@ -164,27 +166,27 @@ final class WatchSocial {
   root.setTranslationY(height);
   host.addView(root,place);
   root.animate().translationY(0).setDuration(220).start();
-  root.announceForAccessibility("댓글");
+  root.announceForAccessibility(UiText.t(R.string.ui_comments_3ae2d));
   final class Feed{
    CommentsInfo source;
    final Set<String> added=new HashSet<>();
    boolean active(){return !activity.isFinishing()&&!activity.isDestroyed()&&root.isAttachedToWindow();}
    void start(){
-    state.setText("댓글 불러오는 중…");rows.removeAllViews();
+    state.setText(UiText.t(R.string.ui_loading_comments));rows.removeAllViews();
     jobs.execute(()->{
      try{
       CommentsInfo data=cachedComments(url);
       activity.runOnUiThread(()->{
        if(!active())return;
        source=data;
-       if(data.isCommentsDisabled()){state.setText("댓글이 꺼진 영상이야.");return;}
+       if(data.isCommentsDisabled()){state.setText(UiText.t(R.string.ui_comments_are_disabled_for_this_video));return;}
        int n=data.getCommentsCount();
-       state.setText(n>=0?"댓글 "+count(n)+"개":data.getRelatedItems().isEmpty()?"표시할 댓글이 없어.":"공개 댓글");
+       state.setText(n>=0?UiText.t(R.string.ui_comments)+count(n)+UiText.t(R.string.ui_items_712bf):data.getRelatedItems().isEmpty()?UiText.t(R.string.ui_no_comments_to_display):UiText.t(R.string.ui_public_comments));
        append(data.getRelatedItems(),data.getNextPage(),rows,true);
       });
      }catch(Exception e){activity.runOnUiThread(()->{
-      if(!active())return;state.setText("댓글을 불러오지 못했어.");
-      Button retry=PanelUi.chip(activity);retry.setText("다시 시도");retry.setOnClickListener(v->start());rows.addView(retry);
+      if(!active())return;state.setText(UiText.t(R.string.ui_couldn_t_load_comments));
+      Button retry=PanelUi.chip(activity);retry.setText(UiText.t(R.string.ui_try_again));retry.setOnClickListener(v->start());rows.addView(retry);
      });}
     });
    }
@@ -217,20 +219,20 @@ final class WatchSocial {
      line.addView(by);
      String original=plain(entry.getCommentText());
      TextView content=text(activity,original,15,Color.WHITE);line.addView(content);
-     TextView translate=text(activity,"한국어 번역",12,0xffa9cbff);
+     TextView translate=text(activity,UiText.t(R.string.ui_translate),12,0xffa9cbff);
      translate.setPadding(0,dp(activity,5),0,dp(activity,5));line.addView(translate);
      translation.add(content,translate,original);
      LinearLayout actions=new LinearLayout(activity);actions.setGravity(Gravity.CENTER_VERTICAL);
      String likes=entry.getLikeCount()>=0?"♡  "+count(entry.getLikeCount()):"";
-     if(entry.isHeartedByUploader())likes+=(likes.isEmpty()?"":"  ·  ")+"크리에이터 하트";
+     if(entry.isHeartedByUploader())likes+=(likes.isEmpty()?"":"  ·  ")+UiText.t(R.string.ui_creator_heart);
      TextView score=text(activity,likes,12,0xffc4c1cb);
-     if(entry.getLikeCount()>=0)score.setContentDescription("좋아요 "+count(entry.getLikeCount())+"개");
+     if(entry.getLikeCount()>=0)score.setContentDescription(UiText.t(R.string.ui_likes)+count(entry.getLikeCount())+UiText.t(R.string.ui_items_712bf));
      actions.addView(score,new LinearLayout.LayoutParams(0,-2,1));
      Page replies=entry.getReplies();
      if(parent&&replies!=null){
-      String caption=entry.getReplyCount()>0?"답글 "+count(entry.getReplyCount())+"개":"답글 보기";
+      String caption=entry.getReplyCount()>0?UiText.t(R.string.ui_replies)+count(entry.getReplyCount())+UiText.t(R.string.ui_items_712bf):UiText.t(R.string.ui_view_replies);
       Button reply=PanelUi.chip(activity);
-      reply.setText(caption+"  ›");reply.setContentDescription(caption+" 펼치기");
+      reply.setText(caption+"  ›");reply.setContentDescription(caption+UiText.t(R.string.ui_expand));
       reply.setBackgroundColor(Color.TRANSPARENT);
       reply.setPadding(dp(activity,10),0,dp(activity,2),0);
       actions.addView(reply);
@@ -240,10 +242,10 @@ final class WatchSocial {
       reply.setOnClickListener(v->{
        if(thread.getVisibility()==View.VISIBLE){
         thread.setVisibility(View.GONE);
-        reply.setText(caption+"  ›");reply.setContentDescription(caption+" 펼치기");return;
+        reply.setText(caption+"  ›");reply.setContentDescription(caption+UiText.t(R.string.ui_expand));return;
        }
        thread.setVisibility(View.VISIBLE);
-       reply.setText("답글 접기  ︿");reply.setContentDescription("답글 접기");
+       reply.setText(UiText.t(R.string.ui_hide_replies_a4734));reply.setContentDescription(UiText.t(R.string.ui_hide_replies));
        if(thread.getChildCount()>0)return;
        Button pending=PanelUi.chip(activity);thread.addView(pending);
        pending.setOnClickListener(w->load(replies,thread,pending,false));load(replies,thread,pending,false);
@@ -254,17 +256,17 @@ final class WatchSocial {
      dest.addView(item);
     }
     if(page!=null){
-     Button more=PanelUi.chip(activity);more.setText(parent?"댓글 더 보기":"답글 더 보기");
+     Button more=PanelUi.chip(activity);more.setText(parent?UiText.t(R.string.ui_more_comments):UiText.t(R.string.ui_more_replies));
      dest.addView(more);more.setOnClickListener(v->load(page,dest,more,parent));
     }
    }
    void load(Page page,LinearLayout dest,Button action,boolean parent){
-    action.setEnabled(false);action.setText("불러오는 중…");
+    action.setEnabled(false);action.setText(UiText.t(R.string.ui_loading_884ca));
     jobs.execute(()->{
      try{
       var data=CommentsInfo.getMoreItems(ContentLocale.YOUTUBE,source,page);
       activity.runOnUiThread(()->{if(active()){dest.removeView(action);append(data.getItems(),data.getNextPage(),dest,parent);}});
-     }catch(Exception e){activity.runOnUiThread(()->{if(active()){action.setText("다시 시도");action.setEnabled(true);}});}
+     }catch(Exception e){activity.runOnUiThread(()->{if(active()){action.setText(UiText.t(R.string.ui_try_again));action.setEnabled(true);}});}
     });
    }
   }

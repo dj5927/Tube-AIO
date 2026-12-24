@@ -25,19 +25,19 @@ final class WatchControls {
   host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
   layer.setVisibility(View.GONE);
   LinearLayout bar=row(c);bar.setPadding(dp(5),0,dp(14),0);bar.setBackground(shade(true));
-  ImageButton dismiss=action(c,NavIcon.CLOSE,"동영상 닫기",close);
+  ImageButton dismiss=action(c,NavIcon.CLOSE,UiText.t(R.string.ui_close_video),close);
   bar.addView(dismiss,new LinearLayout.LayoutParams(dp(48),dp(43)));
   bar.addView(new View(c),new LinearLayout.LayoutParams(0,1,1));
-  bar.addView(action(c,NavIcon.SEARCH,"검색",search),new LinearLayout.LayoutParams(dp(45),dp(43)));
-  audio=action(c,NavIcon.AUDIO,"음성 트랙",selectAudio);
+  bar.addView(action(c,NavIcon.SEARCH,UiText.t(R.string.ui_search),search),new LinearLayout.LayoutParams(dp(45),dp(43)));
+  audio=action(c,NavIcon.AUDIO,UiText.t(R.string.ui_audio_tracks),selectAudio);
   audio.setVisibility(View.GONE);bar.addView(audio,new LinearLayout.LayoutParams(dp(45),dp(43)));
   resolution=label(c,13);bar.addView(resolution);
   layer.addView(bar,new FrameLayout.LayoutParams(-1,dp(43),Gravity.TOP));
 
-  play=action(c,NavIcon.PLAY,"재생",this::togglePlayback);
+  play=action(c,NavIcon.PLAY,UiText.t(R.string.ui_playback),this::togglePlayback);
   LinearLayout center=row(c);center.setGravity(Gravity.CENTER);
-  previous=action(c,NavIcon.PREVIOUS,"이전 영상",goPrevious);
-  next=action(c,NavIcon.NEXT,"다음 영상",goNext);
+  previous=action(c,NavIcon.PREVIOUS,UiText.t(R.string.ui_previous_video),goPrevious);
+  next=action(c,NavIcon.NEXT,UiText.t(R.string.ui_next_video),goNext);
   center.addView(previous,new LinearLayout.LayoutParams(dp(54),dp(54)));
   center.addView(play,new LinearLayout.LayoutParams(dp(66),dp(62)));
   center.addView(next,new LinearLayout.LayoutParams(dp(54),dp(54)));
@@ -46,14 +46,14 @@ final class WatchControls {
 
   LinearLayout bottom=row(c);bottom.setPadding(dp(12),0,dp(3),0);bottom.setBackground(shade(false));
   elapsed=label(c,12);duration=label(c,12);bottom.addView(elapsed);
-  seek=new SeekBar(c);seek.setContentDescription("재생 위치");seek.setMax(1000);
+  seek=new SeekBar(c);seek.setContentDescription(UiText.t(R.string.ui_playback_position));seek.setMax(1000);
   int red=0xffff5369;
   seek.setProgressTintList(ColorStateList.valueOf(red));seek.setThumbTintList(ColorStateList.valueOf(red));
   seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x55ffffff));
   seek.setSecondaryProgressTintList(ColorStateList.valueOf(0xa5ffffff));
   seek.setSplitTrack(false);seek.setPadding(dp(10),0,dp(10),0);
   bottom.addView(seek,new LinearLayout.LayoutParams(0,dp(46),1));bottom.addView(duration);
-  expand=action(c,NavIcon.EXPAND,"전체화면",fullscreen);
+  expand=action(c,NavIcon.EXPAND,UiText.t(R.string.ui_fullscreen),fullscreen);
   bottom.addView(expand,new LinearLayout.LayoutParams(dp(45),dp(46)));
   layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM));
   seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -111,13 +111,13 @@ final class WatchControls {
  void configure(boolean show,boolean fullscreen){
   boolean became=show&&!enabled;
   enabled=show;
-  if(large!=fullscreen){large=fullscreen;icon(expand,large?NavIcon.SHRINK:NavIcon.EXPAND,large?"전체화면 해제":"전체화면");}
+  if(large!=fullscreen){large=fullscreen;icon(expand,large?NavIcon.SHRINK:NavIcon.EXPAND,large?UiText.t(R.string.ui_exit_fullscreen):UiText.t(R.string.ui_fullscreen));}
   if(!show){dragging=false;wasPlaying=false;setVisible(false);}
   else if(became)show();
  }
  void setAudioOptions(boolean available,String current){
   audio.setVisibility(available?View.VISIBLE:View.GONE);
-  audio.setContentDescription(current==null?"음성 트랙":"음성 트랙 · "+current);
+  audio.setContentDescription(current==null?UiText.t(R.string.ui_audio_tracks):UiText.t(R.string.ui_audio_track)+current);
  }
  void show(){if(enabled){setVisible(true);layer.postDelayed(hide,2600);}}
  void tap(){if(!enabled)return;if(visible())setVisible(false);else show();}
@@ -130,12 +130,12 @@ final class WatchControls {
  void update(Player p,boolean live,int pixels){
   player=p;
   if(!enabled)return;
-  resolution.setText(live?"실시간":pixels>0?pixels+"p":"");
+  resolution.setText(live?UiText.t(R.string.ui_live_f59c8):pixels>0?pixels+"p":"");
   boolean playing=p!=null&&p.getPlayerError()==null&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED;
   if(playing&&!wasPlaying&&visible()){layer.removeCallbacks(hide);layer.postDelayed(hide,2600);}
   wasPlaying=playing;
   play.setImageAlpha(playing&&p.getPlaybackState()==Player.STATE_BUFFERING?0:255);
-  String desc=playing?"일시정지":"재생";
+  String desc=playing?UiText.t(R.string.ui_pause):UiText.t(R.string.ui_playback);
   if(!desc.contentEquals(play.getContentDescription()))icon(play,playing?NavIcon.PAUSE:NavIcon.PLAY,desc);
   if(!playing&&p!=null&&!visible())setVisible(true);
   boolean seekable=p!=null&&p.getDuration()>0&&p.isCurrentMediaItemSeekable();

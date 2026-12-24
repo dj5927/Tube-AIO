@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
  private SearchOverlay searchOverlay;
  private View settingsPage;
  private boolean shortRepeat,shortEndPending;
- private static final String[] SHORT_END={"자동 반복 재생","자동으로 다음 영상"};
+ private static String[] shortEndLabels(){return new String[]{UiText.t(R.string.ui_repeat_automatically),UiText.t(R.string.ui_automatically_play_next)};}
  private FrameLayout scene,videoFrame,fullOverlay; private View commentSheet; private int sheetHeight; private Button shortComments; private TextView longComments,likePill,commentCount,commentPreview; private ImageView commentPreviewAvatar; private Future<?> commentCountJob; private final ExecutorService counts=Executors.newSingleThreadExecutor(); private LinearLayout shortTop; private FrameLayout shortSignal; private ShortScrubber shortProgress;
  private PlayerView view; private WatchControls watchControls;
  private int tab=HOME,selected,shortIndex=-1,feedY;
@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
     setIfChanged(now,PlaybackService.title);
     var error=PlaybackService.player.getPlayerError();
     if(!reconnecting&&error!=null&&(recoveryFailed||!PlaybackRecovery.transport(error)))
-     setIfChanged(watchStatus,"연결이 끊겼어. 재생 버튼을 누르면 다시 연결해.");
+     setIfChanged(watchStatus,UiText.t(R.string.ui_connection_lost_press_play_to_reconnect));
     if(error==null&&PlaybackService.player.getPlaybackState()==Player.STATE_READY&&recoveryFailed){
      recoveryFailed=false;watchStatus.setText("");
     }
@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
   musicQuality.setVisibility(showQuality?View.VISIBLE:View.GONE);
   if(showQuality){
    String format=PlaybackService.musicFormat();
-   setIfChanged(musicQuality,"음질 · 자동(최고) · "+(format.isEmpty()?"확인 중":format));
+   setIfChanged(musicQuality,UiText.t(R.string.ui_audio_quality_auto_best)+(format.isEmpty()?UiText.t(R.string.ui_checking):format));
   }
   ui.postDelayed(this,500);
  }};
@@ -154,18 +154,18 @@ public class MainActivity extends Activity {
    return insets;
   });
   header=row();header.setPadding(dp(8),0,dp(8),0);
-  header.addView(topIcon(NavIcon.MENU,"둘러보기",this::explore),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  header.addView(topIcon(NavIcon.MENU,UiText.t(R.string.ui_explore),this::explore),new LinearLayout.LayoutParams(dp(48),dp(48)));
   TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(dp(5),0,0,0);
   brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(0,dp(52),1));
-  header.addView(topIcon(NavIcon.SEARCH,"검색",this::openSearch),new LinearLayout.LayoutParams(dp(48),dp(48)));
-  header.addView(topIcon(NavIcon.FOLLOWS,"구독 영상 모아보기",this::openFollows),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  header.addView(topIcon(NavIcon.SEARCH,UiText.t(R.string.ui_search),this::openSearch),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  header.addView(topIcon(NavIcon.FOLLOWS,UiText.t(R.string.ui_subscription_videos_bae0c),this::openFollows),new LinearLayout.LayoutParams(dp(48),dp(48)));
   root.addView(header);
   searchBar=row();searchBar.setPadding(dp(12),0,dp(12),dp(3));
   query=new EditText(this);
   query.setSingleLine(true);query.setTextColor(ink);query.setHintTextColor(muted);query.setTextSize(15);
-  query.setHint("YouTube 검색");query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+  query.setHint(UiText.t(R.string.ui_search_youtube));query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
   query.setBackground(shape(panel,20));query.setPadding(dp(15),0,dp(15),0);
-  searchBar.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));button(searchBar,"이동",this::submitSearch,false);
+  searchBar.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));button(searchBar,UiText.t(R.string.ui_go),this::submitSearch,false);
   query.setFocusable(false);query.setCursorVisible(false);query.setOnClickListener(v->openSearch());
   query.setOnEditorActionListener((v,a,e)->{if(a==EditorInfo.IME_ACTION_SEARCH||(e!=null&&e.getKeyCode()==KeyEvent.KEYCODE_ENTER&&e.getAction()==KeyEvent.ACTION_UP)){submitSearch();return true;}return false;});
   root.addView(searchBar);
@@ -222,7 +222,7 @@ public class MainActivity extends Activity {
   LinearLayout meta=row();meta.setPadding(0,dp(4),0,dp(6));watchTools.addView(meta);
   stats=label("",13,muted);stats.setMaxLines(1);stats.setEllipsize(TextUtils.TruncateAt.END);
   meta.addView(stats,new LinearLayout.LayoutParams(0,dp(29),1));
-  TextView details=label("더보기",13,ink);details.setTypeface(null,Typeface.BOLD);details.setGravity(Gravity.CENTER);
+  TextView details=label(UiText.t(R.string.ui_more),13,ink);details.setTypeface(null,Typeface.BOLD);details.setGravity(Gravity.CENTER);
   details.setPadding(dp(10),0,dp(1),0);details.setOnClickListener(v->showDetails());
   meta.addView(details,new LinearLayout.LayoutParams(-2,dp(40)));
   byline=label("",15,ink);byline.setPadding(0,dp(3),0,dp(3));creatorAvatar=creatorRow(watchTools,byline,false);
@@ -231,11 +231,11 @@ public class MainActivity extends Activity {
   watchTools.addView(actionScroll,new LinearLayout.LayoutParams(-1,-2));
   LinearLayout actions=row();actions.setPadding(0,dp(7),0,dp(7));actionScroll.addView(actions);
   likePill=label("—",13,ink);styleWatchPill(likePill,NavIcon.LIKE);actions.addView(likePill,pillSize());
-  likePill.setContentDescription("공개 좋아요 수");
-  watchAction(actions,"공유",NavIcon.SHARE,this::shareVideo);
-  watchDownload=watchAction(actions,"다운로드",NavIcon.DOWNLOAD,this::download);
+  likePill.setContentDescription(UiText.t(R.string.ui_public_like_count));
+  watchAction(actions,UiText.t(R.string.ui_share_19143),NavIcon.SHARE,this::shareVideo);
+  watchDownload=watchAction(actions,UiText.t(R.string.ui_download),NavIcon.DOWNLOAD,this::download);
   watchAction(actions,"PIP",NavIcon.PICTURE_IN_PICTURE,this::pip);
-  audioSwitch=watchAction(actions,"음원만",NavIcon.AUDIO,this::toggleMusicPlayback);audioSwitch.setVisibility(View.GONE);
+  audioSwitch=watchAction(actions,UiText.t(R.string.ui_audio_only),NavIcon.AUDIO,this::toggleMusicPlayback);audioSwitch.setVisibility(View.GONE);
   makeCommentCard();
   musicQuality=label("",14,ink);musicQuality.setPadding(0,dp(8),0,dp(6));
   musicQuality.setVisibility(View.GONE);watchTools.addView(musicQuality);
@@ -248,7 +248,7 @@ public class MainActivity extends Activity {
   mini=new MiniPlayer(this,this::openMini,this::openMiniQueue,this::toggleMini,this::stopPlaybackAndReturn,this::loadThumbnail);
   root.addView(mini,new LinearLayout.LayoutParams(-1,-2));mini.setVisibility(View.GONE);
   nav=row();nav.setBackgroundColor(0xff161616);root.addView(nav);
-  for(String name:Arrays.asList("홈","쇼츠","뮤직","보관함")){
+  for(String name:Arrays.asList(UiText.t(R.string.ui_home),UiText.t(R.string.ui_shorts_e9096),UiText.t(R.string.ui_music_9dc3a),UiText.t(R.string.ui_library))){
    int target=tabButtons.size();Button b=button(nav,name,()->{if(target==SHORTS)tapShortsTab();else selectTab(target);},true);b.setGravity(Gravity.CENTER);b.setTextSize(11);b.setCompoundDrawablePadding(dp(0));tabButtons.add(b);
   }
   refreshNav();root.requestFocus();
@@ -300,13 +300,13 @@ public class MainActivity extends Activity {
  private void makeCommentCard(){
   LinearLayout card=column();card.setPadding(dp(13),dp(10),dp(13),dp(10));setIconRipple(card,0xff222126,15);
   card.setFocusable(true);card.setOnClickListener(v->showComments());watchTools.addView(card,new LinearLayout.LayoutParams(-1,-2));
-  LinearLayout top=row();card.addView(top);longComments=label("댓글",15,ink);longComments.setTypeface(null,Typeface.BOLD);top.addView(longComments);
+  LinearLayout top=row();card.addView(top);longComments=label(UiText.t(R.string.ui_comments_3ae2d),15,ink);longComments.setTypeface(null,Typeface.BOLD);top.addView(longComments);
   commentCount=label("",13,muted);commentCount.setPadding(dp(7),0,0,0);top.addView(commentCount,new LinearLayout.LayoutParams(0,-2,1));
   TextView chevron=label("›",23,muted);chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);top.addView(chevron);
   LinearLayout next=row();next.setPadding(0,dp(6),0,0);card.addView(next);
   commentPreviewAvatar=avatar(25);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(25),dp(25));p.rightMargin=dp(8);
   next.addView(commentPreviewAvatar,p);commentPreviewAvatar.setVisibility(View.GONE);
-  commentPreview=label("댓글 보기",13,muted);commentPreview.setMaxLines(2);commentPreview.setEllipsize(TextUtils.TruncateAt.END);
+  commentPreview=label(UiText.t(R.string.ui_view_comments),13,muted);commentPreview.setMaxLines(2);commentPreview.setEllipsize(TextUtils.TruncateAt.END);
   next.addView(commentPreview,new LinearLayout.LayoutParams(0,-2,1));
  }
  private void shareVideo(){
@@ -350,7 +350,7 @@ public class MainActivity extends Activity {
    }
   }
   for(InfoItem pick:picks)labels.add(pick.getName());
-  PanelUi.menu(this,shortPlayback?"재생 목록":"재생 중 · 다음에 볼 영상",labels.toArray(new String[0]),0,n->{
+  PanelUi.menu(this,shortPlayback?UiText.t(R.string.ui_queue):UiText.t(R.string.ui_now_playing_up_next),labels.toArray(new String[0]),0,n->{
    if(n==0){openMini();return;}
    InfoItem pick=picks.get(n-1);
    if(shortPlayback&&shortQueue!=null&&shortQueue.contains(pick)){
@@ -420,8 +420,8 @@ public class MainActivity extends Activity {
   fullOverlay.addView(right,rightParams);
   fullLikes=label("—",13,ink);styleRailItem(fullLikes,RailIcon.HEART);
   right.addView(fullLikes,new LinearLayout.LayoutParams(dp(55),dp(55)));
-  shortComments=sideButton(right,"—","댓글 보기",RailIcon.COMMENT,this::showComments);
-   sideButton(right,"공유","쇼츠 공유",RailIcon.SHARE,this::shareVideo);
+  shortComments=sideButton(right,"—",UiText.t(R.string.ui_view_comments),RailIcon.COMMENT,this::showComments);
+   sideButton(right,UiText.t(R.string.ui_share_19143),UiText.t(R.string.ui_share_short),RailIcon.SHARE,this::shareVideo);
   shortProgress=new ShortScrubber(this,accent,this::seekShortAt);
   fullOverlay.addView(shortProgress,new FrameLayout.LayoutParams(-1,dp(60),Gravity.BOTTOM));
  }
@@ -440,12 +440,12 @@ public class MainActivity extends Activity {
   shortTop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xcf000000,0x26000000}));
   videoFrame.addView(shortTop,new FrameLayout.LayoutParams(-1,dp(54),Gravity.TOP));
   shortTop.setVisibility(View.GONE);shortTop.setElevation(dp(2));
-  shortAction(NavIcon.BACK,"뒤로가기",this::pauseAndShowList);
+  shortAction(NavIcon.BACK,UiText.t(R.string.ui_back),this::pauseAndShowList);
   TextView name=label("Shorts",21,ink);name.setTypeface(null,Typeface.BOLD);
   name.setPadding(dp(7),0,0,0);
   shortTop.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-  shortAction(NavIcon.SEARCH,"검색",this::openSearch);
-  shortAction(NavIcon.MORE,"동영상 옵션",this::showVideoOptions);
+  shortAction(NavIcon.SEARCH,UiText.t(R.string.ui_search),this::openSearch);
+  shortAction(NavIcon.MORE,UiText.t(R.string.ui_video_options_3d6a9),this::showVideoOptions);
   shortSignal=new FrameLayout(this);
   shortSignal.setBackground(shape(0xa6000000,32));shortSignal.setForegroundGravity(Gravity.FILL);
   shortSignal.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -509,29 +509,29 @@ public class MainActivity extends Activity {
   if(uploaded==null)return date;
   long days=java.time.temporal.ChronoUnit.DAYS.between(uploaded.offsetDateTime().toLocalDate(),java.time.LocalDate.now());
   if(days<0)return date;
-  if(days==0)return "오늘";
-  if(days<30)return days+"일 전";
-  if(days<365)return (days/30)+"개월 전";
-  return (days/365)+"년 전";
+  if(days==0)return UiText.t(R.string.ui_today);
+  if(days<30)return days+UiText.t(R.string.ui_days_ago);
+  if(days<365)return (days/30)+UiText.t(R.string.ui_months_ago);
+  return (days/365)+UiText.t(R.string.ui_years_ago);
  }
  private void showDetails(){
   if(current==null)return;
   long likes=current.getLikeCount(),views=current.getViewCount();String date=videoDate(current,true);
-  String meta=(views>=0?"조회수 "+WatchSocial.count(views)+"회\n":"")
-       +(likes>=0?"좋아요 "+WatchSocial.count(likes)+"개\n":"")+date;
+  String meta=(views>=0?UiText.t(R.string.ui_views_fc950)+WatchSocial.count(views)+UiText.t(R.string.ui_views_n):"")
+       +(likes>=0?UiText.t(R.string.ui_likes)+WatchSocial.count(likes)+UiText.t(R.string.ui_items_n):"")+date;
   PanelUi.show(this,new AlertDialog.Builder(this).setTitle(displayTitle(current))
        .setMessage(meta+"\n\n"+WatchSocial.plain(current.getDescription()))
-       .setPositiveButton("닫기",null).setOnDismissListener(d->restorePlaybackBars()));
+       .setPositiveButton(UiText.t(R.string.ui_close),null).setOnDismissListener(d->restorePlaybackBars()));
  }
  private void fillSocial(StreamInfo i){
   long likes=i.getLikeCount(),views=i.getViewCount();
-  String like=likes>=0?"좋아요 "+WatchSocial.count(likes)+"개":"공개 좋아요 수 없음";
+  String like=likes>=0?UiText.t(R.string.ui_likes)+WatchSocial.count(likes)+UiText.t(R.string.ui_items_712bf):UiText.t(R.string.ui_public_like_count_unavailable);
   likePill.setText(likes>=0?WatchSocial.compact(likes):"—");likePill.setContentDescription(like);
   String date=videoDate(i,false);
-  stats.setText((views>=0?"조회수 "+WatchSocial.compact(views)+"회":"")+(date.isEmpty()?"":(views>=0?"  ·  ":"")+date));
+  stats.setText((views>=0?UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(views)+UiText.t(R.string.ui_views):"")+(date.isEmpty()?"":(views>=0?"  ·  ":"")+date));
   fullTitle.setText(displayTitle(i));showCreator(i);
   fullLikes.setText(likes>=0?WatchSocial.compact(likes):"—");fullLikes.setContentDescription(like);
-  if(isLive(i)){longComments.setText("실시간 채팅");commentPreview.setText("채팅 보기");}else requestCommentCount();
+  if(isLive(i)){longComments.setText(UiText.t(R.string.ui_live_chat));commentPreview.setText(UiText.t(R.string.ui_view_chat));}else requestCommentCount();
  }
  private void requestCommentCount(){
   if(commentCountJob!=null)commentCountJob.cancel(true);
@@ -543,9 +543,9 @@ public class MainActivity extends Activity {
      if(isDestroyed()||ticket!=series||!Objects.equals(currentUrl,url))return;
      int n=data.getCommentsCount();boolean closed=data.isCommentsDisabled();
      String number=closed||n<0?"":WatchSocial.compact(n);
-     shortComments.setText(number.isEmpty()?"댓글":number);
-     shortComments.setContentDescription(closed?"댓글이 꺼져 있음":n<0?"댓글 보기":"댓글 "+WatchSocial.count(n)+"개 보기");
-     commentCount.setText(number);commentPreview.setText(closed?"댓글이 꺼져 있어":n==0?"아직 댓글이 없어":"댓글 보기");
+     shortComments.setText(number.isEmpty()?UiText.t(R.string.ui_comments_3ae2d):number);
+     shortComments.setContentDescription(closed?UiText.t(R.string.ui_comments_disabled):n<0?UiText.t(R.string.ui_view_comments):UiText.t(R.string.ui_comments)+WatchSocial.count(n)+UiText.t(R.string.ui_items));
+     commentCount.setText(number);commentPreview.setText(closed?UiText.t(R.string.ui_comments_are_disabled):n==0?UiText.t(R.string.ui_no_comments_yet):UiText.t(R.string.ui_view_comments));
      if(closed||shortPlayback)return;
      for(var entry:data.getRelatedItems()){
       String body=WatchSocial.plain(entry.getCommentText()).trim().replaceAll("\\s+"," ");
@@ -560,7 +560,7 @@ public class MainActivity extends Activity {
  }
  private void showComments(){
   if(commentSheet!=null)return;
-  if(current==null||currentUrl==null){Toast.makeText(this,"영상이 준비되면 댓글을 볼 수 있어.",Toast.LENGTH_SHORT).show();return;}
+  if(current==null||currentUrl==null){Toast.makeText(this,UiText.t(R.string.ui_comments_are_available_once_the_video_loads),Toast.LENGTH_SHORT).show();return;}
   sheetHeight=Math.min(dp(570),Math.round(scene.getHeight()*.58f));
   if(sheetHeight<=0)sheetHeight=dp(420);
   commentSheet=isLive(current)
@@ -581,14 +581,14 @@ public class MainActivity extends Activity {
   if(current==null)return;
   List<String> labels=new ArrayList<>();
   List<Runnable> actions=new ArrayList<>();
-  labels.add("다운로드");actions.add(this::download);
+  labels.add(UiText.t(R.string.ui_download));actions.add(this::download);
   if(!isLive(current)&&AudioTracks.choices(current).size()>1){
-   labels.add("음성 트랙");actions.add(this::showAudioOptions);
+   labels.add(UiText.t(R.string.ui_audio_tracks));actions.add(this::showAudioOptions);
   }
-   labels.add("영상 정보");actions.add(this::showDetails);
-  labels.add("작게 보기");actions.add(()->setFull(false));
-  labels.add("설정");actions.add(this::openSettings);
-  PanelUi.menu(this,"영상 옵션",labels.toArray(new String[0]),-1,n->actions.get(n).run(),this::restorePlaybackBars);
+   labels.add(UiText.t(R.string.ui_video_details));actions.add(this::showDetails);
+  labels.add(UiText.t(R.string.ui_minimize));actions.add(()->setFull(false));
+  labels.add(UiText.t(R.string.ui_settings));actions.add(this::openSettings);
+  PanelUi.menu(this,UiText.t(R.string.ui_video_options),labels.toArray(new String[0]),-1,n->actions.get(n).run(),this::restorePlaybackBars);
  }
  private boolean unobstructedFullscreen(){
   return watching&&full&&!isInPictureInPictureMode()&&settingsPage==null&&commentSheet==null&&searchOverlay==null;
@@ -607,7 +607,7 @@ public class MainActivity extends Activity {
    AudioStream track=choices.get(i);labels[i]=AudioTracks.label(track);
    if(AudioTracks.key(track).equals(audioTrackKey))check=i;
   }
-  PanelUi.menu(this,"음성 트랙",labels,check,n->{
+  PanelUi.menu(this,UiText.t(R.string.ui_audio_tracks),labels,check,n->{
    if(series!=ticket||!watching)return;
    String key=AudioTracks.key(choices.get(n));
    if(!key.equals(audioTrackKey)){audioTrackKey=key;startCurrent(true);}
@@ -676,8 +676,8 @@ public class MainActivity extends Activity {
   topics.removeAllViews();results.removeAllViews();scroll.scrollTo(0,0);
   refreshNav();
   if(tab==LIBRARY){library(false);return;}
-  query.setHint(tab==SHORTS?"쇼츠 검색":tab==MUSIC?"음악 검색":"YouTube 검색");
-  String[] items=tab==SHORTS?new String[]{"추천 쇼츠","반려동물","먹거리","게임"}:tab==MUSIC?new String[]{"추천 음악","K-POP","재즈","게임 OST"}:new String[]{"전체","게임","음악","반려동물","요리","과학"};
+  query.setHint(tab==SHORTS?UiText.t(R.string.ui_search_shorts):tab==MUSIC?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_youtube));
+  String[] items=tab==SHORTS?new String[]{UiText.t(R.string.ui_recommended_shorts),UiText.t(R.string.ui_pets),UiText.t(R.string.ui_food),UiText.t(R.string.ui_gaming)}:tab==MUSIC?new String[]{UiText.t(R.string.ui_recommended_music),"K-POP",UiText.t(R.string.ui_jazz),UiText.t(R.string.ui_game_ost)}:new String[]{UiText.t(R.string.ui_all),UiText.t(R.string.ui_gaming),UiText.t(R.string.ui_music),UiText.t(R.string.ui_pets),UiText.t(R.string.ui_cooking),UiText.t(R.string.ui_science)};
   for(int i=0;i<items.length;i++){final String topic=items[i];final boolean first=i==0;button(topics,topic,()->{
    if(first){loadLanding(false);return;}
    String term=topic;
@@ -691,7 +691,7 @@ public class MainActivity extends Activity {
   if(!valid(token))return;
   if(shortsAutoplayRequest==token)shortsAutoplayRequest=-1;
   status.setText(text);
-  LinearLayout line=row();results.addView(line);button(line,"다시 시도",retry,false);
+  LinearLayout line=row();results.addView(line);button(line,UiText.t(R.string.ui_try_again),retry,false);
  }
  private void loadLanding(boolean reuse){loadLanding(reuse,false);}
  private void loadLanding(boolean reuse,boolean pulled){loadLanding(reuse,pulled,false);}
@@ -699,7 +699,7 @@ public class MainActivity extends Activity {
   long token=++request;int mode=tab;
   shortsAutoplayRequest=autoplayShorts&&mode==SHORTS?token:-1;
   landingRequest=token;landingMode=mode;
-  startFeed(mode==SHORTS?"쇼츠 불러오는 중…":mode==MUSIC?"음악 불러오는 중…":"홈 영상 불러오는 중…");
+  startFeed(mode==SHORTS?UiText.t(R.string.ui_loading_shorts):mode==MUSIC?UiText.t(R.string.ui_loading_music):UiText.t(R.string.ui_loading_home_videos));
   if(mode==HOME){loadHome(token,reuse);return;}
   if(mode==MUSIC){loadMusic(token,reuse,pulled);return;}
   if(reuse&&!cachedShorts.isEmpty()){landingResult(mode,new ArrayList<>(cachedShorts));return;}
@@ -717,11 +717,11 @@ public class MainActivity extends Activity {
      if(!data.isEmpty()){
       cachedShorts.clear();cachedShorts.addAll(data);lastLandingAt=SystemClock.elapsedRealtime();
      }
-     if(cachedShorts.isEmpty()){failed(token,"목록을 불러오지 못했어.",()->loadLanding(false));return;}
+     if(cachedShorts.isEmpty()){failed(token,UiText.t(R.string.ui_couldn_t_load_the_list),()->loadLanding(false));return;}
      landingResult(mode,new ArrayList<>(cachedShorts));
   }));
  }
- private static final String[] MUSIC_TERMS={"K-POP 인기 뮤직비디오","한국 발라드 뮤직비디오","재즈 연주 모음","게임 OST 공식 사운드트랙","팝송 공식 뮤직비디오"};
+ private static String[] musicTerms(){return new String[]{UiText.t(R.string.ui_popular_k_pop_music_videos),UiText.t(R.string.ui_korean_ballad_music_videos),UiText.t(R.string.ui_jazz_performances),UiText.t(R.string.ui_official_game_soundtracks),UiText.t(R.string.ui_official_pop_music_videos)};}
  private static final class MusicLane {
   final String term,filter;
   final List<InfoItem> items;
@@ -742,11 +742,12 @@ public class MainActivity extends Activity {
  private void loadMusic(long ticket,boolean reuse,boolean pulled){
   if(reuse&&!musicCache.isEmpty()){showMusic();return;}
   List<CompletableFuture<MusicLane>> jobs=new ArrayList<>();
-  List<String> terms=new ArrayList<>(Arrays.asList(MUSIC_TERMS));
+  String[] baseTerms=musicTerms();
+  List<String> terms=new ArrayList<>(Arrays.asList(baseTerms));
   if(pulled){
-   Collections.addAll(terms,"\ucd5c\uc2e0 \uc2e0\uace1 \ubba4\uc9c1\ube44\ub514\uc624","\uc778\ub514 \uc74c\uc545","\ud55c\uad6d R&B \uc74c\uc545","\ud53c\uc544\ub178 \uc5f0\uc8fc","\uc601\ud654 OST","\uc2e0\uace1 \ub77c\uc774\ube0c \ubb34\ub300");
+   Collections.addAll(terms,UiText.t(R.string.ui_latest_music_videos),UiText.t(R.string.ui_indie_music),UiText.t(R.string.ui_korean_r_b_music),UiText.t(R.string.ui_piano_performances),UiText.t(R.string.ui_movie_soundtracks),UiText.t(R.string.ui_new_music_live_performances));
    Collections.shuffle(terms);
-   terms=new ArrayList<>(terms.subList(0,MUSIC_TERMS.length));
+   terms=new ArrayList<>(terms.subList(0,baseTerms.length));
   }
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    MusicLane lane=musicLane(term,"music_videos");
@@ -760,7 +761,7 @@ public class MainActivity extends Activity {
   },discoveryIO));
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
    if(!valid(ticket))return;
-   if(error!=null){failed(ticket,"추천 음악을 불러오지 못했어.",()->loadLanding(false));return;}
+   if(error!=null){failed(ticket,UiText.t(R.string.ui_couldn_t_load_music_recommendations),()->loadLanding(false));return;}
    List<List<InfoItem>> lanes=new ArrayList<>();
    ArrayDeque<MusicLane> nextPages=new ArrayDeque<>();boolean general=false;
    for(var job:jobs){
@@ -775,12 +776,12 @@ public class MainActivity extends Activity {
    if(!fresh.isEmpty()){
     musicCache.clear();musicCache.addAll(fresh);musicPages.clear();musicPages.addAll(nextPages);musicUsedGeneral=general;
    }
-   if(musicCache.isEmpty())failed(ticket,"추천 음악을 불러오지 못했어.",()->loadLanding(false));
+   if(musicCache.isEmpty())failed(ticket,UiText.t(R.string.ui_couldn_t_load_music_recommendations),()->loadLanding(false));
    else showMusic();
   }));
  }
  private void showMusic(){
-  status.setText(musicUsedGeneral?"추천 음악 · 일반 동영상 포함":"추천 음악");
+  status.setText(musicUsedGeneral?UiText.t(R.string.ui_recommended_music_includes_videos):UiText.t(R.string.ui_recommended_music));
   renderMusicBatch(0,0);
  }
  private void renderMusicBatch(int first,int emptyPages){
@@ -887,12 +888,12 @@ public class MainActivity extends Activity {
     homeUnshown.clear();homeUnshown.addAll(rest);
     homePages.clear();homePages.putAll(pages);lastLandingAt=SystemClock.elapsedRealtime();
    }
-   if(cachedHome.isEmpty())failed(token,"추천 영상을 불러오지 못했어.",()->loadLanding(false));
+   if(cachedHome.isEmpty())failed(token,UiText.t(R.string.ui_couldn_t_load_recommendations),()->loadLanding(false));
    else showHomeList(token);
   }));
  }
  private void showHomeList(long token){
-  status.setText("추천 영상 · 주제별");
+  status.setText(UiText.t(R.string.ui_recommended_videos_by_topic));
   addFollowHome();
   render(results,cachedHome,null,false,true);
   appendHomePages(0);
@@ -965,14 +966,14 @@ public class MainActivity extends Activity {
   void consider(boolean swipe){
    if(!alive()||loading||!viewport.isShown()||drawer!=null||settingsPage!=null||commentSheet!=null||!nearEnd(viewport)
        ||error&&(!swipe||SystemClock.elapsedRealtime()<retryAfter))return;
-   loading=true;error=false;marker.setText("다음 영상 불러오는 중…");marker.setVisibility(View.VISIBLE);
+   loading=true;error=false;marker.setText(UiText.t(R.string.ui_loading_next_video));marker.setVisibility(View.VISIBLE);
    requestNext.accept(this);
   }
   void remove(){list.removeView(marker);}
   void failed(){
    if(!alive())return;
    loading=false;error=true;retryAfter=SystemClock.elapsedRealtime()+1000;
-   marker.setText("불러오지 못했어. 다시 쓸어 올려 줘.");
+   marker.setText(UiText.t(R.string.ui_couldn_t_load_swipe_up_to_retry));
   }
  }
  private static String videoKey(InfoItem item){
@@ -1003,29 +1004,29 @@ public class MainActivity extends Activity {
   LinearLayout title=row();title.setPadding(dp(9),0,0,0);
   TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);
   title.addView(brand,new LinearLayout.LayoutParams(0,dp(49),1));brand.setGravity(Gravity.CENTER_VERTICAL);
-  title.addView(topIcon(NavIcon.CLOSE,"메뉴 닫기",this::closeDrawer),new LinearLayout.LayoutParams(dp(45),dp(45)));
+  title.addView(topIcon(NavIcon.CLOSE,UiText.t(R.string.ui_close_menu),this::closeDrawer),new LinearLayout.LayoutParams(dp(45),dp(45)));
   panelView.addView(title);
   ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
   panelView.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout links=column();scroll.addView(links);
-  drawerGroup(links,"바로가기");
-  drawerLink(links,0,"홈",tab==HOME&&!browsingLive&&!browsingHype&&!browsingFollows&&!channelOpen,()->selectTab(HOME));
-  drawerLink(links,1,"쇼츠",tab==SHORTS,this::tapShortsTab);
-  drawerLink(links,2,"뮤직",tab==MUSIC,()->selectTab(MUSIC));
-  drawerGroup(links,"둘러보기");
-  drawerLink(links,NavIcon.FOLLOWS,"구독 영상",browsingFollows,this::openFollows);
-  drawerLink(links,NavIcon.GAME,"게임",false,()->openBrowse("게임"));
-  drawerLink(links,NavIcon.FILM,"영화 및 쇼",false,()->openBrowse("영화 예고"));
-  drawerLink(links,NavIcon.PODCAST,"팟캐스트",false,()->openBrowse("한국 팟캐스트"));
-  drawerLink(links,NavIcon.HYPE,"하이프 순위",browsingHype,this::openHype);
-  drawerLink(links,NavIcon.LIVE,"라이브 전체보기",browsingLive,()->openLive(null));
-  drawerGroup(links,"보관함");
-  drawerLink(links,NavIcon.HISTORY,"시청 기록",false,()->selectTab(LIBRARY));
-  drawerLink(links,NavIcon.DOWNLOAD,"다운로드",false,()->{selectTab(LIBRARY);library(true);});
+  drawerGroup(links,UiText.t(R.string.ui_open));
+  drawerLink(links,0,UiText.t(R.string.ui_home),tab==HOME&&!browsingLive&&!browsingHype&&!browsingFollows&&!channelOpen,()->selectTab(HOME));
+  drawerLink(links,1,UiText.t(R.string.ui_shorts_e9096),tab==SHORTS,this::tapShortsTab);
+  drawerLink(links,2,UiText.t(R.string.ui_music_9dc3a),tab==MUSIC,()->selectTab(MUSIC));
+  drawerGroup(links,UiText.t(R.string.ui_explore));
+  drawerLink(links,NavIcon.FOLLOWS,UiText.t(R.string.ui_subscription_videos),browsingFollows,this::openFollows);
+  drawerLink(links,NavIcon.GAME,UiText.t(R.string.ui_gaming),false,()->openBrowse(UiText.t(R.string.ui_gaming)));
+  drawerLink(links,NavIcon.FILM,UiText.t(R.string.ui_movies_shows),false,()->openBrowse(UiText.t(R.string.ui_movie_trailers)));
+  drawerLink(links,NavIcon.PODCAST,UiText.t(R.string.ui_podcasts),false,()->openBrowse(UiText.t(R.string.ui_korean_podcasts)));
+  drawerLink(links,NavIcon.HYPE,UiText.t(R.string.ui_hype_rankings),browsingHype,this::openHype);
+  drawerLink(links,NavIcon.LIVE,UiText.t(R.string.ui_all_live_streams),browsingLive,()->openLive(null));
+  drawerGroup(links,UiText.t(R.string.ui_library));
+  drawerLink(links,NavIcon.HISTORY,UiText.t(R.string.ui_watch_history),false,()->selectTab(LIBRARY));
+  drawerLink(links,NavIcon.DOWNLOAD,UiText.t(R.string.ui_download),false,()->{selectTab(LIBRARY);library(true);});
   View divider=new View(this);divider.setBackgroundColor(0xff37343e);
   panelView.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
   LinearLayout footer=row();footer.setPadding(dp(4),dp(5),0,0);panelView.addView(footer);
-  footer.addView(topIcon(NavIcon.SETTINGS,"설정",()->{closeDrawer();openSettings();}),
+  footer.addView(topIcon(NavIcon.SETTINGS,UiText.t(R.string.ui_settings),()->{closeDrawer();openSettings();}),
       new LinearLayout.LayoutParams(dp(48),dp(48)));
   drawer=cover;scene.addView(cover,new FrameLayout.LayoutParams(-1,-1));panelView.requestApplyInsets();
   panelView.setTranslationX(-dp(width));panelView.animate().translationX(0).setDuration(190).start();
@@ -1048,32 +1049,32 @@ public class MainActivity extends Activity {
  private static final int FOLLOW_NOTICE_REQUEST=902;
  private void openFollows(){
   followFeedDirty=false;long token=++request;channelOpen=false;browsingHype=false;browsingLive=false;browsingFollows=true;tab=HOME;
-  hideKeyboard();query.setText("");startFeed("구독한 채널의 영상만 모아보기");topics.removeAllViews();
+  hideKeyboard();query.setText("");startFeed(UiText.t(R.string.ui_only_videos_from_subscribed_channels));topics.removeAllViews();
   List<FollowStore.Channel> channels=FollowStore.all(this);
-  button(topics,"새로고침",this::openFollows,false);
-  button(topics,FollowStore.alerts(this)&&FollowJob.permitted(this)?"새 영상 알림 켜짐":"새 영상 알림",this::toggleFollowAlerts,false);
+  button(topics,UiText.t(R.string.ui_refresh),this::openFollows,false);
+  button(topics,FollowStore.alerts(this)&&FollowJob.permitted(this)?UiText.t(R.string.ui_new_video_notifications_on):UiText.t(R.string.ui_new_video_notifications),this::toggleFollowAlerts,false);
   if(channels.isEmpty()){
-   followHeading(results,"아직 구독한 채널이 없어");
-   TextView note=label("영상의 채널 프로필을 눌러 채널로 이동한 뒤 ‘구독’을 누르면 여기에 새 영상이 모여.",14,muted);
+   followHeading(results,UiText.t(R.string.ui_no_subscriptions_yet));
+   TextView note=label(UiText.t(R.string.ui_open_a_video_s_channel_profile_and_tap_subscribe_to_see_new_video),14,muted);
    note.setPadding(dp(14),0,dp(14),dp(10));results.addView(note);return;
   }
   HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
   LinearLayout bar=row();strip.addView(bar);results.addView(strip);
   for(var ch:channels)button(bar,ch.name,()->openChannel(ch.url(),ch.name),false);
   LinearLayout listing=column();results.addView(listing);
-  followHeading(listing,"새 영상 불러오는 중…");
+  followHeading(listing,UiText.t(R.string.ui_loading_new_videos));
   discoveryIO.submit(()->{
    try{
     List<FollowFeed.Post> posts=FollowFeed.latest(channels);
     ui.post(()->{
      if(!valid(token)||!browsingFollows||listing.getParent()!=results)return;
      listing.removeAllViews();
-     if(posts.isEmpty()){followHeading(listing,"공개된 새 영상이 없어");return;}
+     if(posts.isEmpty()){followHeading(listing,UiText.t(R.string.ui_no_new_public_videos));return;}
      showFollowBatch(listing,posts,0,followReel(posts));
     });
    }catch(Exception e){ui.post(()->{
     if(!valid(token)||listing.getParent()!=results)return;
-    listing.removeAllViews();followHeading(listing,"구독 채널 영상을 불러오지 못했어");
+    listing.removeAllViews();followHeading(listing,UiText.t(R.string.ui_couldn_t_load_subscription_videos));
    });}
   });
  }
@@ -1088,13 +1089,13 @@ public class MainActivity extends Activity {
  }
  private void enableFollowAlerts(){
   if(!FollowJob.permitted(this)){
-   Toast.makeText(this,"Android 앱 설정에서 알림을 허용해 줘.",Toast.LENGTH_LONG).show();
+   Toast.makeText(this,UiText.t(R.string.ui_allow_notifications_in_android_app_settings),Toast.LENGTH_LONG).show();
    try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}
    catch(ActivityNotFoundException ignored){}
    return;
   }
   FollowStore.setAlerts(this,true);FollowJob.schedule(this);
-  Toast.makeText(this,"알림을 켰어. 새 영상은 백그라운드에서 주기적으로 확인해.",Toast.LENGTH_SHORT).show();
+  Toast.makeText(this,UiText.t(R.string.ui_notifications_enabled_new_videos_are_checked_periodically_in_the),Toast.LENGTH_SHORT).show();
   if(browsingFollows)openFollows();
  }
  @Override public void onRequestPermissionsResult(int code,String[] perms,int[] grants){
@@ -1118,7 +1119,7 @@ public class MainActivity extends Activity {
  }
  private void followCard(LinearLayout dest,FollowFeed.Post post,List<InfoItem> reel){
   long days=Math.max(0,(System.currentTimeMillis()-post.published)/86400000L);
-  String sub=post.channel+"  ·  "+(days==0?"오늘":days+"일 전")+(post.shorts?"  ·  쇼츠":"");
+  String sub=post.channel+"  ·  "+(days==0?UiText.t(R.string.ui_today):days+UiText.t(R.string.ui_days_ago))+(post.shorts?UiText.t(R.string.ui_shorts_7f690):"");
   addCard(dest,post.title,sub,post.art(),"",false,false,()->{
    if(post.shorts)for(int i=0;i<reel.size();i++)if(sameVideo(reel.get(i).getUrl(),post.url())){open(post.url(),false,reel,i);return;}
    open(post.url(),false,null,-1);
@@ -1139,9 +1140,9 @@ public class MainActivity extends Activity {
     if(posts.isEmpty())return;
     ui.post(()->{
      if(isDestroyed()||panel.getParent()!=results)return;
-     LinearLayout line=row();panel.addView(line);TextView header=label("구독 채널 새 영상",17,ink);
+     LinearLayout line=row();panel.addView(line);TextView header=label(UiText.t(R.string.ui_new_subscription_videos),17,ink);
      header.setTypeface(null,Typeface.BOLD);header.setPadding(dp(14),0,0,0);
-     line.addView(header,new LinearLayout.LayoutParams(0,-2,1));button(line,"구독 영상",this::openFollows,false);
+     line.addView(header,new LinearLayout.LayoutParams(0,-2,1));button(line,UiText.t(R.string.ui_subscription_videos),this::openFollows,false);
      List<InfoItem> reel=followReel(posts);
      for(int i=0;i<Math.min(posts.size(),4);i++)followCard(panel,posts.get(i),reel);
     });
@@ -1160,7 +1161,7 @@ public class MainActivity extends Activity {
     }
     final List<InfoItem> picked=suggestions;
     if(!picked.isEmpty())ui.post(()->{
-     if(!isDestroyed()&&panel.getParent()==results){followHeading(panel,"구독 영상과 비슷한 추천");render(panel,picked,null,false,false);}
+     if(!isDestroyed()&&panel.getParent()==results){followHeading(panel,UiText.t(R.string.ui_similar_to_your_subscriptions));render(panel,picked,null,false,false);}
     });
    }catch(Exception ignored){}
   });
@@ -1169,7 +1170,7 @@ public class MainActivity extends Activity {
   long ticket=++request;
   Locale locale=ContentLocale.current();
   browsingHype=true;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();query.setText("");
-  startFeed("공식 하이프 순위를 불러오고 있어…");topics.removeAllViews();
+  startFeed(UiText.t(R.string.ui_loading_official_hype_ranking));topics.removeAllViews();
   discoveryIO.submit(()->{
    try{
     HypeChart.Listing chart=HypeChart.load(locale);
@@ -1177,23 +1178,23 @@ public class MainActivity extends Activity {
    }catch(Exception ignored){
     ui.post(()->{
      if(!valid(ticket)||!browsingHype)return;
-     status.setText("이 지역의 공식 하이프 순위를 불러오지 못했어.");
+     status.setText(UiText.t(R.string.ui_couldn_t_load_official_hype_rankings_for_this_region));
      LinearLayout actions=row();results.addView(actions);
-     button(actions,"다시 시도",this::openHype,false);
-     button(actions,"유튜브에서 보기",()->openHypeOfficial(locale),false);
+     button(actions,UiText.t(R.string.ui_try_again),this::openHype,false);
+     button(actions,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
     });
    }
   });
  }
  private void openHypeOfficial(Locale locale){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(HypeChart.official(locale))));}
-  catch(ActivityNotFoundException e){Toast.makeText(this,"유튜브 페이지를 열 앱이 없어.",Toast.LENGTH_SHORT).show();}
+  catch(ActivityNotFoundException e){Toast.makeText(this,UiText.t(R.string.ui_no_app_available_to_open_youtube),Toast.LENGTH_SHORT).show();}
  }
  private void renderHype(HypeChart.Listing listing,int page,Locale locale){
   List<HypeChart.Row> chart=listing.rows;
   if(!browsingHype)return;
   results.removeAllViews();topics.removeAllViews();feedY=0;scroll.scrollTo(0,0);
-  status.setText((listing.name.isEmpty()?"공식 하이프 순위":listing.name)+(chart.size()==100?"":" · "+chart.size()+"개 확인"));
+  status.setText((listing.name.isEmpty()?UiText.t(R.string.ui_official_hype_ranking):listing.name)+(chart.size()==100?"":" · "+chart.size()+UiText.t(R.string.ui_found)));
   for(int i=0;i<4;i++){
    final int target=i,from=1+i*25,to=(i+1)*25;
    if(chart.stream().noneMatch(x->x.rank>=from&&x.rank<=to))continue;
@@ -1201,11 +1202,11 @@ public class MainActivity extends Activity {
    if(i==page){b.setTextColor(accent);b.setSelected(true);}
   }
   LinearLayout toolbar=row();toolbar.setPadding(dp(8),0,dp(8),dp(5));results.addView(toolbar);
-  button(toolbar,"새로고침",this::openHype,false);
-  button(toolbar,"유튜브에서 보기",()->openHypeOfficial(locale),false);
+  button(toolbar,UiText.t(R.string.ui_refresh),this::openHype,false);
+  button(toolbar,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
   for(HypeChart.Row entry:chart){
    if(entry.rank<=page*25||entry.rank>(page+1)*25)continue;
-   addCard(results,entry.rank+"위  "+entry.title,entry.channel,entry.art(),entry.duration,false,false,
+   addCard(results,entry.rank+UiText.t(R.string.ui_text)+entry.title,entry.channel,entry.art(),entry.duration,false,false,
        ()->open(entry.url(),false,null,-1));
   }
  }
@@ -1218,31 +1219,30 @@ public class MainActivity extends Activity {
   root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
   scene.addView(page,new FrameLayout.LayoutParams(-1,-1));page.requestFocus();
   restorePlaybackBars();
-  LinearLayout top=row();top.setPadding(dp(12),dp(4),dp(16),dp(4));
-  ImageButton back=new ImageButton(this);back.setContentDescription("설정에서 뒤로가기");
+  LinearLayout top=row();top.setPadding(dp(12),dp(5),dp(16),dp(5));
+  ImageButton back=new ImageButton(this);back.setContentDescription(UiText.t(R.string.ui_back_from_settings));
   back.setScaleType(ImageView.ScaleType.FIT_CENTER);back.setPadding(dp(12),dp(12),dp(12),dp(12));
-  back.setBackground(shape(panel,23));back.setImageDrawable(new NavIcon(NavIcon.BACK,ink));
+  back.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),null,shape(Color.WHITE,20)));back.setImageDrawable(new NavIcon(NavIcon.BACK,ink));
   back.setOnClickListener(v->closeSettings());top.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-  TextView title=label("설정",23,ink);title.setTypeface(null,Typeface.BOLD);title.setPadding(dp(13),0,0,0);
+  TextView title=label(UiText.t(R.string.ui_settings),23,ink);title.setTypeface(null,Typeface.BOLD);title.setPadding(dp(9),0,0,0);
   top.addView(title);page.addView(top);
-  ScrollView scroll=new ScrollView(this);LinearLayout body=column();body.setPadding(dp(16),dp(4),dp(16),dp(24));
+  ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout body=column();body.setPadding(dp(18),dp(5),dp(18),dp(28));
   scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-  settingsSection(body,"영상");
+  LinearLayout playback=settingsSection(body,UiText.t(R.string.ui_playback));
   final TextView[] video={null};
-  video[0]=settingsRow(body,"기본 영상 화질",VideoModes.LABELS[selected],()->{
-   PanelUi.menu(this,"기본 영상 화질",VideoModes.LABELS,selected,next->{
+  video[0]=settingsRow(playback,NavIcon.FILM,UiText.t(R.string.ui_default_video_quality),VideoModes.labels()[selected],()->{
+   PanelUi.menu(this,UiText.t(R.string.ui_default_video_quality),VideoModes.labels(),selected,next->{
     if(next==selected)return;
     selected=next;getPreferences(0).edit().putInt("video_quality_mode",next).apply();
-    video[0].setText(VideoModes.LABELS[next]);
+    video[0].setText(VideoModes.labels()[next]);
     if(watching&&current!=null&&!playingMusic&&!isLive(current))startCurrent(true);
    },null);
   });
-  settingsSection(body,"쇼츠");
   final TextView[] end={null};
-  end[0]=settingsRow(body,"재생이 끝나면",SHORT_END[shortRepeat?0:1],()->{
-   PanelUi.menu(this,"쇼츠 재생이 끝나면",SHORT_END,shortRepeat?0:1,next->{
+  end[0]=settingsRow(playback,1,UiText.t(R.string.ui_when_a_short_ends),shortEndLabels()[shortRepeat?0:1],()->{
+   PanelUi.menu(this,UiText.t(R.string.ui_when_a_short_ends),shortEndLabels(),shortRepeat?0:1,next->{
     shortRepeat=next==0;getPreferences(0).edit().putBoolean("short_repeat",shortRepeat).apply();
-    end[0].setText(SHORT_END[next]);
+    end[0].setText(shortEndLabels()[next]);
     var p=PlaybackService.player;
     if(watching&&shortPlayback&&changedPlayback&&p!=null){
      p.setRepeatMode(shortRepeat?androidx.media3.common.Player.REPEAT_MODE_ONE:androidx.media3.common.Player.REPEAT_MODE_OFF);
@@ -1250,40 +1250,61 @@ public class MainActivity extends Activity {
     }
    },null);
   });
-  settingsSection(body,"뮤직");
-  settingsRow(body,"음질","자동 최고 · 재생 화면에 현재 음질 표시",null);
-  settingsSection(body,"데이터");
-  final TextView[] translation={null};
-  translation[0]=settingsRow(body,"댓글 자동 번역",CommentTranslation.enabled(this)?"켜짐 · Nano 우선 / ML Kit 대체":"꺼짐",()->{
-   boolean next=!CommentTranslation.enabled(this);
-   CommentTranslation.setEnabled(this,next);
-   translation[0].setText(next?"켜짐 · Nano 우선 / ML Kit 대체":"꺼짐");
-  });
-  settingsRow(body,"시청 기록 지우기","다운로드한 파일은 그대로 유지",()->PanelUi.show(this,
-   new AlertDialog.Builder(this).setTitle("시청 기록 지우기").setMessage("이 앱의 시청 기록만 지울까?")
-    .setNegativeButton("취소",null).setPositiveButton("지우기",(d,w)->{
+  settingsRow(playback,NavIcon.AUDIO,UiText.t(R.string.ui_audio_quality),UiText.t(R.string.ui_auto_best_quality_shown_during_playback),null);
+  LinearLayout language=settingsSection(body,UiText.t(R.string.ui_language_translation));
+  settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_app_language),UiText.languageName()+" · "+UiText.t(R.string.ui_follow_system_language),null);
+  settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_translation_language),CommentTranslation.targetName(this)+" · "+UiText.t(R.string.ui_follow_system_language),null);
+  settingsToggle(language,NavIcon.QUEUE,UiText.t(R.string.ui_auto_translate_comments),"Gemini Nano / ML Kit",CommentTranslation.enabled(this),on->CommentTranslation.setEnabled(this,on));
+  LinearLayout data=settingsSection(body,UiText.t(R.string.ui_data));
+  settingsRow(data,NavIcon.HISTORY,UiText.t(R.string.ui_clear_watch_history),UiText.t(R.string.ui_downloaded_files_are_kept),()->PanelUi.show(this,
+   new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_clear_watch_history)).setMessage(UiText.t(R.string.ui_clear_only_this_app_s_watch_history))
+    .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_clear),(d,w)->{
      getPreferences(0).edit().remove("history").apply();
      if(!watching&&tab==LIBRARY)library(false);
-     Toast.makeText(this,"시청 기록을 지웠어.",Toast.LENGTH_SHORT).show();
+     Toast.makeText(this,UiText.t(R.string.ui_watch_history_cleared),Toast.LENGTH_SHORT).show();
     })));
-  settingsSection(body,"앱 정보");
-  settingsRow(body,"앱 업데이트","GitHub 릴리스 확인",()->PrivateUpdates.show(this));
+  LinearLayout about=settingsSection(body,UiText.t(R.string.ui_about));
+  settingsRow(about,NavIcon.DOWNLOAD,UiText.t(R.string.ui_app_update),UiText.t(R.string.ui_check_github_releases),()->PrivateUpdates.show(this));
+  String version="";
+  try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+  settingsRow(about,NavIcon.SETTINGS,UiText.t(R.string.ui_app_version),version,null);
  }
- private void settingsSection(LinearLayout body,String name){
-  TextView title=label(name,13,muted);title.setTypeface(null,Typeface.BOLD);
-  title.setPadding(dp(6),dp(15),0,dp(7));body.addView(title);
+ private LinearLayout settingsSection(LinearLayout body,String name){
+  TextView title=label(name,13,muted);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  title.setPadding(dp(3),dp(17),0,dp(9));body.addView(title);
+  LinearLayout group=column();group.setBackground(shape(0xff1c1c1c,16));group.setClipToOutline(true);
+  body.addView(group,new LinearLayout.LayoutParams(-1,-2));return group;
  }
- private TextView settingsRow(LinearLayout body,String name,String value,Runnable click){
-  LinearLayout card=row();card.setPadding(dp(15),dp(10),dp(13),dp(10));card.setMinimumHeight(dp(68));
-  card.setBackground(PanelUi.card(this));body.addView(card,new LinearLayout.LayoutParams(-1,-2));
-  LinearLayout text=column();card.addView(text,new LinearLayout.LayoutParams(0,-2,1));
-  TextView title=label(name,16,ink);title.setTypeface(null,Typeface.BOLD);text.addView(title);
-  TextView detail=label(value,13,0xffd3cdec);detail.setPadding(0,dp(3),0,0);text.addView(detail);
+ private LinearLayout settingsLine(LinearLayout group,int icon){
+  if(group.getChildCount()>0){View divider=new View(this);divider.setBackgroundColor(0xff303030);LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.leftMargin=dp(52);group.addView(divider,line);}
+  LinearLayout card=row();card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setMinimumHeight(dp(64));
+  group.addView(card,new LinearLayout.LayoutParams(-1,-2));
+  ImageView glyph=new ImageView(this);glyph.setImageDrawable(new NavIcon(icon,ink));glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(23),dp(23));gp.rightMargin=dp(15);card.addView(glyph,gp);
+  return card;
+ }
+ private TextView settingsText(LinearLayout card,String name,String value){
+  LinearLayout words=column();card.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+  TextView title=label(name,16,ink);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));words.addView(title);
+  TextView detail=label(value,13,muted);detail.setPadding(0,dp(4),0,0);words.addView(detail);
+  return detail;
+ }
+ private TextView settingsRow(LinearLayout body,int icon,String name,String value,Runnable click){
+  LinearLayout card=settingsLine(body,icon);TextView detail=settingsText(card,name,value);
   if(click!=null){
-   TextView arrow=label("›",26,muted);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);card.addView(arrow);
+   TextView arrow=label("›",24,muted);arrow.setPadding(dp(12),0,0,0);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);card.addView(arrow);
+   card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x18ffffff),null,shape(Color.WHITE,0)));
    card.setFocusable(true);card.setOnClickListener(v->click.run());
   }
   return detail;
+ }
+ private void settingsToggle(LinearLayout body,int icon,String name,String value,boolean checked,java.util.function.Consumer<Boolean> action){
+  LinearLayout card=settingsLine(body,icon);settingsText(card,name,value);
+  Switch toggle=new Switch(this);toggle.setContentDescription(name);toggle.setChecked(checked);
+  toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffeeeeee));
+  toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff687d6d,0xff515151}));
+  card.addView(toggle,new LinearLayout.LayoutParams(-2,-2));toggle.setOnCheckedChangeListener((b,on)->action.accept(on));
+  card.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));
  }
  private void closeSettings(){
   if(settingsPage==null)return;
@@ -1299,15 +1320,15 @@ public class MainActivity extends Activity {
  private void openLive(String term){
   long token=++request;
   browsingHype=false;browsingFollows=false;browsingLive=true;channelOpen=false;tab=HOME;refreshNav();
-  startFeed("라이브 방송 불러오는 중…");
-  query.setHint("라이브 검색");query.setText(term==null?"":term);
+  startFeed(UiText.t(R.string.ui_loading_live_streams));
+  query.setHint(UiText.t(R.string.ui_search_live_streams));query.setText(term==null?"":term);
   topics.removeAllViews();
-  button(topics,"전체",()->openLive(null),false);
-  button(topics,"뉴스",()->openLive("뉴스 실시간 라이브"),false);
-  button(topics,"음악",()->openLive("lofi radio live"),false);
-  button(topics,"게임",()->openLive("게임 실시간 라이브"),false);
+  button(topics,UiText.t(R.string.ui_all),()->openLive(null),false);
+  button(topics,UiText.t(R.string.ui_news),()->openLive(UiText.t(R.string.ui_live_news)),false);
+  button(topics,UiText.t(R.string.ui_music),()->openLive("lofi radio live"),false);
+  button(topics,UiText.t(R.string.ui_gaming),()->openLive(UiText.t(R.string.ui_live_gaming_streams)),false);
   livePages.clear();liveSeen.clear();
-  List<String> terms=term==null?Arrays.asList("24시간 라이브","뉴스 실시간 라이브","lofi hip hop radio live","게임 실시간 라이브"):Collections.singletonList(term.contains("라이브")||term.toLowerCase(Locale.ROOT).contains("live")?term:term+" 라이브");
+  List<String> terms=term==null?Arrays.asList(UiText.t(R.string.ui_24_hour_live),UiText.t(R.string.ui_live_news),"lofi hip hop radio live",UiText.t(R.string.ui_live_gaming_streams)):Collections.singletonList(term.contains("라이브")||term.toLowerCase(Locale.ROOT).contains("live")?term:term+UiText.t(R.string.ui_live_a0d4b));
   List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
   for(String t:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return Extractor.searchPage(t,"videos");}catch(Exception e){return null;}
@@ -1326,7 +1347,7 @@ public class MainActivity extends Activity {
    }
    List<InfoItem> ordered=new ArrayList<>();
    for(int i=0;i<24;i++)for(List<InfoItem> group:slots)if(i<group.size()&&liveSeen.add(group.get(i).getUrl()))ordered.add(group.get(i));
-   status.setText(ordered.isEmpty()?"현재 결과에서 라이브를 찾지 못했어.":term==null?"라이브 전체보기":"라이브 · "+term);
+   status.setText(ordered.isEmpty()?UiText.t(R.string.ui_no_live_streams_found_in_these_results):term==null?UiText.t(R.string.ui_all_live_streams):UiText.t(R.string.ui_live)+term);
    render(results,ordered,null,false,true);appendLiveMore(0);
   }));
  }
@@ -1355,7 +1376,7 @@ public class MainActivity extends Activity {
   selectTab(HOME);query.setText(term);listSearch(term,"videos",true,false);
  }
  private void landingResult(int mode,List<InfoItem> data){
-  status.setText(mode==SHORTS?"추천 쇼츠":mode==MUSIC?"추천 음악":"추천 영상");
+  status.setText(mode==SHORTS?UiText.t(R.string.ui_recommended_shorts):mode==MUSIC?UiText.t(R.string.ui_recommended_music):UiText.t(R.string.ui_recommended_videos));
   render(results,data,mode==SHORTS?data:null,mode==MUSIC,true);
   if(mode!=SHORTS||shortsAutoplayRequest!=request||!valid(request))return;
   shortsAutoplayRequest=-1;
@@ -1382,7 +1403,7 @@ public class MainActivity extends Activity {
   if(searchOverlay!=null||isInPictureInPictureMode())return;
   boolean shorts=watching&&shortPlayback||tab==SHORTS;
   boolean music=!shorts&&(watching?musicContext:tab==MUSIC);
-  String hint=shorts?"쇼츠 검색":music?"음악 검색":"YouTube 검색";
+  String hint=shorts?UiText.t(R.string.ui_search_shorts):music?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_youtube);
   String initial=watching?"":query.getText().toString();
   searchOverlay=new SearchOverlay(this,initial,hint,term->{
    closeSearch();
@@ -1400,7 +1421,7 @@ public class MainActivity extends Activity {
  private void listSearch(String term,String filter,boolean topic,boolean ignored){
   recordInterest(term);
   browsingHype=false;browsingFollows=false;channelOpen=false;long token=++request;final int mode=tab;
-  startFeed("‘"+term+"’ 검색 중…");
+  startFeed("‘"+term+UiText.t(R.string.ui_searching));
   if(mode==SHORTS||"shorts".equals(filter)){
    io.execute(()->{
     try{
@@ -1409,11 +1430,11 @@ public class MainActivity extends Activity {
      final List<InfoItem> data=distinct(shorts);
      ui.post(()->{
       if(!valid(token))return;
-      status.setText(data.isEmpty()?"해당 쇼츠를 찾지 못했어.":term+" · 쇼츠");
+      status.setText(data.isEmpty()?UiText.t(R.string.ui_no_matching_shorts_found):term+UiText.t(R.string.ui_shorts));
       if(mode==HOME&&!topic)filters(term);
       render(results,data,data,false,false);
      });
-    }catch(Exception e){ui.post(()->failed(token,"쇼츠 검색에 실패했어.",()->listSearch(term,filter,topic,false)));}
+    }catch(Exception e){ui.post(()->failed(token,UiText.t(R.string.ui_shorts_search_failed),()->listSearch(term,filter,topic,false)));}
    });
    return;
   }
@@ -1421,7 +1442,7 @@ public class MainActivity extends Activity {
    try{
     final SearchResult sr=searchResult(term,filter,mode);
     ui.post(()->{if(valid(token))presentSearch(term,filter,topic,mode,sr,token);});
-   }catch(Exception e){ui.post(()->failed(token,"검색에 실패했어. 잠시 후 다시 시도해 줘.",()->listSearch(term,filter,topic,false)));}
+   }catch(Exception e){ui.post(()->failed(token,UiText.t(R.string.ui_search_failed_please_try_again_shortly),()->listSearch(term,filter,topic,false)));}
   });
  }
  private static class SearchResult{
@@ -1464,12 +1485,12 @@ public class MainActivity extends Activity {
   if(mode==HOME&&"videos".equals(filter))source.removeIf(MainActivity::isShort);
   if(mode==SHORTS)source.removeIf(x->!isShort(x));
   if(mode==MUSIC)source.removeIf(x->!(x instanceof StreamInfoItem));
-  String searchTitle=(topic?"":"검색 결과 · ")+term;
-  status.setText(sr.fallback&&mode==MUSIC?"뮤직 전용 결과 없음 · 일반 영상 검색":source.isEmpty()?searchTitle+" · 결과 없음":searchTitle);
+  String searchTitle=(topic?"":UiText.t(R.string.ui_search_results))+term;
+  status.setText(sr.fallback&&mode==MUSIC?UiText.t(R.string.ui_no_music_only_results_searching_videos):source.isEmpty()?searchTitle+UiText.t(R.string.ui_no_results):searchTitle);
   if(!topic&&mode==HOME)filters(term);
   String suggestion=sr.data.getSearchSuggestion();
   if(suggestion!=null&&!suggestion.isEmpty()&&!suggestion.equalsIgnoreCase(term)){
-   LinearLayout line=row();results.addView(line);button(line,suggestion+" 검색",()->{query.setText(suggestion);listSearch(suggestion,filter,false,false);},false);
+   LinearLayout line=row();results.addView(line);button(line,suggestion+UiText.t(R.string.ui_search_1aa8d),()->{query.setText(suggestion);listSearch(suggestion,filter,false,false);},false);
   }
   render(results,source,mode==SHORTS?source:null,mode==MUSIC,false);
   String effective=mode==SHORTS&&sr.fallback?term+" shorts":term;
@@ -1478,11 +1499,11 @@ public class MainActivity extends Activity {
  private void filters(String term){
   HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
   LinearLayout bar=row();strip.addView(bar);results.addView(strip);
-  button(bar,"전체",()->listSearch(term,"all",false,false),false);
-  button(bar,"영상",()->listSearch(term,"videos",false,false),false);
-  button(bar,"쇼츠",()->listSearch(term,"shorts",false,false),false);
-  button(bar,"채널",()->listSearch(term,"channels",false,false),false);
-  button(bar,"재생목록",()->listSearch(term,"playlists",false,false),false);
+  button(bar,UiText.t(R.string.ui_all),()->listSearch(term,"all",false,false),false);
+  button(bar,UiText.t(R.string.ui_video),()->listSearch(term,"videos",false,false),false);
+  button(bar,UiText.t(R.string.ui_shorts_e9096),()->listSearch(term,"shorts",false,false),false);
+  button(bar,UiText.t(R.string.ui_channel),()->listSearch(term,"channels",false,false),false);
+  button(bar,UiText.t(R.string.ui_playlists),()->listSearch(term,"playlists",false,false),false);
  }
  private static List<InfoItem> mixResults(List<InfoItem> main,List<InfoItem> shortHits){
   Map<String,InfoItem> m=new LinkedHashMap<>();int j=0;
@@ -1514,12 +1535,12 @@ public class MainActivity extends Activity {
  }
  private void openCollection(String url,String title,boolean playlist){
   if(!playlist){openChannel(url,title);return;}
-  long token=++request;startFeed(title+" · 불러오는 중…");
+  long token=++request;startFeed(title+UiText.t(R.string.ui_loading));
   io.execute(()->{
    try{
     List<InfoItem> items=new ArrayList<>(playlist?Extractor.playlist(url):Extractor.channel(url));
-    ui.post(()->{if(valid(token)){status.setText(items.isEmpty()?title+" · 영상 없음":title);render(results,items,null,false,false);}});
-   }catch(Exception e){ui.post(()->failed(token,"목록을 열 수 없어.",()->openCollection(url,title,playlist)));}
+    ui.post(()->{if(valid(token)){status.setText(items.isEmpty()?title+UiText.t(R.string.ui_no_videos):title);render(results,items,null,false,false);}});
+   }catch(Exception e){ui.post(()->failed(token,UiText.t(R.string.ui_couldn_t_open_the_list),()->openCollection(url,title,playlist)));}
   });
  }
  private ImageView avatar(int size){
@@ -1535,7 +1556,7 @@ public class MainActivity extends Activity {
   LinearLayout r=row();r.setPadding(0,dp(3),0,dp(4));
   target.addView(r,new LinearLayout.LayoutParams(-1,-2));
   int size=overlay?32:36;ImageView picture=avatar(size);r.addView(picture,new LinearLayout.LayoutParams(dp(size),dp(size)));
-  picture.setContentDescription("제작자 프로필");
+  picture.setContentDescription(UiText.t(R.string.ui_creator_profile));
   LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);right.leftMargin=dp(8);
   name.setGravity(Gravity.CENTER_VERTICAL);name.setPadding(0,0,0,0);name.setTypeface(null,Typeface.BOLD);r.addView(name,right);
   r.setFocusable(true);r.setOnClickListener(v->openCreator());picture.setOnClickListener(v->openCreator());name.setOnClickListener(v->openCreator());
@@ -1545,7 +1566,7 @@ public class MainActivity extends Activity {
   return picture;
  }
  private Button followPill(LinearLayout target,boolean overlay){
-  Button b=button(target,"구독",()->{},false);
+  Button b=button(target,UiText.t(R.string.ui_subscribe),()->{},false);
   b.setTextSize(overlay?12:13);b.setSingleLine(true);b.setMinHeight(0);b.setMinimumHeight(0);
   b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
   b.setStateListAnimator(null);b.setMinWidth(dp(56));
@@ -1556,9 +1577,9 @@ public class MainActivity extends Activity {
  private void bindFollow(Button b,String id,String name,String avatar,StreamInfo owner){
   if(!FollowStore.valid(id)){b.setVisibility(View.GONE);b.setOnClickListener(null);return;}
   boolean followed=FollowStore.has(this,id);
-  b.setVisibility(View.VISIBLE);b.setText(followed?"구독 중":"구독");
+  b.setVisibility(View.VISIBLE);b.setText(followed?UiText.t(R.string.ui_subscribed):UiText.t(R.string.ui_subscribe));
   b.setTextColor(followed?ink:bg);
-  b.setContentDescription((followed?"구독 중: ":"구독: ")+name);
+  b.setContentDescription((followed?UiText.t(R.string.ui_subscribed_d2029):UiText.t(R.string.ui_subscribe_cf6a9))+name);
   android.graphics.drawable.Drawable face=shape(followed?0xff363636:ink,18);
   b.setBackground(new android.graphics.drawable.RippleDrawable(
       android.content.res.ColorStateList.valueOf(followed?0x2affffff:0x28000000),
@@ -1569,7 +1590,7 @@ public class MainActivity extends Activity {
    if(owner!=null&&(owner!=current||!watching))return;
    if(FollowStore.has(this,id))FollowStore.remove(this,id);
    else if(!FollowStore.add(this,id,name,avatar)){
-    Toast.makeText(this,"구독은 최대 50개까지 저장할 수 있어.",Toast.LENGTH_SHORT).show();return;
+    Toast.makeText(this,UiText.t(R.string.ui_you_can_save_up_to_50_subscriptions),Toast.LENGTH_SHORT).show();return;
    }
    FollowJob.schedule(this);
    if(owner!=null){
@@ -1593,7 +1614,7 @@ public class MainActivity extends Activity {
  }
  private void showCreator(StreamInfo i){
   String url=i.getUploaderUrl(), name=i.getUploaderName();
-  name=name==null||name.isEmpty()?"제작자 정보 없음":name;
+  name=name==null||name.isEmpty()?UiText.t(R.string.ui_creator_info_unavailable):name;
   localizedCreator=null;byline.setText(name);fullChannel.setText(name);
   String image=thumb(i.getUploaderAvatars());
   if(!image.isEmpty()){loadThumbnail(creatorAvatar,image);loadThumbnail(shortAvatar,image);}
@@ -1630,16 +1651,16 @@ public class MainActivity extends Activity {
  }
  private void openChannel(String url,String name){
   long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;
-  startFeed((name==null?"채널":name)+" · 불러오는 중…");
+  startFeed((name==null?UiText.t(R.string.ui_channel):name)+UiText.t(R.string.ui_loading));
   discoveryIO.execute(()->{
    try{
     var channel=getChannel(url);
     ui.post(()->{if(valid(ticket))channelTab(channel,false);});
-   }catch(Exception e){ui.post(()->failed(ticket,"채널을 불러오지 못했어.",()->openChannel(url,name)));}
+   }catch(Exception e){ui.post(()->failed(ticket,UiText.t(R.string.ui_couldn_t_load_channel),()->openChannel(url,name)));}
   });
  }
  private void channelTab(org.schabi.newpipe.extractor.channel.ChannelInfo channel,boolean shorts){
-  long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;channelShortOwner=shorts?channel.getId():null;startFeed(shorts?"쇼츠":"동영상");
+  long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;channelShortOwner=shorts?channel.getId():null;startFeed(shorts?UiText.t(R.string.ui_shorts_e9096):UiText.t(R.string.ui_videos));
   LinearLayout section=row();section.setPadding(dp(14),dp(8),dp(12),dp(11));
   ImageView profile=avatar(64);section.addView(profile,new LinearLayout.LayoutParams(dp(64),dp(64)));loadThumbnail(profile,thumb(channel.getAvatars()));
   LinearLayout name=column();name.setPadding(dp(12),0,0,0);section.addView(name,new LinearLayout.LayoutParams(0,-2,1));
@@ -1648,11 +1669,11 @@ public class MainActivity extends Activity {
   showSubscribers(channel,followers);
   bindFollow(followPill(section,false),channel.getId(),channel.getName(),thumb(channel.getAvatars()),null);
   results.addView(section);
-  LinearLayout pills=row();results.addView(pills);button(pills,"동영상",()->channelTab(channel,false),false).setTextColor(shorts?ink:accent);
-  button(pills,"쇼츠",()->channelTab(channel,true),false).setTextColor(shorts?accent:ink);
+  LinearLayout pills=row();results.addView(pills);button(pills,UiText.t(R.string.ui_videos),()->channelTab(channel,false),false).setTextColor(shorts?ink:accent);
+  button(pills,UiText.t(R.string.ui_shorts_e9096),()->channelTab(channel,true),false).setTextColor(shorts?accent:ink);
   String type=shorts?"shorts":"videos";
   var tabItem=channel.getTabs().stream().filter(t->t.getContentFilters().contains(type)).findFirst().orElse(null);
-  if(tabItem==null){status.setText(shorts?"게시된 쇼츠가 없어.":"게시된 일반 영상이 없어.");return;}
+  if(tabItem==null){status.setText(shorts?UiText.t(R.string.ui_no_shorts_posted):UiText.t(R.string.ui_no_regular_videos_posted));return;}
   discoveryIO.execute(()->{
    try{
     var data=org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(ContentLocale.YOUTUBE,tabItem);
@@ -1660,11 +1681,11 @@ public class MainActivity extends Activity {
     filterChannelItems(items,shorts,tabItem.getId());
     ui.post(()->{
      if(!valid(ticket))return;
-     status.setText(items.isEmpty()?"표시할 영상이 없어.":shorts?"채널 쇼츠":"채널 동영상");
+     status.setText(items.isEmpty()?UiText.t(R.string.ui_no_videos_to_display):shorts?UiText.t(R.string.ui_channel_shorts):UiText.t(R.string.ui_channel_videos));
      render(results,items,shorts?items:null,false,false);
      if(data.hasNextPage())channelMore(tabItem,data.getNextPage(),shorts,videoKeys(items),0);
     });
-   }catch(Exception e){ui.post(()->failed(ticket,"채널 목록을 불러오지 못했어.",()->channelTab(channel,shorts)));}
+   }catch(Exception e){ui.post(()->failed(ticket,UiText.t(R.string.ui_couldn_t_load_channel_list),()->channelTab(channel,shorts)));}
   });
  }
  private void showSubscribers(org.schabi.newpipe.extractor.channel.ChannelInfo channel,TextView view){
@@ -1687,7 +1708,7 @@ public class MainActivity extends Activity {
  }
  private void setSubscribers(TextView view,long n){
   if(n<0)return;
-  view.setText("구독자 "+WatchSocial.compact(n)+"명");view.setVisibility(View.VISIBLE);
+  view.setText(UiText.t(R.string.ui_subscribers)+WatchSocial.compact(n)+UiText.t(R.string.ui_subscribers_22cc0));view.setVisibility(View.VISIBLE);
  }
  private void channelMore(org.schabi.newpipe.extractor.linkhandler.ListLinkHandler tabItem,org.schabi.newpipe.extractor.Page page,boolean shorts,Set<String> seen,int blanks){
   if(blanks>=3)return;
@@ -1736,7 +1757,7 @@ public class MainActivity extends Activity {
    boolean channel="CHANNEL".equals(type),playlist="PLAYLIST".equals(type);
    if(!video&&!channel&&!playlist)continue;
    StreamInfoItem s=video?(StreamInfoItem)item:null;
-   String sub=video?(s.getUploaderName()==null?"":s.getUploaderName()):channel?"채널":"재생목록";
+   String sub=video?(s.getUploaderName()==null?"":s.getUploaderName()):channel?UiText.t(R.string.ui_channel):UiText.t(R.string.ui_playlists);
    String duration=isLiveItem(item)?"LIVE":s!=null&&s.getDuration()>0?formatDuration(s.getDuration()):"";
    View card=addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,()->{
     if(video){
@@ -1804,7 +1825,7 @@ public class MainActivity extends Activity {
   poster.addView(title,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
   String who=item.getUploaderName();
   if("쇼츠".equals(who))who=null;
-  String extra=item.getViewCount()>0?"조회수 "+WatchSocial.compact(item.getViewCount())+"회":item.getShortDescription();
+  String extra=item.getViewCount()>0?UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(item.getViewCount())+UiText.t(R.string.ui_views):item.getShortDescription();
   String date=item.getTextualUploadDate();
   if(item.getViewCount()>0&&date!=null&&!date.isEmpty())extra+=" · "+date;
   if((who!=null&&!who.isEmpty())||(extra!=null&&!extra.isEmpty())){
@@ -1950,7 +1971,7 @@ public class MainActivity extends Activity {
   NavIcon icon=new NavIcon(direction<0?NavIcon.PREVIOUS:NavIcon.NEXT,ink);
   icon.setBounds(0,0,dp(22),dp(22));
   mediaSkipHint.setCompoundDrawables(icon,null,null,null);
-  mediaSkipHint.setText(direction<0?"이전 영상":"다음 영상");
+  mediaSkipHint.setText(direction<0?UiText.t(R.string.ui_previous_video):UiText.t(R.string.ui_next_video));
   mediaSkipHint.setVisibility(View.VISIBLE);
   ui.postDelayed(dismissMediaSkipHint,1100);
  }
@@ -1999,13 +2020,13 @@ public class MainActivity extends Activity {
  }
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume){
   Uri u=Uri.parse(url);String host=u.getHost();
-  if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText("YouTube 링크를 입력해 줘.");return;}
+  if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_youtube_link));return;}
   closeComments(false);clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();
   if(commentCountJob!=null)commentCountJob.cancel(true);
-  likePill.setText("?");likePill.setContentDescription("좋아요 정보 불러오는 중");
-  commentCount.setText("");commentPreview.setText("댓글 보기");resetAvatar(commentPreviewAvatar);
+  likePill.setText("?");likePill.setContentDescription(UiText.t(R.string.ui_loading_likes));
+  commentCount.setText("");commentPreview.setText(UiText.t(R.string.ui_view_comments));resetAvatar(commentPreviewAvatar);
   commentPreviewAvatar.setVisibility(View.GONE);
-  shortComments.setText("—");shortComments.setContentDescription("댓글 보기");longComments.setText("댓글");
+  shortComments.setText("—");shortComments.setContentDescription(UiText.t(R.string.ui_view_comments));longComments.setText(UiText.t(R.string.ui_comments_3ae2d));
   ++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
   pendingPlayback=null;restoring=resume;cancelRecovery();
   boolean attached=resume!=null&&resume.matches(PlaybackService.active());
@@ -2020,11 +2041,11 @@ public class MainActivity extends Activity {
   lastSeekTap=0;
   musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=resume!=null&&resume.audioOnly();
   audioSwitch.setVisibility(View.GONE);musicQuality.setVisibility(View.GONE);watchDownload.setEnabled(true);
-  stats.setText("");fullTitle.setText("불러오는 중…");fullChannel.setText("");fullLikes.setText("—");
+  stats.setText("");fullTitle.setText(UiText.t(R.string.ui_loading_884ca));fullChannel.setText("");fullLikes.setText("—");
   bindPlaybackFollow(null,"","",null);changedPlayback=attached;shortEndPending=false;swipeWhenMoreArrives=false;current=null;currentUrl=url;
   audioTrackKey=resume==null?null:resume.audioTrack();localizedTitle=null;localizedCreator=null;
   watchControls.setAudioOptions(false,null);PlayerBytes.cancel();
-  related.removeAllViews();byline.setText("");resetAvatar(creatorAvatar);resetAvatar(shortAvatar);now.setText("영상 불러오는 중…");watchStatus.setText("");if(resume!=null&&!resume.title().isEmpty()){now.setText(resume.title());fullTitle.setText(resume.title());}
+  related.removeAllViews();byline.setText("");resetAvatar(creatorAvatar);resetAvatar(shortAvatar);now.setText(UiText.t(R.string.ui_loading_video));watchStatus.setText("");if(resume!=null&&!resume.title().isEmpty()){now.setText(resume.title());fullTitle.setText(resume.title());}
   displayWatch(true);watchScroll.scrollTo(0,0);hideKeyboard();
   long started=SystemClock.elapsedRealtime();final boolean warm=streamWarmup.isWarm(url);
   playbackJob=playbackIO.submit(()->{
@@ -2065,24 +2086,24 @@ public class MainActivity extends Activity {
      if(shortPlayback&&shortQueue==null)loadSharedShortQueue(info,openSeries);else warmNext(info,openSeries);
      if(shortQueue!=null){
       LinearLayout row=row();related.addView(row);
-      if(shortIndex>0)button(row,"이전 쇼츠",()->jumpShort(-1),false);
-      if(shortIndex+1<shortQueue.size())button(row,"다음 쇼츠",()->jumpShort(1),false);
+      if(shortIndex>0)button(row,UiText.t(R.string.ui_previous_short),()->jumpShort(-1),false);
+      if(shortIndex+1<shortQueue.size())button(row,UiText.t(R.string.ui_next_short),()->jumpShort(1),false);
      }
      if(shortQueue==null&&!info.getRelatedItems().isEmpty()){
-      TextView sub=label("다음에 볼 영상",17,ink);sub.setPadding(0,dp(14),0,dp(4));related.addView(sub);
+      TextView sub=label(UiText.t(R.string.ui_up_next),17,ink);sub.setPadding(0,dp(14),0,dp(4));related.addView(sub);
       renderRelated(related,distinct(info.getRelatedItems()),0,musicContext);
      }
     });
    }catch(Exception e){ui.post(()->{if(validPlayback(openSeries)){
     if(resume!=null){
-     watchStatus.setText("이전 재생 정보를 아직 못 불러왔어. 재생 버튼으로 다시 시도해.");
-     button(related,"다시 시도",()->restore(resume),false);return;
+     watchStatus.setText(UiText.t(R.string.ui_previous_playback_information_is_unavailable_press_play_to_retry));
+     button(related,UiText.t(R.string.ui_try_again),()->restore(resume),false);return;
     }
-    now.setText("재생할 수 없음");fullTitle.setText("재생할 수 없음");watchStatus.setText("영상 정보를 불러오지 못했어.");LinearLayout r=row();related.addView(r);button(r,"다시 시도",()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
+    now.setText(UiText.t(R.string.ui_can_t_play));fullTitle.setText(UiText.t(R.string.ui_can_t_play));watchStatus.setText(UiText.t(R.string.ui_couldn_t_load_video_information));LinearLayout r=row();related.addView(r);button(r,UiText.t(R.string.ui_try_again),()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
     String id=shortVideoKey(url);
     if(id.matches("[A-Za-z0-9_-]{11}")){
      if(shortPlayback)showShortFailure(id,()->open(url,audio,reel,at,historyOpen,knownKind));
-     else button(r,"YouTube 플레이어로 보기",()->openOfficialPlayer(id),false);
+     else button(r,UiText.t(R.string.ui_watch_in_youtube_player),()->openOfficialPlayer(id),false);
     }
    }});}
   });
@@ -2133,8 +2154,8 @@ public class MainActivity extends Activity {
  private void showShortFailure(String id,Runnable retry){
   LinearLayout box=column();box.setGravity(Gravity.CENTER);box.setPadding(dp(12),dp(10),dp(12),dp(10));
   box.setBackground(shape(0xe8202020,16));
-  button(box,"YouTube 플레이어로 보기",()->openOfficialPlayer(id),false);
-  button(box,"다시 시도",retry,false);
+  button(box,UiText.t(R.string.ui_watch_in_youtube_player),()->openOfficialPlayer(id),false);
+  button(box,UiText.t(R.string.ui_try_again),retry,false);
   shortFailure=box;
   fullOverlay.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
  }
@@ -2359,7 +2380,7 @@ public class MainActivity extends Activity {
   var error=p.getPlayerError();
   if(recoveries>=MAX_RECOVERIES){
    if(error!=null||p.getPlaybackState()==Player.STATE_BUFFERING){
-    if(!recoveryFailed)watchStatus.setText("연결을 복구하지 못했어. 재생 버튼을 다시 눌러 줘.");
+    if(!recoveryFailed)watchStatus.setText(UiText.t(R.string.ui_couldn_t_reconnect_press_play_to_retry));
     recoveryFailed=true;
    }
    stalledAt=0;return;
@@ -2379,7 +2400,7 @@ public class MainActivity extends Activity {
   recoveries++;reconnecting=true;recoveryFailed=false;stalledAt=healthyAt=0;
   final long ticket=series,change=streamChange;
   final String url=currentUrl;
-  if(watching)watchStatus.setText("연결을 다시 잡는 중…");
+  if(watching)watchStatus.setText(UiText.t(R.string.ui_reconnecting));
   android.util.Log.d("TubeRecovery","refresh attempt="+recoveries+" http="+PlaybackRecovery.status(player.getPlayerError()));
   PlayerBytes.cancel();
   recoveryJob=playbackIO.submit(()->{
@@ -2399,7 +2420,7 @@ public class MainActivity extends Activity {
    }catch(Exception failure){
     ui.post(()->{if(validPlayback(ticket)&&streamChange==change){
      reconnecting=false;recoveryFailed=manual||recoveries>=MAX_RECOVERIES;
-     if(recoveryFailed)watchStatus.setText("연결을 복구하지 못했어. 재생 버튼을 다시 눌러 줘.");
+     if(recoveryFailed)watchStatus.setText(UiText.t(R.string.ui_couldn_t_reconnect_press_play_to_retry));
     }});
    }
   });
@@ -2453,7 +2474,7 @@ public class MainActivity extends Activity {
   long duration=player.getDuration();
   if(duration>0)pos=Math.min(pos,Math.max(0,duration-150));
   player.seekTo(pos);
-  seekHint.animate().cancel();seekHint.setText(zone>0?"+10초":"−10초");seekHint.setAlpha(1);
+  seekHint.animate().cancel();seekHint.setText(zone>0?UiText.t(R.string.ui_10s):UiText.t(R.string.ui_10s_6d041));seekHint.setAlpha(1);
   seekHint.setVisibility(View.VISIBLE);
   seekHint.setTranslationX(zone*videoFrame.getWidth()*.24f);
   seekHint.animate().alpha(0).setStartDelay(280).setDuration(190).withEndAction(()->seekHint.setVisibility(View.GONE)).start();
@@ -2509,7 +2530,7 @@ public class MainActivity extends Activity {
     super.dispatchTouchEvent(cancel);cancel.recycle();
    }
    if(eligible){
-    feedPullHint.setText(feedPull.ready(x,y,dp(78))?"\ub193\uc73c\uba74 \uc0c8\ub85c\uace0\uce68":"\ub2f9\uaca8\uc11c \uc0c8\ub85c\uace0\uce68");
+    feedPullHint.setText(feedPull.ready(x,y,dp(78))?UiText.t(R.string.ui_release_to_refresh):UiText.t(R.string.ui_pull_to_refresh));
     feedPullHint.setTranslationY(scroll.getTop()+dp(10));
     feedPullHint.setVisibility(View.VISIBLE);
    }else feedPullHint.setVisibility(View.GONE);
@@ -2520,7 +2541,7 @@ public class MainActivity extends Activity {
    boolean refresh=feedPull.end(x,y,dp(78),eligible);
    feedPullHint.setVisibility(View.GONE);
    if(refresh){
-    status.announceForAccessibility("\ucd94\ucc9c \ubaa9\ub85d \uc0c8\ub85c\uace0\uce68");
+    status.announceForAccessibility(UiText.t(R.string.ui_refresh_recommendations));
     loadLanding(false,true);
    }
    return owned;
@@ -2674,7 +2695,7 @@ public class MainActivity extends Activity {
   SortedSet<Integer> available=Extractor.qualities(current);
   watchControls.setAudioOptions(a!=null&&AudioTracks.choices(current).size()>1,a==null?null:AudioTracks.label(a));
   audioSwitch.setVisibility(musicContext&&a!=null&&!available.isEmpty()?View.VISIBLE:View.GONE);
-  audioSwitch.setText(playingMusic?"영상":"음원만");
+  audioSwitch.setText(playingMusic?UiText.t(R.string.ui_video):UiText.t(R.string.ui_audio_only));
   watchDownload.setEnabled(!isLive(current));
  }
  private void startAt(long pos,boolean playWhenReady){
@@ -2696,24 +2717,24 @@ public class MainActivity extends Activity {
    watchDownload.setEnabled(false);audioSwitch.setVisibility(View.GONE);
    String url=current.getHlsUrl();
    if(url==null||!url.startsWith("https://")){
-    watchStatus.setText("방송이 시작되지 않았거나 재생 주소를 찾을 수 없어.");return;
+    watchStatus.setText(UiText.t(R.string.ui_the_stream_hasn_t_started_or_its_playback_url_is_unavailable));return;
    }
    PlaybackService.playLive(this,bookmark(publicUrl,0),current,displayTitle(current),url,allowed);
-   changedPlayback=true;offerMediaNavigation();watchStatus.setText("실시간 · 방송 화질 자동");return;
+   changedPlayback=true;offerMediaNavigation();watchStatus.setText(UiText.t(R.string.ui_live_automatic_quality));return;
   }
   AudioStream a=AudioTracks.pick(current,audioTrackKey);
   watchControls.setAudioOptions(a!=null&&AudioTracks.choices(current).size()>1,a==null?null:AudioTracks.label(a));
   SortedSet<Integer> available=Extractor.qualities(current);
   if(musicContext&&!playingMusic&&a!=null&&available.isEmpty())playingMusic=true;
   audioSwitch.setVisibility(musicContext&&a!=null&&!available.isEmpty()?View.VISIBLE:View.GONE);
-  audioSwitch.setText(playingMusic?"영상":"음원만");
-  if(source==null&&playingMusic){watchStatus.setText("이 영상에서 음원 스트림을 찾지 못했어.");return;}
-  if(source==null){watchStatus.setText("재생 가능한 영상이 없어.");return;}
+  audioSwitch.setText(playingMusic?UiText.t(R.string.ui_video):UiText.t(R.string.ui_audio_only));
+  if(source==null&&playingMusic){watchStatus.setText(UiText.t(R.string.ui_couldn_t_find_an_audio_stream_for_this_video));return;}
+  if(source==null){watchStatus.setText(UiText.t(R.string.ui_no_playable_video_found));return;}
   PlaybackService.play(this,bookmark(publicUrl,pos),current,displayTitle(current),source.video(),source.audio(),
       source.height(),pos,musicContext,source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),allowed,shortPlayback&&shortRepeat);
   changedPlayback=true;offerMediaNavigation();
-  watchStatus.setText(playingMusic?(available.isEmpty()?"이 곡은 영상 없이 음원으로 재생돼.":"음원만 재생"):
-      (source.adaptive()&&!source.ladder()?"이 영상은 자동 전환을 지원하지 않아 안정적인 화질로 재생해.":""));
+  watchStatus.setText(playingMusic?(available.isEmpty()?UiText.t(R.string.ui_this_track_plays_as_audio_only):UiText.t(R.string.ui_audio_only_playback)):
+      (source.adaptive()&&!source.ladder()?UiText.t(R.string.ui_adaptive_switching_is_unavailable_playing_at_a_stable_quality):""));
  }
  private PlaybackBookmark bookmark(String url,long pos){
   return url==null?null:new PlaybackBookmark(url,displayTitle(current),Math.max(0,pos),shortPlayback,musicContext,playingMusic,full,audioTrackKey);
@@ -2743,10 +2764,10 @@ public class MainActivity extends Activity {
  private JSONArray history(){try{return new JSONArray(getPreferences(0).getString("history","[]"));}catch(JSONException e){return new JSONArray();}}
  private void library(boolean downloads){
   ++request;
-  startFeed(downloads?"다운로드":"시청 기록");
-  topics.removeAllViews();button(topics,"시청 기록",()->library(false),false);button(topics,"다운로드",()->library(true),false);
+  startFeed(downloads?UiText.t(R.string.ui_download):UiText.t(R.string.ui_watch_history));
+  topics.removeAllViews();button(topics,UiText.t(R.string.ui_watch_history),()->library(false),false);button(topics,UiText.t(R.string.ui_download),()->library(true),false);
   if(downloads){
-   button(topics,"새로고침",()->library(true),false);
+   button(topics,UiText.t(R.string.ui_refresh),()->library(true),false);
    if(Build.VERSION.SDK_INT>=29)addCombinedDownloads();
    DownloadManager dm=getSystemService(DownloadManager.class);
    try(Cursor c=dm.query(new DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_PENDING|DownloadManager.STATUS_RUNNING|DownloadManager.STATUS_PAUSED|DownloadManager.STATUS_SUCCESSFUL|DownloadManager.STATUS_FAILED))){
@@ -2764,7 +2785,7 @@ public class MainActivity extends Activity {
     addCard(results,it.optString("name"),it.optString("by"),it.optString("thumb"),"",false,false,()->openHistory(it));
    }
   }
-  if(results.getChildCount()==0)status.setText(downloads?"저장한 영상이나 음원이 없어.":"아직 시청 기록이 없어.");
+  if(results.getChildCount()==0)status.setText(downloads?UiText.t(R.string.ui_no_saved_video_or_audio):UiText.t(R.string.ui_no_watch_history_yet));
  }
  private void addCombinedDownloads(){
   if(Build.VERSION.SDK_INT<29)return;
@@ -2776,14 +2797,14 @@ public class MainActivity extends Activity {
    if(rows==null)return;
    while(rows.moveToNext()){
     Uri file=ContentUris.withAppendedId(table,rows.getLong(0));
-    downloadRow(rows.getString(1),"다운로드 완료 · 영상+음성",
+    downloadRow(rows.getString(1),UiText.t(R.string.ui_download_complete_video_audio),
          ()->openDownloaded(file,"video/mp4"),()->getContentResolver().delete(file,null,null)>0);
    }
   }catch(Exception ignored){}
  }
  private void getDownloadRow(DownloadManager dm,long id,String title,int state){
   boolean done=state==DownloadManager.STATUS_SUCCESSFUL;
-  String label=done?"다운로드 완료":state==DownloadManager.STATUS_FAILED?"다운로드 실패":"다운로드 중";
+  String label=done?UiText.t(R.string.ui_download_complete):state==DownloadManager.STATUS_FAILED?UiText.t(R.string.ui_download_failed):UiText.t(R.string.ui_downloading);
   downloadRow(title,label,done?()->openDownloaded(dm.getUriForDownloadedFile(id),dm.getMimeTypeForDownloadedFile(id)):null,
       done?()->dm.remove(id)>0:null);
  }
@@ -2791,7 +2812,7 @@ public class MainActivity extends Activity {
   try{
    if(file==null)throw new FileNotFoundException();
    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file,mime==null?"*/*":mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-  }catch(Exception e){status.setText("이 파일을 열 수 없어요.");}
+  }catch(Exception e){status.setText(UiText.t(R.string.ui_couldn_t_open_this_file));}
  }
  private void downloadRow(String title,String detail,Runnable open,java.util.function.BooleanSupplier delete){
   LinearLayout r=row();r.setPadding(dp(14),dp(7),dp(10),dp(7));r.setMinimumHeight(dp(65));
@@ -2802,15 +2823,15 @@ public class MainActivity extends Activity {
   TextView subtitle=label(detail,12,muted);words.addView(subtitle);
   if(open!=null){words.setFocusable(true);words.setOnClickListener(v->open.run());setIconRipple(words,Color.TRANSPARENT,10);}
   if(delete!=null){
-   ImageButton remove=topIcon(NavIcon.TRASH,"다운로드 삭제: "+title,()->confirmDownloadDelete(r,title,delete));
+   ImageButton remove=topIcon(NavIcon.TRASH,UiText.t(R.string.ui_delete_download_de170)+title,()->confirmDownloadDelete(r,title,delete));
    r.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));
   }
  }
  private void confirmDownloadDelete(View r,String title,java.util.function.BooleanSupplier delete){
-  PanelUi.show(this,new AlertDialog.Builder(this).setTitle("다운로드 삭제")
-      .setMessage("이 기기에서 아래 파일을 삭제할까요?\n\n"+title)
-      .setNegativeButton("취소",null)
-      .setPositiveButton("삭제",(dialog,which)->{
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_delete_download))
+      .setMessage(UiText.t(R.string.ui_delete_this_file_from_your_device_n_n)+title)
+      .setNegativeButton(UiText.t(R.string.ui_cancel),null)
+      .setPositiveButton(UiText.t(R.string.ui_delete),(dialog,which)->{
        long ticket=request;
        io.execute(()->{
         boolean removed;
@@ -2818,18 +2839,18 @@ public class MainActivity extends Activity {
         final boolean done=removed;
         ui.post(()->{
          if(isDestroyed())return;
-         Toast.makeText(this,done?"다운로드를 삭제했어요.":"파일을 삭제하지 못했어요. 목록을 새로고침해 주세요.",Toast.LENGTH_SHORT).show();
+         Toast.makeText(this,done?UiText.t(R.string.ui_download_deleted):UiText.t(R.string.ui_couldn_t_delete_the_file_refresh_the_list),Toast.LENGTH_SHORT).show();
          if(done&&valid(ticket)&&!watching&&r.getParent()==results){
           results.removeView(r);
-          if(results.getChildCount()==0)status.setText("다운로드한 파일이 없어요.");
+          if(results.getChildCount()==0)status.setText(UiText.t(R.string.ui_no_downloaded_files));
          }
         });
        });
       }));
  }
  private void download(){
-  if(current==null){watchStatus.setText("영상이 준비되면 저장할 수 있어.");return;}
-  if(isLive(current)){watchStatus.setText("방송 중인 라이브는 다운로드할 수 없어.");return;}
+  if(current==null){watchStatus.setText(UiText.t(R.string.ui_you_can_save_once_the_video_is_ready));return;}
+  if(isLive(current)){watchStatus.setText(UiText.t(R.string.ui_live_streams_cannot_be_downloaded_while_broadcasting));return;}
   final StreamInfo info=current;final boolean music=playingMusic;final String title=displayTitle(info);
   final AudioStream audio=AudioTracks.pick(info,audioTrackKey);
   final VideoStream combined=music?null:VideoDownload.combined(info);
@@ -2837,24 +2858,24 @@ public class MainActivity extends Activity {
   final AudioStream aac=music?null:VideoDownload.m4a(info,audioTrackKey);
   final boolean join=video!=null&&aac!=null&&(combined==null||Extractor.height(video)>Extractor.height(combined)||audioTrackKey!=null);
   if((music&&audio==null)||(!music&&!join&&combined==null)){
-   watchStatus.setText("소리와 함께 저장할 수 있는 형식을 찾지 못했어.");return;
+   watchStatus.setText(UiText.t(R.string.ui_no_format_found_that_can_be_saved_with_audio));return;
   }
-  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(music?"음원 다운로드":"영상 다운로드")
-   .setMessage("다운로드 권한이 있는 콘텐츠만 저장해 줘."+(!music?"\n영상과 소리를 한 파일에 저장해.":""))
-   .setNegativeButton("취소",null).setPositiveButton("다운로드",(d,w)->{
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(music?UiText.t(R.string.ui_download_audio):UiText.t(R.string.ui_download_video))
+   .setMessage(UiText.t(R.string.ui_only_download_content_you_have_permission_to_save)+(!music?UiText.t(R.string.ui_nsave_video_and_audio_together_in_one_file):""))
+   .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_download),(d,w)->{
     try{
      if(music)enqueue(audio,title,"-audio");
      else if(join){
       final long ticket=series;
       VideoDownload.start(getApplicationContext(),video,aac,combined,downloadName(title,"-with-audio","mp4"),ok->ui.post(()->{
        if(isDestroyed())return;
-       String note=ok?"영상 저장 완료 · 소리 포함":"영상 저장에 실패했어. 잠시 후 다시 시도해 줘.";
+       String note=ok?UiText.t(R.string.ui_video_saved_audio_included):UiText.t(R.string.ui_couldn_t_save_the_video_try_again_shortly);
        if(series==ticket)watchStatus.setText(note);
        Toast.makeText(this,note,Toast.LENGTH_SHORT).show();
       }));
      }else enqueue(combined,title,"");
-     watchStatus.setText(join?"영상과 소리를 한 파일로 저장 중…":"다운로드를 시작했어. 보관함에서 확인할 수 있어.");
-    }catch(Exception e){watchStatus.setText("다운로드를 시작하지 못했어.");}
+     watchStatus.setText(join?UiText.t(R.string.ui_saving_video_and_audio_together):UiText.t(R.string.ui_download_started_check_library));
+    }catch(Exception e){watchStatus.setText(UiText.t(R.string.ui_couldn_t_start_download));}
    }).setOnDismissListener(d->restorePlaybackBars()));
  }
  private String downloadName(String title,String suffix,String ext){

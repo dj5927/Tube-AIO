@@ -1,0 +1,364 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="ui_10s" formatted="false">"+10秒"</string>
+    <string name="ui_10s_6d041" formatted="false">"−10秒"</string>
+    <string name="ui_24_hour_live" formatted="false">"24 小时直播"</string>
+    <string name="ui_about" formatted="false">"关于应用"</string>
+    <string name="ui_access_token_removed_from_this_device" formatted="false">"已清除此设备上的访问令牌。"</string>
+    <string name="ui_adaptive_quality" formatted="false">"自适应画质"</string>
+    <string name="ui_adaptive_switching_is_unavailable_playing_at_a_stable_quality" formatted="false">"此视频不支持自动切换，将以稳定画质播放。"</string>
+    <string name="ui_all" formatted="false">"全部"</string>
+    <string name="ui_all_live_streams" formatted="false">"全部直播"</string>
+    <string name="ui_allow_notifications_in_android_app_settings" formatted="false">"请在 Android 应用设置中允许通知。"</string>
+    <string name="ui_android_settings" formatted="false">"Android 设置"</string>
+    <string name="ui_android_share_menu" formatted="false">"Android 分享菜单"</string>
+    <string name="ui_apk_failed_the_release_sha_256_check" formatted="false">"APK 未通过发布版本的 SHA-256 验证。"</string>
+    <string name="ui_apk_file_size_doesn_t_match_the_release" formatted="false">"APK 文件大小与发布信息不符。"</string>
+    <string name="ui_apk_hash_and_app_signature_verified" formatted="false">" APK 哈希及应用签名已验证。"</string>
+    <string name="ui_app_id_version_or_signature_doesn_t_match_the_installed_tube_aio" formatted="false">"应用 ID、版本或签名与已安装的 Tube AIO 不匹配。"</string>
+    <string name="ui_app_language" formatted="false">"应用语言"</string>
+    <string name="ui_app_update" formatted="false">"应用更新"</string>
+    <string name="ui_app_version" formatted="false">"应用版本"</string>
+    <string name="ui_audio_description" formatted="false">" · 音频描述"</string>
+    <string name="ui_audio_only" formatted="false">"仅音频"</string>
+    <string name="ui_audio_only_playback" formatted="false">"仅播放音频"</string>
+    <string name="ui_audio_quality" formatted="false">"音质"</string>
+    <string name="ui_audio_quality_auto_best" formatted="false">"音质 · 自动（最高） · "</string>
+    <string name="ui_audio_track" formatted="false">"音轨 · "</string>
+    <string name="ui_audio_tracks" formatted="false">"音轨"</string>
+    <string name="ui_auto_best" formatted="false">"自动（最高）"</string>
+    <string name="ui_auto_best_quality_shown_during_playback" formatted="false">"自动（最高） · 播放时显示音质"</string>
+    <string name="ui_auto_translate" formatted="false">"自动翻译"</string>
+    <string name="ui_auto_translate_comments" formatted="false">"自动翻译评论"</string>
+    <string name="ui_automatically_play_next" formatted="false">"自动播放下一个视频"</string>
+    <string name="ui_back" formatted="false">"返回"</string>
+    <string name="ui_back_from_settings" formatted="false">"退出设置"</string>
+    <string name="ui_bitrate_unavailable" formatted="false">"比特率不可用"</string>
+    <string name="ui_can_t_play" formatted="false">"无法播放"</string>
+    <string name="ui_cancel" formatted="false">"取消"</string>
+    <string name="ui_cannot_access_github_release_http" formatted="false">"无法访问 GitHub 版本（HTTP "</string>
+    <string name="ui_channel" formatted="false">"频道"</string>
+    <string name="ui_channel_shorts" formatted="false">"频道 Shorts"</string>
+    <string name="ui_channel_videos" formatted="false">"频道视频"</string>
+    <string name="ui_chat_connection_ended" formatted="false">"聊天连接已结束。"</string>
+    <string name="ui_check_for_updates" formatted="false">"检查更新"</string>
+    <string name="ui_check_github_connection_available_storage_or_android_app_verifica" formatted="false">"请检查 GitHub 连接、存储空间或 Android 应用验证后重试。"</string>
+    <string name="ui_check_github_releases" formatted="false">"查看 GitHub 版本"</string>
+    <string name="ui_check_installation_permission_for_this_source_in_android_settings" formatted="false">"请在 Android 设置中检查此来源的安装权限。"</string>
+    <string name="ui_check_latest_version" formatted="false">"检查最新版本"</string>
+    <string name="ui_check_token_expiry_tube_aio_repository_access_and_contents_read_o" formatted="false">"）。请检查令牌有效期、Tube-AIO 仓库访问权限和 Contents: Read-only 权限。"</string>
+    <string name="ui_checking" formatted="false">"正在检查"</string>
+    <string name="ui_checking_github_connection" formatted="false">"正在检查 GitHub 连接…"</string>
+    <string name="ui_checking_latest_version" formatted="false">"正在检查最新版本…"</string>
+    <string name="ui_clear" formatted="false">"清除"</string>
+    <string name="ui_clear_only_this_app_s_watch_history" formatted="false">"仅清除此应用的观看记录吗？"</string>
+    <string name="ui_clear_watch_history" formatted="false">"清除观看记录"</string>
+    <string name="ui_close" formatted="false">"关闭"</string>
+    <string name="ui_close_comments" formatted="false">"关闭评论"</string>
+    <string name="ui_close_live_chat" formatted="false">"关闭实时聊天"</string>
+    <string name="ui_close_menu" formatted="false">"关闭菜单"</string>
+    <string name="ui_close_search" formatted="false">"关闭搜索"</string>
+    <string name="ui_close_share" formatted="false">"关闭分享"</string>
+    <string name="ui_close_video" formatted="false">"关闭视频"</string>
+    <string name="ui_comments" formatted="false">"评论："</string>
+    <string name="ui_comments_3ae2d" formatted="false">"评论"</string>
+    <string name="ui_comments_are_available_once_the_video_loads" formatted="false">"视频准备好后即可查看评论。"</string>
+    <string name="ui_comments_are_disabled" formatted="false">"评论已关闭"</string>
+    <string name="ui_comments_are_disabled_for_this_video" formatted="false">"此视频已关闭评论。"</string>
+    <string name="ui_comments_disabled" formatted="false">"评论已关闭"</string>
+    <string name="ui_connect" formatted="false">"连接"</string>
+    <string name="ui_connecting_to_public_chat" formatted="false">"正在连接公开聊天…"</string>
+    <string name="ui_connection_lost_press_play_to_reconnect" formatted="false">"连接已断开，按播放键重新连接。"</string>
+    <string name="ui_cooking" formatted="false">"烹饪"</string>
+    <string name="ui_copy_link" formatted="false">"复制链接"</string>
+    <string name="ui_couldn_t_check_version_information" formatted="false">"无法检查版本信息。"</string>
+    <string name="ui_couldn_t_delete_the_file_refresh_the_list" formatted="false">"无法删除文件，请刷新列表。"</string>
+    <string name="ui_couldn_t_find_an_audio_stream_for_this_video" formatted="false">"无法找到此视频的音频流。"</string>
+    <string name="ui_couldn_t_find_this_app_s_apk_in_the_release" formatted="false">"在发布版本中找不到此应用的 APK。"</string>
+    <string name="ui_couldn_t_load_channel" formatted="false">"无法加载频道。"</string>
+    <string name="ui_couldn_t_load_channel_list" formatted="false">"无法加载频道列表。"</string>
+    <string name="ui_couldn_t_load_chat_close_and_reopen_it" formatted="false">"无法加载聊天，请关闭后重新打开。"</string>
+    <string name="ui_couldn_t_load_comments" formatted="false">"无法加载评论。"</string>
+    <string name="ui_couldn_t_load_music_recommendations" formatted="false">"无法加载推荐音乐。"</string>
+    <string name="ui_couldn_t_load_official_hype_rankings_for_this_region" formatted="false">"无法加载此地区的官方 Hype 排行。"</string>
+    <string name="ui_couldn_t_load_recommendations" formatted="false">"无法加载推荐视频。"</string>
+    <string name="ui_couldn_t_load_subscription_videos" formatted="false">"无法加载订阅视频"</string>
+    <string name="ui_couldn_t_load_swipe_up_to_retry" formatted="false">"加载失败，请向上滑动重试。"</string>
+    <string name="ui_couldn_t_load_the_list" formatted="false">"无法加载列表。"</string>
+    <string name="ui_couldn_t_load_video_information" formatted="false">"无法加载视频信息。"</string>
+    <string name="ui_couldn_t_open_android_installer_install_directly_from_github_rele" formatted="false">"无法打开 Android 安装程序，请从 GitHub 版本直接安装。"</string>
+    <string name="ui_couldn_t_open_browser" formatted="false">"无法打开浏览器。"</string>
+    <string name="ui_couldn_t_open_the_list" formatted="false">"无法打开列表。"</string>
+    <string name="ui_couldn_t_open_this_file" formatted="false">"无法打开此文件。"</string>
+    <string name="ui_couldn_t_read_saved_access_information_reconnect_the_token" formatted="false">"无法读取已保存的访问信息，请重新连接令牌。"</string>
+    <string name="ui_couldn_t_reconnect_press_play_to_retry" formatted="false">"无法恢复连接，请按播放键重试。"</string>
+    <string name="ui_couldn_t_save_the_token_on_this_device" formatted="false">"无法在此设备上保存令牌。"</string>
+    <string name="ui_couldn_t_save_the_video_try_again_shortly" formatted="false">"保存视频失败，请稍后重试。"</string>
+    <string name="ui_couldn_t_start_download" formatted="false">"无法开始下载。"</string>
+    <string name="ui_couldn_t_verify_github_s_download_server_url" formatted="false">"无法验证 GitHub 下载服务器地址。"</string>
+    <string name="ui_couldn_t_verify_the_github_api_url" formatted="false">"无法验证 GitHub API 地址。"</string>
+    <string name="ui_creator_heart" formatted="false">"创作者爱心"</string>
+    <string name="ui_creator_info_unavailable" formatted="false">"创作者信息不可用"</string>
+    <string name="ui_creator_profile" formatted="false">"创作者主页"</string>
+    <string name="ui_data" formatted="false">"数据"</string>
+    <string name="ui_days_ago" formatted="false">" 天前"</string>
+    <string name="ui_default_audio" formatted="false">"默认音轨"</string>
+    <string name="ui_default_video_quality" formatted="false">"默认视频画质"</string>
+    <string name="ui_delete" formatted="false">"删除"</string>
+    <string name="ui_delete_download" formatted="false">"删除下载"</string>
+    <string name="ui_delete_download_de170" formatted="false">"删除下载："</string>
+    <string name="ui_delete_this_file_from_your_device_n_n" formatted="false">"要从此设备删除以下文件吗？\n\n"</string>
+    <string name="ui_download" formatted="false">"下载"</string>
+    <string name="ui_download_audio" formatted="false">"下载音频"</string>
+    <string name="ui_download_complete" formatted="false">"下载完成"</string>
+    <string name="ui_download_complete_video_audio" formatted="false">"下载完成 · 视频和音频"</string>
+    <string name="ui_download_deleted" formatted="false">"已删除下载。"</string>
+    <string name="ui_download_failed" formatted="false">"下载失败"</string>
+    <string name="ui_download_started_check_library" formatted="false">"下载已开始，可在媒体库中查看。"</string>
+    <string name="ui_download_video" formatted="false">"下载视频"</string>
+    <string name="ui_downloaded_files_are_kept" formatted="false">"保留已下载的文件"</string>
+    <string name="ui_downloading" formatted="false">"正在下载"</string>
+    <string name="ui_downloading_and_verifying_apk" formatted="false">"正在下载和验证 APK…"</string>
+    <string name="ui_dubbed" formatted="false">" · 配音"</string>
+    <string name="ui_enable_allow_from_this_source_for_tube_aio_return_to_the_app_and" formatted="false">"为 Tube AIO 开启允许来自此来源，返回应用并再次点击安装已下载的更新。"</string>
+    <string name="ui_enter_a_fine_grained_token_starting_with_github_pat" formatted="false">"请输入以 github_pat_ 开头的细粒度令牌。"</string>
+    <string name="ui_enter_a_youtube_link" formatted="false">"请输入 YouTube 链接。"</string>
+    <string name="ui_exit_fullscreen" formatted="false">"退出全屏"</string>
+    <string name="ui_expand" formatted="false">" 展开"</string>
+    <string name="ui_explore" formatted="false">"探索"</string>
+    <string name="ui_fine_grained_access_token" formatted="false">"细粒度访问令牌"</string>
+    <string name="ui_follow_system_language" formatted="false">"跟随系统语言"</string>
+    <string name="ui_food" formatted="false">"美食"</string>
+    <string name="ui_found" formatted="false">" 条已找到"</string>
+    <string name="ui_fullscreen" formatted="false">"全屏"</string>
+    <string name="ui_game_ost" formatted="false">"游戏原声"</string>
+    <string name="ui_gaming" formatted="false">"游戏"</string>
+    <string name="ui_github_response_error_http" formatted="false">"GitHub 响应错误（HTTP "</string>
+    <string name="ui_github_token_settings" formatted="false">"GitHub 令牌设置"</string>
+    <string name="ui_go" formatted="false">"前往"</string>
+    <string name="ui_hide_replies" formatted="false">"收起回复"</string>
+    <string name="ui_hide_replies_a4734" formatted="false">"收起回复  ︿"</string>
+    <string name="ui_home" formatted="false">"首页"</string>
+    <string name="ui_hype_rankings" formatted="false">"Hype 排行"</string>
+    <string name="ui_indie_music" formatted="false">"独立音乐"</string>
+    <string name="ui_install" formatted="false">"安装"</string>
+    <string name="ui_install_downloaded_update" formatted="false">"安装已下载的更新"</string>
+    <string name="ui_installation_permission" formatted="false">"安装权限"</string>
+    <string name="ui_installation_permission_required" formatted="false">"需要安装权限"</string>
+    <string name="ui_is_the_latest_version" formatted="false">" 是最新版本。"</string>
+    <string name="ui_items" formatted="false">" 条"</string>
+    <string name="ui_items_712bf" formatted="false">" 条"</string>
+    <string name="ui_items_n" formatted="false">" 条\n"</string>
+    <string name="ui_jazz" formatted="false">"爵士"</string>
+    <string name="ui_jazz_performances" formatted="false">"爵士乐演奏"</string>
+    <string name="ui_korean_ballad_music_videos" formatted="false">"韩国抒情歌曲 MV"</string>
+    <string name="ui_korean_podcasts" formatted="false">"韩国播客"</string>
+    <string name="ui_korean_r_b_music" formatted="false">"韩国 R&amp;B 音乐"</string>
+    <string name="ui_language_code">zh</string>
+    <string name="ui_language_translation" formatted="false">"语言与翻译"</string>
+    <string name="ui_later" formatted="false">"稍后"</string>
+    <string name="ui_latest_music_videos" formatted="false">"最新歌曲 MV"</string>
+    <string name="ui_library" formatted="false">"媒体库"</string>
+    <string name="ui_likes" formatted="false">"点赞："</string>
+    <string name="ui_link_copied" formatted="false">"已复制链接。"</string>
+    <string name="ui_live" formatted="false">"直播 · "</string>
+    <string name="ui_live_a0d4b" formatted="false">" 直播"</string>
+    <string name="ui_live_automatic_quality" formatted="false">"直播 · 自动画质"</string>
+    <string name="ui_live_chat" formatted="false">"实时聊天"</string>
+    <string name="ui_live_f59c8" formatted="false">"直播"</string>
+    <string name="ui_live_gaming_streams" formatted="false">"游戏直播"</string>
+    <string name="ui_live_news" formatted="false">"新闻直播"</string>
+    <string name="ui_live_streams_cannot_be_downloaded_while_broadcasting" formatted="false">"正在直播的内容无法下载。"</string>
+    <string name="ui_loading" formatted="false">" · 正在加载…"</string>
+    <string name="ui_loading_884ca" formatted="false">"正在加载…"</string>
+    <string name="ui_loading_comments" formatted="false">"正在加载评论…"</string>
+    <string name="ui_loading_home_videos" formatted="false">"正在加载首页视频…"</string>
+    <string name="ui_loading_likes" formatted="false">"正在加载点赞数"</string>
+    <string name="ui_loading_live_streams" formatted="false">"正在加载直播…"</string>
+    <string name="ui_loading_music" formatted="false">"正在加载音乐…"</string>
+    <string name="ui_loading_new_videos" formatted="false">"正在加载新视频…"</string>
+    <string name="ui_loading_next_video" formatted="false">"正在加载下一个视频…"</string>
+    <string name="ui_loading_official_hype_ranking" formatted="false">"正在加载官方 Hype 排行…"</string>
+    <string name="ui_loading_shorts" formatted="false">"正在加载 Shorts…"</string>
+    <string name="ui_loading_video" formatted="false">"正在加载视频…"</string>
+    <string name="ui_manage_access_settings" formatted="false">"管理访问设置"</string>
+    <string name="ui_media_playback" formatted="false">"媒体播放"</string>
+    <string name="ui_minimize" formatted="false">"缩小显示"</string>
+    <string name="ui_months_ago" formatted="false">" 个月前"</string>
+    <string name="ui_more" formatted="false">"更多"</string>
+    <string name="ui_more_comments" formatted="false">"查看更多评论"</string>
+    <string name="ui_more_replies" formatted="false">"查看更多回复"</string>
+    <string name="ui_movie_soundtracks" formatted="false">"电影原声"</string>
+    <string name="ui_movie_trailers" formatted="false">"电影预告"</string>
+    <string name="ui_movies_shows" formatted="false">"电影与节目"</string>
+    <string name="ui_music" formatted="false">"音乐"</string>
+    <string name="ui_music_9dc3a" formatted="false">"音乐"</string>
+    <string name="ui_music_playback" formatted="false">"音乐播放"</string>
+    <string name="ui_ndownload_android_will_separately_ask_to_confirm_installation" formatted="false">"\n是否下载？Android 将另行确认安装。"</string>
+    <string name="ui_new_music_live_performances" formatted="false">"新歌现场"</string>
+    <string name="ui_new_subscription_videos" formatted="false">"订阅频道的新视频"</string>
+    <string name="ui_new_video_notifications" formatted="false">"新视频通知"</string>
+    <string name="ui_new_video_notifications_on" formatted="false">"新视频通知已开启"</string>
+    <string name="ui_new_videos" formatted="false">" · 新视频"</string>
+    <string name="ui_news" formatted="false">"新闻"</string>
+    <string name="ui_next" formatted="false">"下一个"</string>
+    <string name="ui_next_short" formatted="false">"下一个 Shorts"</string>
+    <string name="ui_next_video" formatted="false">"下一个视频"</string>
+    <string name="ui_no_app_available_to_open_the_youtube_link" formatted="false">"没有可打开 YouTube 链接的应用。"</string>
+    <string name="ui_no_app_available_to_open_youtube" formatted="false">"没有可打开 YouTube 的应用。"</string>
+    <string name="ui_no_comments_to_display" formatted="false">"没有可显示的评论。"</string>
+    <string name="ui_no_comments_yet" formatted="false">"暂无评论"</string>
+    <string name="ui_no_downloaded_files" formatted="false">"暂无下载文件。"</string>
+    <string name="ui_no_format_found_that_can_be_saved_with_audio" formatted="false">"找不到可同时保存音频的格式。"</string>
+    <string name="ui_no_live_streams_found_in_these_results" formatted="false">"当前结果中没有直播。"</string>
+    <string name="ui_no_matching_shorts_found" formatted="false">"找不到匹配的 Shorts。"</string>
+    <string name="ui_no_music_only_results_searching_videos" formatted="false">"无音乐专属结果 · 搜索普通视频"</string>
+    <string name="ui_no_new_public_videos" formatted="false">"暂无新公开视频"</string>
+    <string name="ui_no_playable_video_found" formatted="false">"找不到可播放的视频。"</string>
+    <string name="ui_no_regular_videos_posted" formatted="false">"暂无普通视频。"</string>
+    <string name="ui_no_results" formatted="false">" · 无结果"</string>
+    <string name="ui_no_saved_video_or_audio" formatted="false">"暂无已保存的视频或音频。"</string>
+    <string name="ui_no_sharing_apps_available_you_can_copy_the_link" formatted="false">"没有可用于分享的应用，可以复制链接。"</string>
+    <string name="ui_no_shorts_posted" formatted="false">"暂无 Shorts。"</string>
+    <string name="ui_no_subscriptions_yet" formatted="false">"尚未订阅频道"</string>
+    <string name="ui_no_videos" formatted="false">" · 无视频"</string>
+    <string name="ui_no_videos_to_display" formatted="false">"没有可显示的视频。"</string>
+    <string name="ui_no_watch_history_yet" formatted="false">"暂无观看记录。"</string>
+    <string name="ui_not_an_installable_stable_release" formatted="false">"不是可安装的正式版本。"</string>
+    <string name="ui_notifications_enabled_new_videos_are_checked_periodically_in_the" formatted="false">"通知已开启，将在后台定期检查新视频。"</string>
+    <string name="ui_now_playing_up_next" formatted="false">"正在播放 · 接下来"</string>
+    <string name="ui_nsave_video_and_audio_together_in_one_file" formatted="false">"\n将视频和音频合并保存为一个文件。"</string>
+    <string name="ui_official_game_soundtracks" formatted="false">"游戏官方原声"</string>
+    <string name="ui_official_hype_ranking" formatted="false">"官方 Hype 排行"</string>
+    <string name="ui_official_pop_music_videos" formatted="false">"流行歌曲官方 MV"</string>
+    <string name="ui_ok" formatted="false">"确定"</string>
+    <string name="ui_only_download_content_you_have_permission_to_save" formatted="false">"仅下载您有权保存的内容。"</string>
+    <string name="ui_only_videos_from_subscribed_channels" formatted="false">"仅显示已订阅频道的视频"</string>
+    <string name="ui_open" formatted="false">"打开"</string>
+    <string name="ui_open_a_video_s_channel_profile_and_tap_subscribe_to_see_new_video" formatted="false">"打开视频的频道主页并订阅，新视频将显示在这里。"</string>
+    <string name="ui_open_github_releases" formatted="false">"打开 GitHub 版本"</string>
+    <string name="ui_open_in_youtube_or_browser" formatted="false">"在 YouTube 应用或浏览器中打开"</string>
+    <string name="ui_original" formatted="false">" · 原声"</string>
+    <string name="ui_original_audio" formatted="false">"原声音轨"</string>
+    <string name="ui_other_audio" formatted="false">" · 其他音轨"</string>
+    <string name="ui_p_fixed" formatted="false">"p 固定"</string>
+    <string name="ui_pause" formatted="false">"暂停"</string>
+    <string name="ui_pets" formatted="false">"宠物"</string>
+    <string name="ui_piano_performances" formatted="false">"钢琴演奏"</string>
+    <string name="ui_playback" formatted="false">"播放"</string>
+    <string name="ui_playback_position" formatted="false">"播放位置"</string>
+    <string name="ui_playlists" formatted="false">"播放列表"</string>
+    <string name="ui_podcasts" formatted="false">"播客"</string>
+    <string name="ui_popular_k_pop_music_videos" formatted="false">"热门 K-POP MV"</string>
+    <string name="ui_preparing_translation_model_wi_fi" formatted="false">"正在准备翻译模型 · Wi-Fi"</string>
+    <string name="ui_previous" formatted="false">"上一个"</string>
+    <string name="ui_previous_playback_information_is_unavailable_press_play_to_retry" formatted="false">"无法获取上次播放信息，请按播放键重试。"</string>
+    <string name="ui_previous_short" formatted="false">"上一个 Shorts"</string>
+    <string name="ui_previous_video" formatted="false">"上一个视频"</string>
+    <string name="ui_private_update_information" formatted="false">"私有更新说明"</string>
+    <string name="ui_private_update_settings" formatted="false">"私有更新设置"</string>
+    <string name="ui_public_chat_is_unavailable_for_this_stream" formatted="false">"此直播不支持公开聊天。"</string>
+    <string name="ui_public_chat_read_only" formatted="false">"公开聊天 · 只读"</string>
+    <string name="ui_public_comments" formatted="false">"公开评论"</string>
+    <string name="ui_public_like_count" formatted="false">"公开点赞数"</string>
+    <string name="ui_public_like_count_unavailable" formatted="false">"公开点赞数不可用"</string>
+    <string name="ui_pull_to_refresh" formatted="false">"下拉刷新"</string>
+    <string name="ui_queue" formatted="false">"播放队列"</string>
+    <string name="ui_recommended_music" formatted="false">"推荐音乐"</string>
+    <string name="ui_recommended_music_includes_videos" formatted="false">"推荐音乐 · 含普通视频"</string>
+    <string name="ui_recommended_shorts" formatted="false">"推荐 Shorts"</string>
+    <string name="ui_recommended_videos" formatted="false">"推荐视频"</string>
+    <string name="ui_recommended_videos_by_topic" formatted="false">"推荐视频 · 按主题"</string>
+    <string name="ui_reconnecting" formatted="false">"正在重新连接…"</string>
+    <string name="ui_reconnecting_to_chat" formatted="false">"正在重新连接聊天…"</string>
+    <string name="ui_refresh" formatted="false">"刷新"</string>
+    <string name="ui_refresh_recommendations" formatted="false">"刷新推荐"</string>
+    <string name="ui_release_information_is_too_large" formatted="false">"发布信息过大。"</string>
+    <string name="ui_release_to_refresh" formatted="false">"松开刷新"</string>
+    <string name="ui_remove_access_token_from_this_device" formatted="false">"清除此设备上的访问令牌"</string>
+    <string name="ui_removing_access_information" formatted="false">"正在删除访问信息…"</string>
+    <string name="ui_repeat_automatically" formatted="false">"自动循环播放"</string>
+    <string name="ui_replace_access_token" formatted="false">"更换访问令牌"</string>
+    <string name="ui_replies" formatted="false">"回复："</string>
+    <string name="ui_retry_translation" formatted="false">"重试翻译"</string>
+    <string name="ui_run_search" formatted="false">"执行搜索"</string>
+    <string name="ui_saving_video_and_audio_together" formatted="false">"正在合并保存视频和音频…"</string>
+    <string name="ui_science" formatted="false">"科学"</string>
+    <string name="ui_search" formatted="false">"搜索"</string>
+    <string name="ui_search_1aa8d" formatted="false">" 搜索"</string>
+    <string name="ui_search_failed_please_try_again_shortly" formatted="false">"搜索失败，请稍后重试。"</string>
+    <string name="ui_search_live_streams" formatted="false">"搜索直播"</string>
+    <string name="ui_search_music" formatted="false">"搜索音乐"</string>
+    <string name="ui_search_results" formatted="false">"搜索结果 · "</string>
+    <string name="ui_search_shorts" formatted="false">"搜索 Shorts"</string>
+    <string name="ui_search_youtube" formatted="false">"搜索 YouTube"</string>
+    <string name="ui_searching" formatted="false">"’ 正在搜索…"</string>
+    <string name="ui_set_the_update_access_token_again" formatted="false">"请重新设置更新访问令牌。"</string>
+    <string name="ui_settings" formatted="false">"设置"</string>
+    <string name="ui_share" formatted="false">" 分享"</string>
+    <string name="ui_share_19143" formatted="false">"分享"</string>
+    <string name="ui_share_short" formatted="false">"分享 Shorts"</string>
+    <string name="ui_shorts" formatted="false">" · Shorts"</string>
+    <string name="ui_shorts_7f690" formatted="false">"  ·  Shorts"</string>
+    <string name="ui_shorts_e9096" formatted="false">"Shorts"</string>
+    <string name="ui_shorts_playback_position" formatted="false">"Shorts 播放位置"</string>
+    <string name="ui_shorts_search_failed" formatted="false">"Shorts 搜索失败。"</string>
+    <string name="ui_show_original" formatted="false">"查看原文"</string>
+    <string name="ui_show_translation" formatted="false">"查看译文"</string>
+    <string name="ui_similar_to_your_subscriptions" formatted="false">"与订阅内容相似的推荐"</string>
+    <string name="ui_stop" formatted="false">"停止"</string>
+    <string name="ui_stop_playback" formatted="false">"停止播放"</string>
+    <string name="ui_storage_is_unavailable" formatted="false">"存储空间不可用。"</string>
+    <string name="ui_subscribe" formatted="false">"订阅"</string>
+    <string name="ui_subscribe_cf6a9" formatted="false">"订阅："</string>
+    <string name="ui_subscribed" formatted="false">"已订阅"</string>
+    <string name="ui_subscribed_d2029" formatted="false">"已订阅："</string>
+    <string name="ui_subscribers" formatted="false">"订阅人数："</string>
+    <string name="ui_subscribers_22cc0" formatted="false">" 人"</string>
+    <string name="ui_subscription_videos" formatted="false">"订阅视频"</string>
+    <string name="ui_subscription_videos_bae0c" formatted="false">"订阅视频"</string>
+    <string name="ui_text" formatted="false">" 名 "</string>
+    <string name="ui_the_downloaded_file_is_invalid_download_the_update_again" formatted="false">"下载的文件无效，请重新下载更新。"</string>
+    <string name="ui_the_release_apk_size_or_verification_data_is_invalid" formatted="false">"发布的 APK 大小或验证信息无效。"</string>
+    <string name="ui_the_stream_hasn_t_started_or_its_playback_url_is_unavailable" formatted="false">"直播尚未开始或无法找到播放地址。"</string>
+    <string name="ui_this_private_repository_requires_a_one_time_github_access_setup_e" formatted="false">"此仓库为私有，需要一次性配置 GitHub 访问权限。请输入仅对 Tube-AIO 授予 Contents: Read-only 权限的细粒度令牌。也可以在浏览器中登录 GitHub，无需令牌即可下载版本。"</string>
+    <string name="ui_this_track_plays_as_audio_only" formatted="false">"此曲目仅播放音频。"</string>
+    <string name="ui_this_version_is_not_newer_than_the_installed_app" formatted="false">"此版本不比已安装的版本更新。"</string>
+    <string name="ui_today" formatted="false">"今天"</string>
+    <string name="ui_translate" formatted="false">"翻译"</string>
+    <string name="ui_translating" formatted="false">"正在翻译…"</string>
+    <string name="ui_translation_language" formatted="false">"翻译目标语言"</string>
+    <string name="ui_try_again" formatted="false">"重试"</string>
+    <string name="ui_try_again_shortly" formatted="false">"）。请稍后重试。"</string>
+    <string name="ui_tube_aio_update" formatted="false">"Tube AIO 更新 · "</string>
+    <string name="ui_unable_to_install" formatted="false">"无法安装"</string>
+    <string name="ui_unable_to_update" formatted="false">"无法更新"</string>
+    <string name="ui_up_next" formatted="false">"接下来播放"</string>
+    <string name="ui_update" formatted="false">" 更新"</string>
+    <string name="ui_update_access" formatted="false">"更新访问"</string>
+    <string name="ui_update_access_settings" formatted="false">"更新访问设置"</string>
+    <string name="ui_update_downloaded" formatted="false">"更新下载完成"</string>
+    <string name="ui_verifying_apk" formatted="false">"正在验证 APK…"</string>
+    <string name="ui_video" formatted="false">"视频"</string>
+    <string name="ui_video_details" formatted="false">"视频信息"</string>
+    <string name="ui_video_options" formatted="false">"视频选项"</string>
+    <string name="ui_video_options_3d6a9" formatted="false">"视频选项"</string>
+    <string name="ui_video_saved_audio_included" formatted="false">"视频已保存 · 含音频"</string>
+    <string name="ui_videos" formatted="false">"视频"</string>
+    <string name="ui_view_chat" formatted="false">"查看聊天"</string>
+    <string name="ui_view_comments" formatted="false">"查看评论"</string>
+    <string name="ui_view_replies" formatted="false">"查看回复"</string>
+    <string name="ui_views" formatted="false">" 次"</string>
+    <string name="ui_views_fc950" formatted="false">"观看次数："</string>
+    <string name="ui_views_n" formatted="false">" 次\n"</string>
+    <string name="ui_watch_history" formatted="false">"观看记录"</string>
+    <string name="ui_watch_history_cleared" formatted="false">"已清除观看记录。"</string>
+    <string name="ui_watch_in_youtube_player" formatted="false">"在 YouTube 播放器中观看"</string>
+    <string name="ui_watch_on_youtube" formatted="false">"在 YouTube 上观看"</string>
+    <string name="ui_when_a_short_ends" formatted="false">"Shorts 播放结束时"</string>
+    <string name="ui_years_ago" formatted="false">" 年前"</string>
+    <string name="ui_you_can_save_once_the_video_is_ready" formatted="false">"视频准备好后即可保存。"</string>
+    <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"最多可保存 50 个订阅。"</string>
+    <string name="ui_youtube_link" formatted="false">"YouTube 链接"</string>
+    <string name="ui_youtube_player" formatted="false">"YouTube 播放器"</string>
+</resources>

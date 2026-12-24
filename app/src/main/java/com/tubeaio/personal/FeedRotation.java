@@ -9,9 +9,18 @@ final class FeedRotation {
  private static final String[] EN={"popular videos this week","today news","recent movie reviews","new game reviews","new music releases","science stories","recent travel vlogs","cooking recipes","animal documentaries","sports highlights","new technology","podcast highlights","live music performances","recent TV reviews"};
  private static final String[] KSHORT={"\uc778\uae30 \uc1fc\uce20","\uc6c3\uae34 \ub3d9\ubb3c","\uac04\ub2e8 \uc694\ub9ac","\uac8c\uc784 \uba85\uc7a5\uba74","\uacfc\ud559 \uc0c1\uc2dd","\uc5ec\ud589 \uc21c\uac04","\uc2a4\ud3ec\uce20 \uba85\uc7a5\uba74","\uc0dd\ud65c\ub178\ud558\uc6b0","\uc624\ub298\uc758 \ucf54\ubbf8\ub514","\uc74c\uc545 \ucc4c\ub9b0\uc9c0"};
  private static final String[] ESHORT={"popular shorts","funny animals","quick recipes","gaming highlights","science facts","travel moments","sports moments","life tips","comedy shorts","music challenge"};
+ private static final String[] JA={"今週の人気動画","今日のニュース","映画レビュー","新作ゲームレビュー","新曲","科学の話","旅行 Vlog","料理レシピ","動物ドキュメンタリー","スポーツハイライト","最新技術","ポッドキャスト","ライブ演奏","ドラマレビュー"};
+ private static final String[] ZH={"本周热门视频","今日新闻","电影解说","新游戏评测","新歌","科学知识","旅行 Vlog","美食教程","动物纪录片","体育精彩集锦","最新科技","播客","现场音乐","电视剧解说"};
+ private static final String[] JSHORT={"人気ショート","面白い動物","簡単料理","ゲーム名場面","科学豆知識","旅行ショート","スポーツ名場面","生活の知恵","コメディ","音楽チャレンジ"};
+ private static final String[] ZSHORT={"热门短视频","搞笑动物","简单美食","游戏精彩片段","科学知识","旅行短视频","体育精彩瞬间","生活技巧","搞笑短视频","音乐挑战"};
  static List<String> terms(boolean shorts,Locale locale,Random random){
-  boolean korean="ko".equals(locale.getLanguage());
-  var pool=new ArrayList<>(Arrays.asList(shorts?(korean?KSHORT:ESHORT):(korean?KR:EN)));
+  String[] topics=switch(locale.getLanguage()){
+   case "ko" -> shorts?KSHORT:KR;
+   case "ja" -> shorts?JSHORT:JA;
+   case "zh" -> shorts?ZSHORT:ZH;
+   default -> shorts?ESHORT:EN;
+  };
+  var pool=new ArrayList<>(Arrays.asList(topics));
   String anchor=pool.remove(0);
   Collections.shuffle(pool,random);
   List<String> selected=new ArrayList<>(pool.subList(0,shorts?3:5));
@@ -40,7 +49,7 @@ final class FeedRotation {
   for(String term:pool){if(result.size()>=3)break;result.add(term);}
   if(shorts)for(int i=0;i<result.size();i++){
    String term=result.get(i);
-   if(!term.endsWith("쇼츠")&&!term.toLowerCase(Locale.ROOT).endsWith("shorts"))result.set(i,term+("ko".equals(locale.getLanguage())?" 쇼츠":" shorts"));
+   if(!term.endsWith("쇼츠")&&!term.endsWith("ショート")&&!term.endsWith("短视频")&&!term.toLowerCase(Locale.ROOT).endsWith("shorts"))result.set(i,term+shortSuffix(locale));
   }
   for(String term:terms(shorts,locale,random)){
    if(!result.contains(term))result.add(term);
@@ -48,6 +57,7 @@ final class FeedRotation {
   }
   return result;
  }
+ static String shortSuffix(Locale locale){return switch(locale.getLanguage()){case "ko"->" 쇼츠";case "ja"->" ショート";case "zh"->" 短视频";default->" shorts";};}
  // Interleave topics. Previously visible items move behind new candidates,
  // but remain a fallback when a topic has few results.
  static <T> List<T> mix(List<? extends List<T>> lanes,Set<String> previous,

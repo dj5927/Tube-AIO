@@ -11,18 +11,18 @@ import android.widget.*;
 import java.util.function.IntConsumer;
 
 final class PanelUi {
- private static final int TEXT=0xfff6f5f8, MUTED=0xffd3cdec;
+ private static final int TEXT=0xfff6f6f6, MUTED=0xffbdbdbd;
  private PanelUi(){}
  static int dp(Context c,int n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
  static GradientDrawable round(Context c,int color,int radius){
   GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,radius));return d;
  }
  static GradientDrawable card(Context c){
-  GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff232229,0xff1b1a20});
-  d.setCornerRadius(dp(c,25));d.setStroke(dp(c,1),0xff3b3944);return d;
+  GradientDrawable d=new GradientDrawable();d.setColor(0xff222222);
+  d.setCornerRadius(dp(c,18));return d;
  }
  static GradientDrawable sheet(Context c){
-  GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff212027,0xff19181d});
+  GradientDrawable d=new GradientDrawable();d.setColor(0xff202020);
   float r=dp(c,26);d.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});return d;
  }
  private static RippleDrawable touch(Context c,int color,int radius){
@@ -52,7 +52,7 @@ final class PanelUi {
   LinearLayout top=new LinearLayout(c);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(c,9),0,dp(c,2),dp(c,5));
   TextView title=new TextView(c);title.setText(heading);title.setTextColor(TEXT);title.setTextSize(19);
   title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
-  top.addView(title,new LinearLayout.LayoutParams(0,-2,1));top.addView(close(c,"닫기",d::dismiss));body.addView(top);
+  top.addView(title,new LinearLayout.LayoutParams(0,-2,1));top.addView(close(c,UiText.t(R.string.ui_close),d::dismiss));body.addView(top);
   ScrollView scroll=new ScrollView(c);scroll.setVerticalScrollBarEnabled(false);
   LinearLayout rows=new LinearLayout(c);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);
   body.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
@@ -61,7 +61,7 @@ final class PanelUi {
    TextView row=new TextView(c);row.setText(choices[i]+(chosen?"  ✓":""));row.setSelected(chosen);row.setTextSize(15);
    row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(c,50));row.setTextColor(chosen?MUTED:TEXT);
    row.setPadding(dp(c,14),dp(c,8),dp(c,14),dp(c,8));
-   row.setBackground(touch(c,chosen?0xff3b3249:Color.TRANSPARENT,15));row.setFocusable(true);
+   row.setBackground(touch(c,chosen?0xff363636:Color.TRANSPARENT,10));row.setFocusable(true);
    row.setOnClickListener(v->{d.dismiss();select.accept(index);});rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
   }
   d.setContentView(body);d.setCanceledOnTouchOutside(true);

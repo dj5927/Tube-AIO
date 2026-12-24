@@ -39,9 +39,9 @@ final class MiniPlayer extends LinearLayout {
   words.addView(title,new LayoutParams(-1,-2));
   artist=new TextView(c);artist.setTextSize(11);artist.setTextColor(0xffc7c3d0);
   artist.setSingleLine();artist.setEllipsize(TextUtils.TruncateAt.END);words.addView(artist,new LayoutParams(-1,-2));
-  strip.addView(action(NavIcon.QUEUE,"재생 목록",queue),new LayoutParams(dp(43),dp(48)));
-  play=action(NavIcon.PLAY,"재생",toggle);strip.addView(play,new LayoutParams(dp(43),dp(48)));
-  strip.addView(action(NavIcon.CLOSE,"재생 종료",close),new LayoutParams(dp(46),dp(48)));
+  strip.addView(action(NavIcon.QUEUE,UiText.t(R.string.ui_queue),queue),new LayoutParams(dp(43),dp(48)));
+  play=action(NavIcon.PLAY,UiText.t(R.string.ui_playback),toggle);strip.addView(play,new LayoutParams(dp(43),dp(48)));
+  strip.addView(action(NavIcon.CLOSE,UiText.t(R.string.ui_stop_playback),close),new LayoutParams(dp(46),dp(48)));
   progress=new ProgressBar(c,null,android.R.attr.progressBarStyleHorizontal);
   progress.setMax(1000);progress.setProgressTintList(ColorStateList.valueOf(0xffff5369));
   progress.setProgressBackgroundTintList(ColorStateList.valueOf(0xff35323d));addView(progress,new LayoutParams(-1,dp(2)));
@@ -67,7 +67,7 @@ final class MiniPlayer extends LinearLayout {
  }
  void status(Player player,boolean live){
   boolean playing=player!=null&&player.getPlayWhenReady()&&player.getPlaybackState()!=Player.STATE_ENDED;
-  String label=playing?"일시정지":"재생";
+  String label=playing?UiText.t(R.string.ui_pause):UiText.t(R.string.ui_playback);
   if(!label.contentEquals(play.getContentDescription()))setIcon(play,playing?NavIcon.PAUSE:NavIcon.PLAY,label);
   long duration=player==null?0:player.getDuration();
   progress.setProgress(live||duration<=0?0:(int)Math.min(1000,player.getCurrentPosition()*1000/duration));

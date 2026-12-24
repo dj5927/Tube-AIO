@@ -33,9 +33,9 @@ final class OfficialPlayback {
   parent.addView(body,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
   LinearLayout bar=new LinearLayout(activity);bar.setGravity(Gravity.CENTER_VERTICAL);
   TextView title=new TextView(activity);title.setTextColor(Color.WHITE);title.setTextSize(16);
-  title.setPadding(PanelUi.dp(activity,12),0,0,0);title.setText("YouTube 플레이어");
+  title.setPadding(PanelUi.dp(activity,12),0,0,0);title.setText(UiText.t(R.string.ui_youtube_player));
   bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-  bar.addView(PanelUi.close(activity,"닫기",dialog::dismiss));
+  bar.addView(PanelUi.close(activity,UiText.t(R.string.ui_close),dialog::dismiss));
   body.addView(bar,new LinearLayout.LayoutParams(-1,-2));
   WebView web=new WebView(activity);
   web.setBackgroundColor(Color.BLACK);
@@ -54,11 +54,11 @@ final class OfficialPlayback {
    }
   });
   body.addView(web,new LinearLayout.LayoutParams(-1,PanelUi.dp(activity,230)));
-  Button inYoutube=new Button(activity);inYoutube.setAllCaps(false);inYoutube.setText("YouTube 앱 또는 브라우저로 열기");
+  Button inYoutube=new Button(activity);inYoutube.setAllCaps(false);inYoutube.setText(UiText.t(R.string.ui_open_in_youtube_or_browser));
   inYoutube.setOnClickListener(v->{
    try{activity.startActivity(new Intent(Intent.ACTION_VIEW,external));dialog.dismiss();}
    catch(android.content.ActivityNotFoundException e){
-    Toast.makeText(activity,"YouTube 링크를 열 앱이 없어요.",Toast.LENGTH_SHORT).show();
+    Toast.makeText(activity,UiText.t(R.string.ui_no_app_available_to_open_the_youtube_link),Toast.LENGTH_SHORT).show();
    }
   });
   body.addView(inYoutube,new LinearLayout.LayoutParams(-1,PanelUi.dp(activity,48)));

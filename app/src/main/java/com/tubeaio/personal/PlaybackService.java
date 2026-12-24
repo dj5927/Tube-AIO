@@ -209,7 +209,7 @@ public class PlaybackService extends Service {
  }
  @Override public void onCreate(){
   super.onCreate();running=this;
-  getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"미디어 재생",NotificationManager.IMPORTANCE_LOW));
+  getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,UiText.t(R.string.ui_media_playback),NotificationManager.IMPORTANCE_LOW));
   // Start conservatively until the first actual transfer sample; otherwise a
   // slow connection can run out of buffer before it can measure a high rung.
   var meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this)
@@ -275,13 +275,13 @@ public class PlaybackService extends Service {
  private Notification notification(){
   boolean playing=player!=null&&player.getPlayWhenReady();
   Notification.Builder notification=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title.isEmpty()?"Tube AIO":title)
-   .setContentText(height==0?"음악 재생":height+"p 고정").setContentIntent(PendingIntent.getActivity(this,4,new Intent(this,MainActivity.class).setAction(RETURN_TO_PLAYER).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT))
+   .setContentText(height==0?UiText.t(R.string.ui_music_playback):height+UiText.t(R.string.ui_p_fixed)).setContentIntent(PendingIntent.getActivity(this,4,new Intent(this,MainActivity.class).setAction(RETURN_TO_PLAYER).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT))
    .setVisibility(Notification.VISIBILITY_PUBLIC);
   boolean previous=canSkip(-1),next=canSkip(1);
-  if(previous)notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,"\uc774\uc804",action("previous",5)).build());
-  notification.addAction(new Notification.Action.Builder(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?"\uc77c\uc2dc\uc815\uc9c0":"\uc7ac\uc0dd",action("toggle",1)).build());
-  if(next)notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,"\ub2e4\uc74c",action("next",6)).build());
-  notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"\uc885\ub8cc",action("stop",2)).build());
+  if(previous)notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,UiText.t(R.string.ui_previous),action("previous",5)).build());
+  notification.addAction(new Notification.Action.Builder(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?UiText.t(R.string.ui_pause):UiText.t(R.string.ui_playback),action("toggle",1)).build());
+  if(next)notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,UiText.t(R.string.ui_next),action("next",6)).build());
+  notification.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,UiText.t(R.string.ui_stop),action("stop",2)).build());
   return notification.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
    .setShowActionsInCompactView(previous&&next?new int[]{0,1,2}:new int[]{0,1})).build();
  }
@@ -369,7 +369,7 @@ public class PlaybackService extends Service {
     else if(MimeTypes.AUDIO_VORBIS.equals(f.sampleMimeType))codec="Vorbis";
     else if(MimeTypes.AUDIO_MPEG.equals(f.sampleMimeType))codec="MP3";
     int kbps=f.averageBitrate>0?Math.round(f.averageBitrate/1000f):sourceAudioKbps;
-    String rate=kbps>0?kbps+" kbps":"비트레이트 정보 없음";
+    String rate=kbps>0?kbps+" kbps":UiText.t(R.string.ui_bitrate_unavailable);
     return codec.isEmpty()?rate:rate+" "+codec;
    }
   }
