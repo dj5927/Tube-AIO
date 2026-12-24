@@ -165,6 +165,29 @@ final class WatchSocial {
   TextView v=text(c,value,16,Color.WHITE);v.setGravity(Gravity.CENTER);v.setTypeface(null,android.graphics.Typeface.BOLD);cell.addView(v);
   TextView label=text(c,caption,12,0xffbdbdbd);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(c,3),0,0);cell.addView(label);
  }
+ static View channelDetails(Activity a,FrameLayout host,org.schabi.newpipe.extractor.channel.ChannelInfo channel,int height,Runnable close){
+  LinearLayout sheet=stack(a);sheet.setBackground(PanelUi.sheet(a));sheet.setClipToOutline(true);sheet.setElevation(dp(a,24));sheet.setClickable(true);
+  sheet.setPadding(dp(a,16),dp(a,8),dp(a,16),dp(a,16));
+  View handle=new View(a);handle.setBackground(PanelUi.round(a,0xff666666,3));
+  LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(a,38),dp(a,4));hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=dp(a,8);sheet.addView(handle,hp);
+  LinearLayout top=new LinearLayout(a);top.setGravity(Gravity.CENTER_VERTICAL);
+  TextView title=text(a,channel.getName(),20,Color.WHITE);title.setTypeface(null,android.graphics.Typeface.BOLD);
+  top.addView(title,new LinearLayout.LayoutParams(0,-2,1));top.addView(PanelUi.close(a,UiText.t(R.string.ui_close),close));sheet.addView(top);
+  ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout body=stack(a);scroll.addView(body);
+  String desc=Objects.toString(channel.getDescription(),"").trim();
+  if(!desc.isEmpty()){
+   TextView heading=text(a,UiText.t(R.string.channel_description),18,Color.WHITE);heading.setTypeface(null,android.graphics.Typeface.BOLD);heading.setPadding(0,dp(a,12),0,dp(a,10));body.addView(heading);
+   TextView words=text(a,"",15,0xffeeeeee);words.setLineSpacing(dp(a,3),1);TextLinks.bind(words,desc);body.addView(words);
+  }
+  TextView heading=text(a,UiText.t(R.string.channel_additional),18,Color.WHITE);heading.setTypeface(null,android.graphics.Typeface.BOLD);heading.setPadding(0,dp(a,24),0,dp(a,10));body.addView(heading);
+  LinkedHashSet<String> links=new LinkedHashSet<>();
+  if(channel.getId()!=null&&channel.getId().matches("UC[A-Za-z0-9_-]{22}"))links.add("https://www.youtube.com/channel/"+channel.getId());
+  if(channel.getDonationLinks()!=null)for(String link:channel.getDonationLinks())if(link!=null&&!link.isBlank())links.add(link);
+  for(String link:links){TextView row=text(a,"",14,0xffeeeeee);TextLinks.bind(row,link);row.setPadding(0,0,0,dp(a,12));body.addView(row);}
+  host.addView(sheet,new FrameLayout.LayoutParams(-1,height,Gravity.BOTTOM));sheet.setTranslationY(height);
+  sheet.animate().translationY(0).setDuration(220).start();return sheet;
+ }
  static View comments(Activity activity,FrameLayout host,Executor jobs,String url,int height,Runnable close,java.util.function.BiConsumer<ImageView,String> photos){
   LinearLayout root=stack(activity);
   root.setBackground(PanelUi.sheet(activity));root.setClipToOutline(true);root.setElevation(dp(activity,14));
@@ -178,14 +201,6 @@ final class WatchSocial {
   TextView title=text(activity,UiText.t(R.string.ui_comments_3ae2d),22,Color.WHITE);title.setTypeface(null,android.graphics.Typeface.BOLD);
   top.addView(title,new LinearLayout.LayoutParams(0,dp(activity,45),1));title.setGravity(Gravity.CENTER_VERTICAL);
   top.addView(PanelUi.close(activity,UiText.t(R.string.ui_close_comments),close));
-  final float[] tap={0};
-  top.setOnTouchListener((v,event)->{
-   switch(event.getActionMasked()){
-    case MotionEvent.ACTION_DOWN: tap[0]=event.getRawY();return true;
-    case MotionEvent.ACTION_UP: if(event.getRawY()-tap[0]>dp(activity,60))close.run();return true;
-    default:return true;
-   }
-  });
   TextView state=text(activity,UiText.t(R.string.ui_loading_comments),14,0xffbdbdbd);
   root.addView(state);
   Switch autoTranslate=new Switch(activity);

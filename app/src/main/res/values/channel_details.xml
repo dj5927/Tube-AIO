@@ -1,0 +1,4 @@
+<resources>
+ <string name="channel_description">Description</string>
+ <string name="channel_additional">Additional information</string>
+</resources>

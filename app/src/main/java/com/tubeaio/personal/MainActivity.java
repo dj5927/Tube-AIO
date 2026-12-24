@@ -539,7 +539,8 @@ public class MainActivity extends Activity {
   if(fullOverlay.getVisibility()!=View.VISIBLE){hideShortSignal();shortProgress.cancel();}
   restorePlaybackBars();
   header.setVisibility(chrome?View.VISIBLE:View.GONE);
-  searchBar.setVisibility(chrome&&!yes&&tab!=LIBRARY?View.VISIBLE:View.GONE);
+  searchBar.setVisibility(chrome&&!yes&&tab!=LIBRARY&&!channelOpen?View.VISIBLE:View.GONE);
+  topics.setVisibility(channelOpen?View.GONE:View.VISIBLE);
   nav.setVisibility((chrome||yes&&full&&shortPlayback&&!pip)&&commentSheet==null?View.VISIBLE:View.GONE);
   refreshNav();
   feed.setVisibility(!yes&&chrome?View.VISIBLE:View.GONE);
@@ -603,18 +604,29 @@ public class MainActivity extends Activity {
      .withEndAction(()->shortSignal.setVisibility(View.INVISIBLE)).start();
  private TextView shortQuality;
  private boolean detailsSheet;
+ private boolean channelDetailsSheet;
  private boolean detailsTouch,detailsDragging,detailsHeaderScroll;
  private float detailsDownX,detailsLastY,detailsTravel,detailsOffset;
  private ScrollView detailsScroll;
  private void resetDetailsDrag(){
-  if(detailsSheet&&commentSheet!=null){commentSheet.animate().cancel();commentSheet.animate().setUpdateListener(null);commentSheet.setTranslationY(0);}
+  if(commentSheet!=null){commentSheet.animate().cancel();commentSheet.animate().setUpdateListener(null);commentSheet.setTranslationY(0);}
   detailsTouch=detailsDragging=detailsHeaderScroll=false;detailsTravel=detailsOffset=0;detailsScroll=null;
  }
  private void moveDetails(float offset){
-  if(!detailsSheet||commentSheet==null)return;
+  if(commentSheet==null)return;
   detailsOffset=Math.max(0,Math.min(sheetHeight,offset));
   commentSheet.setTranslationY(detailsOffset);
-  watch.setPadding(0,0,0,Math.max(0,sheetHeight-Math.round(detailsOffset)));
+  if(!channelDetailsSheet)updateSheetVideoSpace();
+ }
+ private void updateSheetVideoSpace(){
+  int space=Math.max(0,sheetHeight-Math.round(commentSheet.getTranslationY()));
+  watch.setPadding(0,0,0,space);
+  if(!full&&!isInPictureInPictureMode()){
+   int w=getResources().getConfiguration().screenWidthDp,h=getResources().getConfiguration().screenHeightDp;
+   int normal=dp(shortPlayback?Math.min(430,h/2):Math.min(250,Math.min(h/2,w*9/16)));
+   int height=Math.max(dp(90),Math.min(normal,scene.getHeight()-space-header.getHeight()));
+   if(videoFrame.getLayoutParams().height!=height){videoFrame.getLayoutParams().height=height;videoFrame.requestLayout();}
+  }
  }
  private void settleDetails(boolean dismiss){
   View panel=commentSheet;if(panel==null)return;
@@ -622,16 +634,16 @@ public class MainActivity extends Activity {
   panel.animate().cancel();
   panel.animate().translationY(dismiss?sheetHeight:0).setDuration(190)
    .setInterpolator(new android.view.animation.DecelerateInterpolator())
-   .setUpdateListener(a->{if(commentSheet==panel&&detailsSheet)watch.setPadding(0,0,0,Math.max(0,sheetHeight-Math.round(panel.getTranslationY())));})
+   .setUpdateListener(a->{if(commentSheet==panel&&!channelDetailsSheet)updateSheetVideoSpace();})
    .withEndAction(()->{
-    if(commentSheet!=panel||!detailsSheet)return;
+    if(commentSheet!=panel)return;
     panel.animate().setUpdateListener(null);detailsOffset=0;
-    if(dismiss){closeComments(false);displayWatch(watching);}
+    if(dismiss){boolean channelPanel=channelDetailsSheet;closeComments(false);if(!channelPanel)displayWatch(watching);}
     else moveDetails(0);
    }).start();
  }
  private boolean handleDetailsDrag(MotionEvent e){
-  if(!detailsSheet||commentSheet==null)return false;
+  if(commentSheet==null)return false;
   int action=e.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){
    Rect hit=new Rect();detailsTouch=commentSheet.getGlobalVisibleRect(hit)&&hit.contains((int)e.getRawX(),(int)e.getRawY());
@@ -656,7 +668,7 @@ public class MainActivity extends Activity {
   if(action!=MotionEvent.ACTION_MOVE)return false;
   float delta=e.getRawY()-detailsLastY;detailsLastY=e.getRawY();
   if(detailsDragging){moveDetails(detailsOffset+delta);return true;}
-  if(delta<=0){detailsTravel=0;return detailsHeaderScroll;}
+  if(delta<=0){detailsTravel=0;if(detailsHeaderScroll&&detailsScroll!=null)detailsScroll.scrollBy(0,-Math.round(delta));return detailsHeaderScroll;}
   // The scrolling content gets first refusal. Once it reaches its top,
   // only the remaining downward movement is used to drag the panel.
   if(detailsScroll!=null&&detailsScroll.canScrollVertically(-1)){
@@ -859,11 +871,11 @@ public class MainActivity extends Activity {
  private boolean closeComments(boolean animate){
   if(commentSheet==null)return false;
   resetDetailsDrag();
-  View panel=commentSheet;commentSheet=null;detailsSheet=false;
+  View panel=commentSheet;boolean channelPanel=channelDetailsSheet;commentSheet=null;detailsSheet=false;channelDetailsSheet=false;
   panel.setEnabled(false);panel.animate().cancel();
   if(animate)panel.animate().translationY(sheetHeight).setDuration(180).withEndAction(()->scene.removeView(panel)).start();
   else scene.removeView(panel);
-  if(animate)displayWatch(watching);
+  if(animate&&!channelPanel)displayWatch(watching);
   return true;
  }
  private int detailsHeight(){
@@ -928,7 +940,7 @@ public class MainActivity extends Activity {
   int h=getResources().getConfiguration().screenHeightDp;
   int displayHeight=shortPlayback?Math.min(430,h/2):Math.min(250,Math.min(h/2,w*9/16));
   int limited=commentSheet==null?dp(displayHeight):Math.max(dp(90),Math.min(dp(displayHeight),scene.getHeight()-sheetHeight-header.getHeight()));
-  watch.setPadding(0,0,0,commentSheet==null?0:sheetHeight);
+  watch.setPadding(0,0,0,commentSheet==null||channelDetailsSheet?0:sheetHeight);
   videoFrame.setLayoutParams(new LinearLayout.LayoutParams(-1,expand?0:limited,expand?1:0));
  }
  private void updateOrientation(boolean landscape){
@@ -948,7 +960,7 @@ public class MainActivity extends Activity {
   super.onConfigurationChanged(c);
   VideoCapabilities.updateDisplay(this);
   if(longSettling||watch.getTranslationY()!=0)resetLongMotion();
-  if(commentSheet!=null){resetDetailsDrag();sheetHeight=detailsSheet?dp(Math.min(490,Math.round(c.screenHeightDp*.495f))):dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
+  if(commentSheet!=null){resetDetailsDrag();sheetHeight=channelDetailsSheet?dp(Math.round(c.screenHeightDp*.88f)):detailsSheet?dp(Math.min(490,Math.round(c.screenHeightDp*.495f))):dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
   sizeVideo();
  }
  private void refreshNav(){
@@ -2023,22 +2035,35 @@ public class MainActivity extends Activity {
   discoveryIO.execute(()->{
    try{
     var channel=getChannel(url);
-    ui.post(()->{if(valid(ticket))channelTab(channel,false);});
+    ui.post(()->{if(valid(ticket))channelTab(channel,channel.getTabs().stream().noneMatch(t->t.getContentFilters().contains("videos"))&&channel.getTabs().stream().anyMatch(t->t.getContentFilters().contains("shorts")));});
    }catch(Exception e){ui.post(()->failed(ticket,UiText.t(R.string.ui_couldn_t_load_channel),()->openChannel(url,name)));}
   });
  }
  private void channelTab(org.schabi.newpipe.extractor.channel.ChannelInfo channel,boolean shorts){
   long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;channelShortOwner=shorts?channel.getId():null;startFeed(shorts?UiText.t(R.string.ui_shorts_e9096):UiText.t(R.string.ui_videos));
-  LinearLayout section=row();section.setPadding(dp(14),dp(8),dp(12),dp(11));
-  ImageView profile=avatar(64);section.addView(profile,new LinearLayout.LayoutParams(dp(64),dp(64)));loadThumbnail(profile,thumb(channel.getAvatars()));
-  LinearLayout name=column();name.setPadding(dp(12),0,0,0);section.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-  TextView title=label(channel.getName(),21,ink);title.setTypeface(null,Typeface.BOLD);name.addView(title);
-  TextView followers=label("",13,muted);followers.setVisibility(View.GONE);name.addView(followers);
+  LinearLayout section=column();section.setGravity(Gravity.CENTER_HORIZONTAL);section.setPadding(dp(16),dp(4),dp(16),dp(14));
+  LinearLayout top=row();section.addView(top,new LinearLayout.LayoutParams(-1,-2));
+  ImageButton back=new ImageButton(this);back.setImageDrawable(new NavIcon(NavIcon.BACK,ink));back.setContentDescription(UiText.t(R.string.ui_back));back.setBackgroundColor(Color.TRANSPARENT);back.setPadding(dp(12),dp(12),dp(12),dp(12));back.setOnClickListener(v->onBackPressed());top.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
+  ImageView profile=avatar(80);section.addView(profile,new LinearLayout.LayoutParams(dp(80),dp(80)));loadThumbnail(profile,thumb(channel.getAvatars()));
+  TextView title=label(channel.getName(),26,ink);title.setTypeface(null,Typeface.BOLD);title.setGravity(Gravity.CENTER);title.setPadding(0,dp(10),0,dp(5));section.addView(title);
+  String handle=channelHandle(channel);
+  if(!handle.isEmpty()){TextView id=label(handle,13,ink);id.setGravity(Gravity.CENTER);section.addView(id);}
+  TextView followers=label("",13,muted);followers.setGravity(Gravity.CENTER);followers.setPadding(0,dp(4),0,0);followers.setVisibility(View.GONE);section.addView(followers);
   showSubscribers(channel,followers);
-  bindFollow(followPill(section,false),channel.getId(),channel.getName(),thumb(channel.getAvatars()),null);
+  String desc=Objects.toString(channel.getDescription(),"").trim();
+  if(!desc.isEmpty()){
+   TextView preview=label(desc.replaceAll("\\s+"," "),14,muted);preview.setMaxLines(2);preview.setEllipsize(TextUtils.TruncateAt.END);preview.setGravity(Gravity.CENTER);preview.setPadding(0,dp(12),0,0);section.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+   preview.setOnClickListener(v->showChannelDetails(channel));
+   TextView more=label(UiText.t(R.string.ui_more),13,ink);more.setGravity(Gravity.CENTER);more.setTypeface(null,Typeface.BOLD);more.setOnClickListener(v->showChannelDetails(channel));section.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
+  }
+  Button follow=followPill(section,false);
+  LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,dp(50));fp.topMargin=dp(8);follow.setLayoutParams(fp);
+  bindFollow(follow,channel.getId(),channel.getName(),thumb(channel.getAvatars()),null);
   results.addView(section);
-  LinearLayout pills=row();results.addView(pills);button(pills,UiText.t(R.string.ui_videos),()->channelTab(channel,false),false).setTextColor(shorts?ink:accent);
-  button(pills,UiText.t(R.string.ui_shorts_e9096),()->channelTab(channel,true),false).setTextColor(shorts?accent:ink);
+  LinearLayout pills=row();pills.setPadding(dp(12),0,dp(12),0);results.addView(pills);
+  channelTabButton(pills,UiText.t(R.string.ui_videos),!shorts,()->channelTab(channel,false));
+  channelTabButton(pills,UiText.t(R.string.ui_shorts_e9096),shorts,()->channelTab(channel,true));
+  View rule=new View(this);rule.setBackgroundColor(0xff333333);results.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
   String type=shorts?"shorts":"videos";
   var tabItem=channel.getTabs().stream().filter(t->t.getContentFilters().contains(type)).findFirst().orElse(null);
   if(tabItem==null){status.setText(shorts?UiText.t(R.string.ui_no_shorts_posted):UiText.t(R.string.ui_no_regular_videos_posted));return;}
@@ -2055,6 +2080,26 @@ public class MainActivity extends Activity {
     });
    }catch(Exception e){ui.post(()->failed(ticket,UiText.t(R.string.ui_couldn_t_load_channel_list),()->channelTab(channel,shorts)));}
   });
+ }
+ private String channelHandle(org.schabi.newpipe.extractor.channel.ChannelInfo c){
+  for(String url:new String[]{c.getOriginalUrl(),c.getUrl()}){
+   if(url==null)continue;String path=Uri.parse(url).getPath();
+   if(path!=null&&path.startsWith("/@"))return path.substring(1).split("/",2)[0];
+  }
+  return "";
+ }
+ private void channelTabButton(LinearLayout tabs,String title,boolean selected,Runnable click){
+  LinearLayout item=column();item.setGravity(Gravity.CENTER);tabs.addView(item,new LinearLayout.LayoutParams(0,dp(46),1));
+  TextView t=label(title,15,selected?ink:muted);t.setGravity(Gravity.CENTER);t.setTypeface(null,selected?Typeface.BOLD:Typeface.NORMAL);item.addView(t,new LinearLayout.LayoutParams(-1,0,1));
+  View line=new View(this);line.setBackgroundColor(selected?ink:Color.TRANSPARENT);item.addView(line,new LinearLayout.LayoutParams(dp(56),dp(3)));
+  item.setOnClickListener(v->click.run());item.setSelected(selected);
+ }
+ private void showChannelDetails(org.schabi.newpipe.extractor.channel.ChannelInfo channel){
+  if(commentSheet!=null||watching||!channelOpen)return;
+  channelDetailsSheet=true;detailsSheet=false;
+  sheetHeight=Math.round(scene.getHeight()*.88f);
+  if(sheetHeight<=0)sheetHeight=dp(Math.round(getResources().getConfiguration().screenHeightDp*.88f));
+  commentSheet=WatchSocial.channelDetails(this,scene,channel,sheetHeight,()->closeComments(true));
  }
  private void showSubscribers(org.schabi.newpipe.extractor.channel.ChannelInfo channel,TextView view){
   // NewPipe's counter parser handles English K/M suffixes but misreads e.g. Korean "12.9만".
@@ -2243,19 +2288,20 @@ public class MainActivity extends Activity {
   final LinearLayout grid=column();
   final ArrayList<InfoItem> queue=channelOpen&&channelShortOwner!=null?new ChannelShortQueue(channelShortOwner):new ArrayList<>();
   LinearLayout partial;
-  View gap;
+  final List<View> gaps=new ArrayList<>();
+  final int columns=queue instanceof ChannelShortQueue?3:2;
   ShortsTiles(){grid.setTag(this);grid.setPadding(dp(10),dp(3),dp(10),0);}
   void add(StreamInfoItem item){
    for(InfoItem previous:queue)if(sameVideo(previous.getUrl(),item.getUrl()))return;
    int index=queue.size();queue.add(item);
-   boolean left=index%2==0;
-   if(left){partial=row();partial.setGravity(Gravity.TOP);grid.addView(partial);}
-   else if(gap!=null){partial.removeView(gap);gap=null;}
+   int slot=index%columns;
+   if(slot==0){partial=row();partial.setGravity(Gravity.TOP);grid.addView(partial);gaps.clear();}
+   else if(!gaps.isEmpty()){partial.removeView(gaps.remove(0));}
    View tile=shortTile(item,()->open(item.getUrl(),false,queue,index));
    LinearLayout.LayoutParams shape=new LinearLayout.LayoutParams(0,-2,1);
-   if(left)shape.rightMargin=dp(7);
-   partial.addView(tile,shape);
-   if(left){gap=new View(MainActivity.this);partial.addView(gap,new LinearLayout.LayoutParams(0,1,1));}
+   if(slot<columns-1)shape.rightMargin=dp(columns==3?3:7);
+   partial.addView(tile,slot,shape);
+   if(slot==0)for(int i=1;i<columns;i++){View gap=new View(MainActivity.this);gaps.add(gap);LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,1,1);if(i<columns-1)gp.rightMargin=dp(columns==3?3:7);partial.addView(gap,gp);}
   }
  }
  private void renderShortGrid(LinearLayout dest,List<? extends InfoItem> entries){
@@ -2272,6 +2318,7 @@ public class MainActivity extends Activity {
   if(tiles.queue.isEmpty())dest.removeView(tiles.grid);
  }
  private View shortTile(StreamInfoItem item,Runnable click){
+  boolean channelTile=channelOpen&&channelShortOwner!=null;
   LinearLayout tile=column();tile.setPadding(0,0,0,dp(12));
   tile.setFocusable(true);tile.setOnClickListener(v->click.run());
   tile.setContentDescription(item.getName());
@@ -2279,7 +2326,7 @@ public class MainActivity extends Activity {
    @Override protected void onMeasure(int w,int h){
     int px=View.MeasureSpec.getSize(w);
     if(px>0&&View.MeasureSpec.getMode(w)!=View.MeasureSpec.UNSPECIFIED)
-     h=View.MeasureSpec.makeMeasureSpec(Math.min(dp(490),Math.round(px*1.50f)),View.MeasureSpec.EXACTLY);
+     h=View.MeasureSpec.makeMeasureSpec(Math.min(dp(490),Math.round(px*(channelTile?16f/9:1.50f))),View.MeasureSpec.EXACTLY);
     super.onMeasure(w,h);
    }
   };
@@ -2288,12 +2335,13 @@ public class MainActivity extends Activity {
   ImageView art=new ImageView(this);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
   poster.addView(art,new FrameLayout.LayoutParams(-1,-1));
   loadThumbnail(art,thumb(item.getThumbnails()));
-  TextView title=label(item.getName(),15,ink);
+  TextView title=label(channelTile&&item.getViewCount()>=0?UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(item.getViewCount())+UiText.t(R.string.ui_views):item.getName(),channelTile?12:15,ink);
   title.setTypeface(null,Typeface.BOLD);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
   title.setPadding(dp(9),dp(20),dp(9),dp(8));
   title.setShadowLayer(dp(2),0,dp(1),0xc0000000);
   title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xe9000000}));
   poster.addView(title,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+  if(channelTile)return tile;
   String who=item.getUploaderName();
   if("쇼츠".equals(who))who=null;
   String extra=item.getViewCount()>0?UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(item.getViewCount())+UiText.t(R.string.ui_views):item.getShortDescription();
@@ -3046,7 +3094,7 @@ public class MainActivity extends Activity {
   return feedPull.ownsGesture();
  }
  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
-  if(detailsSheet){if(handleDetailsDrag(e))return true;return super.dispatchTouchEvent(e);}
+  if(commentSheet!=null){if(handleDetailsDrag(e))return true;if(channelDetailsSheet&&!detailsTouch&&e.getActionMasked()==MotionEvent.ACTION_DOWN){closeComments(true);return true;}return super.dispatchTouchEvent(e);}
   if(searchOverlay!=null)return super.dispatchTouchEvent(e);
   markPagingSwipe(e);
   if(handleFeedPull(e))return true;

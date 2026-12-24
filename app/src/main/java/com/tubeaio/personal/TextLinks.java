@@ -8,9 +8,10 @@ import android.text.method.LinkMovementMethod;
 import android.text.util.Linkify;
 import android.view.View;
 import android.widget.TextView;
+import java.util.Objects;
 import org.schabi.newpipe.extractor.stream.Description;
 
-/** Open explicit web links only; never launch arbitrary intent schemes. */
+/** Open web links and plain email addresses; never launch arbitrary intent schemes. */
 final class TextLinks {
  private TextLinks(){}
  static CharSequence rich(Description d){
@@ -21,7 +22,7 @@ final class TextLinks {
   SpannableString s=new SpannableString(content==null?"":content);
   // Linkify plain URLs without losing existing HTML anchor targets.
   SpannableString detected=new SpannableString(s.toString());
-  Linkify.addLinks(detected,Linkify.WEB_URLS);
+  Linkify.addLinks(detected,Linkify.WEB_URLS|Linkify.EMAIL_ADDRESSES);
   for(URLSpan span:detected.getSpans(0,detected.length(),URLSpan.class)){
    int start=detected.getSpanStart(span),end=detected.getSpanEnd(span);
    if(s.getSpans(start,end,URLSpan.class).length==0)s.setSpan(span,start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -30,10 +31,11 @@ final class TextLinks {
    int start=s.getSpanStart(span),end=s.getSpanEnd(span);s.removeSpan(span);
    String url=span.getURL();Uri uri=Uri.parse(url==null?"":url);
    String scheme=uri.getScheme();
-   if(!("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme))||uri.getHost()==null||uri.getUserInfo()!=null)continue;
+   boolean email="mailto".equalsIgnoreCase(scheme)&&android.util.Patterns.EMAIL_ADDRESS.matcher(Objects.toString(uri.getSchemeSpecificPart(),"")).matches();
+   if(!email&&(!("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme))||uri.getHost()==null||uri.getUserInfo()!=null))continue;
    s.setSpan(new ClickableSpan(){
     @Override public void onClick(View widget){
-     try{widget.getContext().startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}
+     try{widget.getContext().startActivity(email?new Intent(Intent.ACTION_SENDTO,uri):new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}
      catch(ActivityNotFoundException|SecurityException ignored){}
     }
    },start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
