@@ -11,9 +11,11 @@ public final class PullRefreshSmoke {
   g.begin(true,100,100);
   equal(g.move(102,117,12,24,true),PASS);
   equal(g.move(105,139,12,24,true),CAPTURE);
+  equal(g.distance(139),39f);
   equal(g.ready(113,170,78),false);
   equal(g.move(110,204,12,24,true),HELD);
   equal(g.end(110,204,78,true),true);
+  equal(g.distance(204),0f);
   equal(g.end(110,204,78,true),false);
   g.begin(false,0,0);equal(g.move(0,200,12,24,true),PASS);
   g.begin(true,0,0);equal(g.move(0,-35,12,24,true),PASS);equal(g.move(0,170,12,24,true),PASS);

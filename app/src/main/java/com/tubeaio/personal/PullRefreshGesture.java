@@ -22,6 +22,7 @@ final class PullRefreshGesture {
   return captured&&dy>=threshold&&dy>Math.abs(x-this.x)*1.2f;
  }
  boolean ownsGesture(){return captured;}
+ float distance(float y){return captured?Math.max(0,y-this.y):0;}
  boolean end(float x,float y,float threshold,boolean eligible){
   boolean refresh=eligible&&ready(x,y,threshold);reset();return refresh;
  }

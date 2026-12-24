@@ -76,6 +76,10 @@ public class MainActivity extends Activity {
  private final PullRefreshGesture feedPull=new PullRefreshGesture();
  private Runnable refreshAction;
  private long refreshTicket=-1;
+ private boolean returnRefresh;
+ private boolean returnLanding;
+ private boolean pullSettling;
+ private long pullAnimationId;
  private void bindRefresh(Runnable action){refreshAction=action;refreshTicket=request;}
  private TextView feedPullHint;
  private long pullRequest;
@@ -616,6 +620,11 @@ public class MainActivity extends Activity {
  }
  private void hideKeyboard(){if(searchOverlay!=null){closeSearch();return;}getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
  private void displayWatch(boolean yes){
+  if(!yes&&watching&&returnRefresh){
+   refreshTicket=request;
+   if(returnLanding)landingRequest=request;
+   returnRefresh=false;returnLanding=false;
+  }
   if(yes&&!watching)feedY=scroll.getScrollY();
   watching=yes;
   if(!yes){hideMediaSkipHint();resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
@@ -1053,6 +1062,8 @@ public class MainActivity extends Activity {
  }
  @Override public void onConfigurationChanged(Configuration c){
   super.onConfigurationChanged(c);
+  resetFeedPull();
+  reflowShortGrids(results,c.screenWidthDp);
   VideoCapabilities.updateDisplay(this);
   if(longSettling||watch.getTranslationY()!=0)resetLongMotion();
   if(commentSheet!=null){resetDetailsDrag();sheetHeight=channelDetailsSheet?dp(Math.round(c.screenHeightDp*.88f)):detailsSheet?dp(Math.min(490,Math.round(c.screenHeightDp*.495f))):dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
@@ -1089,6 +1100,7 @@ public class MainActivity extends Activity {
  }
  private void selectTab(int next){selectTab(next,false);}
  private void selectTab(int next,boolean autoplayShorts){
+  resetFeedPull();returnRefresh=false;returnLanding=false;
   likedLibrary=false;likedLibraryDirty=false;
   if(tab>=HOME&&tab<=MUSIC&&activeLanding(tab))landingScroll[tab]=watching?feedY:scroll.getScrollY();
   ++request;channelOpen=false;browsingLive=false;browsingHype=false;browsingFollows=false;tab=next;feedY=0;displayWatch(false);hideKeyboard();query.setText("");
@@ -1105,7 +1117,7 @@ public class MainActivity extends Activity {
   loadLanding(true,false,autoplayShorts);
  }
  private boolean valid(long token){return token==request&&!isDestroyed()&&!isFinishing();}
- private void startFeed(String text){downloadsPage=false;likedLibrary=false;likedLibraryDirty=false;downloadRows.clear();displayWatch(false);feedY=0;scroll.scrollTo(0,0);results.removeAllViews();status.setText(text);}
+ private void startFeed(String text){resetFeedPull();returnRefresh=false;returnLanding=false;downloadsPage=false;likedLibrary=false;likedLibraryDirty=false;downloadRows.clear();displayWatch(false);feedY=0;scroll.scrollTo(0,0);results.removeAllViews();status.setText(text);}
  private void failed(long token,String text,Runnable retry){
   if(!valid(token))return;
   if(shortsAutoplayRequest==token)shortsAutoplayRequest=-1;
@@ -2462,7 +2474,7 @@ public class MainActivity extends Activity {
      else open(item.getUrl(),audio,null,-1);
     }else openCollection(item.getUrl(),item.getName(),playlist);
    };
-   View card=video&&!audio?addFeedVideo(dest,s,duration,click):addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,click);
+   View card=video&&!audio?addFeedVideo(dest,s,duration,click):video&&audio?addMusicCard(dest,s,duration,big,click):addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,false,false,click);
    if(longCandidate(item))card.setTag(new LongEntry(item.getUrl(),audio));
   }
  }
@@ -2495,6 +2507,47 @@ public class MainActivity extends Activity {
   }
   if(date!=null&&!date.isBlank())detail+=(detail.isEmpty()?"":" · ")+date;
   return addFeedCard(dest,item.getName(),owner,detail,thumb(item.getThumbnails()),thumb(item.getUploaderAvatars()),item.getUploaderUrl(),duration,click);
+ }
+ private View addMusicCard(LinearLayout dest,StreamInfoItem item,String duration,boolean big,Runnable click){
+  // The same card owns both orientations; no re-query or playback queue replacement.
+  if(dest==related)return addCard(dest,item.getName(),Objects.toString(item.getUploaderName(),""),thumb(item.getThumbnails()),duration,false,false,click);
+  final LinearLayout card=new LinearLayout(this){
+   int previous=-1;
+   @Override protected void onMeasure(int w,int h){
+    boolean stacked=FeedLayout.columns(getResources().getConfiguration().screenWidthDp)==2||big;
+    int style=stacked?1:0;
+    if(previous!=style&&getChildCount()==2){
+     previous=style;setOrientation(stacked?VERTICAL:HORIZONTAL);
+     setPadding(dp(5),dp(6),dp(5),dp(12));
+     getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(stacked?-1:dp(138),stacked?-2:dp(78)));
+     getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(stacked?-1:0,-2,stacked?0:1));
+     getChildAt(1).setPadding(dp(stacked?2:10),dp(stacked?8:4),dp(2),0);
+    }
+    super.onMeasure(w,h);
+   }
+  };
+  card.setGravity(Gravity.TOP);
+  FrameLayout picture=new FrameLayout(this){
+   @Override protected void onMeasure(int w,int h){
+    if(View.MeasureSpec.getMode(w)!=View.MeasureSpec.UNSPECIFIED)h=View.MeasureSpec.makeMeasureSpec(FeedLayout.thumbnailHeight(View.MeasureSpec.getSize(w)),View.MeasureSpec.EXACTLY);
+    super.onMeasure(w,h);
+   }
+  };
+  picture.setBackground(shape(panel,10));picture.setClipToOutline(true);
+  ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);picture.addView(image,new FrameLayout.LayoutParams(-1,-1));
+  if(!duration.isEmpty()){
+   TextView length=label(duration,12,ink);length.setGravity(Gravity.CENTER);length.setPadding(dp(5),0,dp(5),0);length.setBackground(shape(0xe6000000,5));
+   FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(-2,dp(21),Gravity.BOTTOM|Gravity.RIGHT);at.setMargins(0,0,dp(6),dp(6));picture.addView(length,at);
+  }
+  card.addView(picture);
+  LinearLayout words=column();card.addView(words);
+  TextView title=label(item.getName(),15,ink);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);words.addView(title);
+  TextView owner=label(Objects.toString(item.getUploaderName(),""),13,muted);owner.setMaxLines(2);owner.setEllipsize(TextUtils.TruncateAt.END);words.addView(owner);
+  card.setFocusable(true);setIconRipple(card,Color.TRANSPARENT,10);card.setOnClickListener(v->click.run());
+  View last=dest.getChildCount()==0?null:dest.getChildAt(dest.getChildCount()-1);
+  VideoPair pair=last instanceof VideoPair existing&&existing.getChildCount()<2?existing:new VideoPair();
+  if(pair.getParent()==null)dest.addView(pair,new LinearLayout.LayoutParams(-1,-2));
+  pair.append(card);loadThumbnail(image,thumb(item.getThumbnails()));return card;
  }
  private View addFeedCard(LinearLayout dest,String title,String owner,String detail,String preview,String avatarUrl,String ownerUrl,String duration,Runnable click){
   boolean compact=dest==related;
@@ -2573,20 +2626,37 @@ public class MainActivity extends Activity {
   final ArrayList<InfoItem> queue=channelOpen&&channelShortOwner!=null?new ChannelShortQueue(channelShortOwner):new ArrayList<>();
   LinearLayout partial;
   final List<View> gaps=new ArrayList<>();
-  final int columns=queue instanceof ChannelShortQueue?3:2;
+  final List<View> tiles=new ArrayList<>();
+  int columns=FeedLayout.shortsColumns(getResources().getConfiguration().screenWidthDp,queue instanceof ChannelShortQueue);
   ShortsTiles(){grid.setTag(this);grid.setPadding(dp(10),dp(3),dp(10),0);}
   void add(StreamInfoItem item){
    for(InfoItem previous:queue)if(sameVideo(previous.getUrl(),item.getUrl()))return;
    int index=queue.size();queue.add(item);
+   View tile=shortTile(item,()->open(item.getUrl(),false,queue,index));
+   tiles.add(tile);place(tile,index);
+  }
+  void reflow(int width){
+   int next=FeedLayout.shortsColumns(width,queue instanceof ChannelShortQueue);
+   if(next==columns)return;
+   columns=next;
+   for(View tile:tiles)if(tile.getParent() instanceof ViewGroup parent)parent.removeView(tile);
+   grid.removeAllViews();partial=null;gaps.clear();
+   for(int i=0;i<tiles.size();i++)place(tiles.get(i),i);
+  }
+  private void place(View tile,int index){
    int slot=index%columns;
    if(slot==0){partial=row();partial.setGravity(Gravity.TOP);grid.addView(partial);gaps.clear();}
    else if(!gaps.isEmpty()){partial.removeView(gaps.remove(0));}
-   View tile=shortTile(item,()->open(item.getUrl(),false,queue,index));
    LinearLayout.LayoutParams shape=new LinearLayout.LayoutParams(0,-2,1);
-   if(slot<columns-1)shape.rightMargin=dp(columns==3?3:7);
+   if(slot<columns-1)shape.rightMargin=dp(columns>=3?5:7);
    partial.addView(tile,slot,shape);
-   if(slot==0)for(int i=1;i<columns;i++){View gap=new View(MainActivity.this);gaps.add(gap);LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,1,1);if(i<columns-1)gp.rightMargin=dp(columns==3?3:7);partial.addView(gap,gp);}
+   if(slot==0)for(int i=1;i<columns;i++){View gap=new View(MainActivity.this);gaps.add(gap);LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(0,1,1);if(i<columns-1)gp.rightMargin=dp(columns>=3?5:7);partial.addView(gap,gp);}
   }
+ }
+ private void reflowShortGrids(View view,int width){
+  if(view==null)return;
+  if(view.getTag() instanceof ShortsTiles tiles){tiles.reflow(width);return;}
+  if(view instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++)reflowShortGrids(group.getChildAt(i),width);
  }
  private void renderShortGrid(LinearLayout dest,List<? extends InfoItem> entries){
   ShortsTiles tiles=null;
@@ -2610,7 +2680,7 @@ public class MainActivity extends Activity {
    @Override protected void onMeasure(int w,int h){
     int px=View.MeasureSpec.getSize(w);
     if(px>0&&View.MeasureSpec.getMode(w)!=View.MeasureSpec.UNSPECIFIED)
-     h=View.MeasureSpec.makeMeasureSpec(Math.min(dp(490),Math.round(px*(channelTile?16f/9:1.50f))),View.MeasureSpec.EXACTLY);
+     h=View.MeasureSpec.makeMeasureSpec(Math.min(dp(getResources().getConfiguration().screenWidthDp>=600?320:490),Math.round(px*(channelTile?16f/9:1.50f))),View.MeasureSpec.EXACTLY);
     super.onMeasure(w,h);
    }
   };
@@ -2874,6 +2944,8 @@ public class MainActivity extends Activity {
   commentCount.setText("");commentPreview.setText(UiText.t(R.string.ui_view_comments));resetAvatar(commentPreviewAvatar);
   commentPreviewAvatar.setVisibility(View.GONE);
   shortComments.setText("—");shortComments.setContentDescription(UiText.t(R.string.ui_view_comments));longComments.setText(UiText.t(R.string.ui_comments_3ae2d));
+  if(!watching){returnRefresh=refreshAction!=null&&valid(refreshTicket);returnLanding=activeLanding(tab);}
+  resetFeedPull();
   ++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
   pendingPlayback=null;restoring=resume;cancelRecovery();qualityOverride=-1;
   boolean attached=resume!=null&&resume.matches(PlaybackService.active());
@@ -3373,9 +3445,28 @@ public class MainActivity extends Activity {
       &&refreshAction!=null&&valid(refreshTicket)
       &&scroll.isShown()&&!scroll.canScrollVertically(-1);
  }
+ private void resetFeedPull(){
+  ++pullAnimationId;pullSettling=false;feedPull.reset();
+  if(scroll!=null){scroll.animate().cancel();scroll.setTranslationY(0);}
+  if(feedPullHint!=null)feedPullHint.setVisibility(View.GONE);
+ }
+ private void settleFeedPull(boolean refresh){
+  long id=++pullAnimationId;long ticket=request;
+  Runnable action=refresh?refreshAction:null;
+  pullSettling=true;
+  scroll.animate().cancel();
+  scroll.animate().translationY(0).setDuration(260)
+   .setInterpolator(new android.view.animation.OvershootInterpolator(.65f))
+   .withEndAction(()->{
+    if(id!=pullAnimationId)return;
+    pullSettling=false;scroll.setTranslationY(0);feedPullHint.setVisibility(View.GONE);
+    if(action!=null&&valid(ticket)&&pullFeedReady())action.run();
+   }).start();
+ }
  private boolean handleFeedPull(MotionEvent e){
   int action=e.getActionMasked();
   float x=e.getRawX(),y=e.getRawY();
+  if(pullSettling)return true;
   if(action==MotionEvent.ACTION_DOWN){
    feedPullHint.setVisibility(View.GONE);
    Rect hit=new Rect();
@@ -3384,7 +3475,7 @@ public class MainActivity extends Activity {
    return false;
   }
   if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){
-   boolean owned=feedPull.ownsGesture();feedPull.reset();feedPullHint.setVisibility(View.GONE);return owned;
+   boolean owned=feedPull.ownsGesture();feedPull.reset();if(owned)settleFeedPull(false);else resetFeedPull();return owned;
   }
   boolean eligible=pullRequest==request&&pullFeedReady();
   if(action==MotionEvent.ACTION_MOVE){
@@ -3396,20 +3487,21 @@ public class MainActivity extends Activity {
    }
    if(eligible){
     feedPullHint.setText(feedPull.ready(x,y,dp(78))?UiText.t(R.string.ui_release_to_refresh):UiText.t(R.string.ui_pull_to_refresh));
-    feedPullHint.setTranslationY(scroll.getTop()+dp(10));
+    float offset=Math.min(dp(92),feedPull.distance(y)*.48f);
+    scroll.setTranslationY(offset);
+    feedPullHint.setTranslationY(scroll.getTop()+Math.max(0,(offset-feedPullHint.getHeight())/2));
     feedPullHint.setVisibility(View.VISIBLE);
-   }else feedPullHint.setVisibility(View.GONE);
+   }else {scroll.setTranslationY(0);feedPullHint.setVisibility(View.GONE);}
    return true;
   }
   if(action==MotionEvent.ACTION_UP){
    boolean owned=feedPull.ownsGesture();
    boolean refresh=feedPull.end(x,y,dp(78),eligible);
-   feedPullHint.setVisibility(View.GONE);
    if(refresh){
     status.announceForAccessibility(UiText.t(R.string.ui_refresh_recommendations));
     android.util.Log.d("TubeRefresh","pull accepted");
-    Runnable refreshNow=refreshAction;if(refreshNow!=null&&valid(refreshTicket))refreshNow.run();
    }
+   if(owned)settleFeedPull(refresh);else resetFeedPull();
    return owned;
   }
   return feedPull.ownsGesture();

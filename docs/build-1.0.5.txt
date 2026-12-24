@@ -1,0 +1,5 @@
+Tube AIO 1.0.5 / versionCode 61
+APK bytes: 77815081
+SHA-256: 1F02779E27D2D5E7403F1C079ABBED8C0F2FD56A0951151073ABF0894C9E3E65
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Build/lint, FeedLayoutSmoke, PullRefreshSmoke, Android 16 upgrade PASS. Verified pull refresh after playing a Short and returning to the list, 4-column wide Shorts grid, 2-column wide music grid, narrow music single column, and actual pull/rebound screen captures. Physical foldable/tablet and all individual menus remain unverified.
