@@ -15,8 +15,7 @@ import org.schabi.newpipe.extractor.stream.*;
 
 final class VideoDownload {
  private static final long MAX_BYTES=8L*1024*1024*1024;
- private static final ExecutorService jobs=Executors.newSingleThreadExecutor();
- interface Result {void done(boolean ok);}
+ interface Progress {void update(String phase,long bytes,long total);}
  private VideoDownload(){}
  static VideoStream combined(StreamInfo info){
   return info.getVideoStreams().stream().filter(s->Extractor.direct(s)&&!s.isVideoOnly()&&Extractor.height(s)>0)
@@ -31,35 +30,44 @@ final class VideoDownload {
       .filter(s->Extractor.direct(s)&&s.getFormat()!=null&&"m4a".equals(s.getFormat().getSuffix()))
       .max(java.util.Comparator.comparingInt(s->(active!=null&&active.equals(AudioTracks.key(s))?200000:s.getAudioTrackType()==AudioTrackType.ORIGINAL?100000:s.getAudioTrackType()==null?50000:0)+AudioTracks.bitrate(s))).orElse(null);
  }
- static void start(Context app,VideoStream video,AudioStream audio,VideoStream fallback,String name,Result result){
-  jobs.execute(()->{
-   File tmp=null;boolean ok=false;
+ static void save(Context app,String video,String audio,String fallback,String name,Progress progress)throws Exception{
+   File tmp=null;
    try{
     tmp=File.createTempFile("tube-save-",".mp4",app.getCacheDir());
     try{
      File v=File.createTempFile("tube-video-",".mp4",app.getCacheDir());
      try{
       File a=File.createTempFile("tube-audio-",".m4a",app.getCacheDir());
-      try{fetch(video.getContent(),v);fetch(audio.getContent(),a);mux(v,a,tmp);android.util.Log.d("TubeDownload","MP4 audio and video joined");}
+      try{
+       fetch(video,v,DownloadJobs.VIDEO,progress);
+       fetch(audio,a,DownloadJobs.AUDIO,progress);
+       progress.update(DownloadJobs.MUX,0,-1);
+       mux(v,a,tmp);android.util.Log.d("TubeDownload","MP4 audio and video joined");
+      }
       finally{a.delete();}
      }finally{v.delete();}
     }catch(Exception e){
-     if(fallback==null)throw e;
-     fetch(fallback.getContent(),tmp);validate(tmp);android.util.Log.d("TubeDownload","Saved combined source after "+e.getClass().getSimpleName());
+     if(fallback==null||Thread.currentThread().isInterrupted())throw e;
+     fetch(fallback,tmp,DownloadJobs.FALLBACK,progress);validate(tmp);android.util.Log.d("TubeDownload","Saved combined source after "+e.getClass().getSimpleName());
     }
-    publish(app,tmp,name);ok=true;
-   }catch(Exception e){android.util.Log.w("TubeDownload","video save failed: "+e.getClass().getSimpleName());}
-   finally{if(tmp!=null)tmp.delete();result.done(ok);}
-  });
+    checkInterrupted();
+    publish(app,tmp,name,progress);
+   }finally{if(tmp!=null)tmp.delete();}
  }
- private static void fetch(String url,File target)throws IOException{
+ private static void checkInterrupted()throws InterruptedIOException{
+  if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+ }
+ private static void fetch(String url,File target,String phase,Progress progress)throws IOException{
+  checkInterrupted();
+  progress.update(phase,0,-1);
   HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
   c.setConnectTimeout(12000);c.setReadTimeout(25000);c.setRequestProperty("User-Agent","Mozilla/5.0");
   try{
    if(c.getResponseCode()!=200||c.getContentLengthLong()>MAX_BYTES)throw new IOException("Invalid video response");
    try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(target)){
-    byte[] buf=new byte[131072];int n;long bytes=0;
-    while((n=in.read(buf))!=-1){bytes+=n;if(bytes>MAX_BYTES)throw new IOException("File too big");out.write(buf,0,n);}
+    byte[] buf=new byte[131072];int n;long bytes=0,total=c.getContentLengthLong();
+    progress.update(phase,0,total);
+    while((n=in.read(buf))!=-1){checkInterrupted();bytes+=n;if(bytes>MAX_BYTES)throw new IOException("File too big");out.write(buf,0,n);progress.update(phase,bytes,total);}
     if(bytes==0||(c.getContentLengthLong()>0&&c.getContentLengthLong()!=bytes))throw new IOException("Incomplete download");
    }
   }finally{c.disconnect();}
@@ -90,6 +98,7 @@ final class VideoDownload {
    MediaCodec.BufferInfo part=new MediaCodec.BufferInfo();
    int nv=0,na=0;
    while(v.getSampleTrackIndex()>=0||a.getSampleTrackIndex()>=0){
+    checkInterrupted();
     boolean takeVideo=a.getSampleTrackIndex()<0||(v.getSampleTrackIndex()>=0&&v.getSampleTime()<=a.getSampleTime());
     MediaExtractor e=takeVideo?v:a;
     buffer.clear();int bytes=e.readSampleData(buffer,0);
@@ -111,12 +120,13 @@ final class VideoDownload {
   try{e.setDataSource(file.getAbsolutePath());track(e,"video/");track(e,"audio/");}
   finally{e.release();}
  }
- private static void copy(File from,OutputStream os)throws IOException{
+ private static void copy(File from,OutputStream os,Progress progress)throws IOException{
   try(InputStream in=new FileInputStream(from);OutputStream out=os){
-   byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+   byte[] buf=new byte[131072];int n;long bytes=0,total=from.length();progress.update(DownloadJobs.SAVING,0,total);
+   while((n=in.read(buf))!=-1){checkInterrupted();out.write(buf,0,n);bytes+=n;progress.update(DownloadJobs.SAVING,bytes,total);}
   }
  }
- private static void publish(Context app,File from,String name)throws IOException{
+ private static void publish(Context app,File from,String name,Progress progress)throws IOException{
   if(Build.VERSION.SDK_INT>=29){
    ContentResolver resolver=app.getContentResolver();
    ContentValues values=new ContentValues();
@@ -129,7 +139,7 @@ final class VideoDownload {
    try{
     OutputStream out=resolver.openOutputStream(uri,"w");
     if(out==null)throw new IOException("Cannot save file");
-    copy(from,out);values.clear();values.put(MediaStore.Downloads.IS_PENDING,0);
+    copy(from,out,progress);checkInterrupted();values.clear();values.put(MediaStore.Downloads.IS_PENDING,0);
     if(resolver.update(uri,values,null,null)!=1)throw new IOException("Cannot finalize file");
     saved=true;
    }finally{if(!saved)resolver.delete(uri,null,null);}
@@ -140,7 +150,7 @@ final class VideoDownload {
    if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create directory");
    File dest=new File(dir,name);boolean saved=false;
    try{
-    copy(from,new FileOutputStream(dest));
+    copy(from,new FileOutputStream(dest),progress);checkInterrupted();
     long id=app.getSystemService(DownloadManager.class).addCompletedDownload(name,"Tube AIO",true,"video/mp4",dest.getAbsolutePath(),dest.length(),true);
     if(id<0)throw new IOException("Cannot register download");saved=true;
    }finally{if(!saved)dest.delete();}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_title">ダウンロード</string>
+    <string name="dl_waiting">待機中…</string>
+    <string name="dl_video">映像をダウンロード中</string>
+    <string name="dl_audio">音声をダウンロード中</string>
+    <string name="dl_merging">映像と音声を結合中…</string>
+    <string name="dl_saving">ファイルを保存中</string>
+    <string name="dl_fallback">結合済み動画をダウンロード中</string>
+    <string name="dl_paused">一時停止 · ネットワーク待機中</string>
+    <string name="dl_started_background">バックグラウンドでダウンロードを開始しました。ライブラリ → ダウンロードで確認できます。</string>
+</resources>

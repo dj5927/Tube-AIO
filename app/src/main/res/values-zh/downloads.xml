@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_title">下载</string>
+    <string name="dl_waiting">等待中…</string>
+    <string name="dl_video">正在下载视频</string>
+    <string name="dl_audio">正在下载音频</string>
+    <string name="dl_merging">正在合并视频和音频…</string>
+    <string name="dl_saving">正在保存文件</string>
+    <string name="dl_fallback">正在下载合并视频</string>
+    <string name="dl_paused">已暂停 · 等待网络</string>
+    <string name="dl_started_background">已开始后台下载。请在媒体库 → 下载中查看。</string>
+</resources>

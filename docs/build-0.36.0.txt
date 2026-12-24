@@ -1,0 +1,11 @@
+Tube AIO 0.36.0 / versionCode 38
+Build: assembleDebug lintDebug --offline PASS
+APK: TubeAIO-0.36.0-test.apk
+Bytes: 77954212
+SHA-256: E8583D8FA2DDF92CD53B6DAC2645760D53B753470B3B9744F2D5B3AB76BBAC2A
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Signer unchanged from 0.35.0; emulator upgrade install PASS.
+Downloads: separate foreground dataSync service for high-quality video/audio merge; platform DownloadManager remains in use for single-file and audio downloads. UI combines both sources and saved MP4s. Updates progress every second while visible; percentages refer to the current transfer or saving phase, and unknown totals/merge stages use an indeterminate bar. Completed rows use a check mark instead of the progress bar.
+Android 16 emulator: real Blender test video download continued after Android Home, return to Library/Downloads, and playback stop. Download service remained foreground after playback service stopped. Download row showed transfer percentage, bytes and progress bar.
+The test reached completion of the video transfer and entered audio transfer. Final mux/save and completed check mark were not observed; the emulator was disconnected at release time.
+Limits: explicit force-stop, process termination, storage/network errors or Android foreground service time limits can interrupt a combined job; incomplete jobs are marked failed, not silently resumed. No device reboot/resume test.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_title">다운로드</string>
+    <string name="dl_waiting">대기 중…</string>
+    <string name="dl_video">영상 다운로드 중</string>
+    <string name="dl_audio">음성 다운로드 중</string>
+    <string name="dl_merging">영상과 음성 합치는 중…</string>
+    <string name="dl_saving">파일 저장 중</string>
+    <string name="dl_fallback">통합 영상 다운로드 중</string>
+    <string name="dl_paused">일시정지 · 네트워크 대기 중</string>
+    <string name="dl_started_background">백그라운드 다운로드를 시작했어요. 보관함 → 다운로드에서 확인하세요.</string>
+</resources>

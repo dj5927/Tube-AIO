@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_title">Downloads</string>
+    <string name="dl_waiting">Waiting…</string>
+    <string name="dl_video">Downloading video</string>
+    <string name="dl_audio">Downloading audio</string>
+    <string name="dl_merging">Joining video and audio…</string>
+    <string name="dl_saving">Saving file</string>
+    <string name="dl_fallback">Downloading combined video</string>
+    <string name="dl_paused">Paused · waiting for network</string>
+    <string name="dl_started_background">Download started in background. See Library → Downloads.</string>
+</resources>
