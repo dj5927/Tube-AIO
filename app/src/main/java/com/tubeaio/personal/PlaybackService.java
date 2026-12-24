@@ -214,7 +214,12 @@ public class PlaybackService extends Service {
   // slow connection can run out of buffer before it can measure a high rung.
   var meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this)
       .setInitialBitrateEstimate(1_500_000L).build();
-  player=new ExoPlayer.Builder(this).setBandwidthMeter(meter).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(18000,60000,500,1800).setPrioritizeTimeOverSizeThresholds(true).build()).build();
+  var adaptive=new androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(15000,30000,45000,0.65f);
+  var selector=new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this,adaptive);
+  player=new ExoPlayer.Builder(this).setBandwidthMeter(meter).setTrackSelector(selector)
+      .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
+       .setBufferDurationsMs(PlaybackStability.MIN_BUFFER,PlaybackStability.MAX_BUFFER,PlaybackStability.START_BUFFER,PlaybackStability.RESUME_BUFFER)
+       .setPrioritizeTimeOverSizeThresholds(true).setBackBuffer(5000,true).build()).build();
   player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);
   player.setHandleAudioBecomingNoisy(true);player.setWakeMode(C.WAKE_MODE_LOCAL);
   session=new MediaSession(this,"TubeAIO");
@@ -247,7 +252,7 @@ public class PlaybackService extends Service {
   player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener(){
    @Override public void onLoadError(EventTime time,LoadEventInfo event,MediaLoadData data,java.io.IOException error,boolean canceled){
     android.util.Log.w("TubeBuffer","load track="+data.trackType+" "+error.getClass().getSimpleName()
-        +" at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms");
+        +" http="+PlaybackRecovery.status(error)+" at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms canceled="+canceled);
    }
   });
   player.addListener(new Player.Listener(){
@@ -263,6 +268,12 @@ public class PlaybackService extends Service {
     if(adaptiveActive)android.util.Log.d("TubeQuality","adaptive rendition "+height+"p");
    }
    @Override public void onPlayerError(PlaybackException error){
+    android.util.Log.w("TubeRecovery","player error="+error.errorCode+" http="+PlaybackRecovery.status(error)+" segmented="+segmentedActive);
+    if(activePlay!=null&&PlaybackRecovery.status(error)==0&&PlaybackRecovery.transport(error)&&PlayerBytes.useLegacyAfterFailure()){
+     Intent failed=activePlay;long at=player.getCurrentPosition();boolean resume=requestedPlay;
+     handler.post(()->{if(player!=null&&activePlay==failed&&player.getPlayerError()!=null)startMedia(failed,false,at,resume);});
+     return;
+    }
     if(!segmentedActive||activePlay==null||PlaybackRecovery.transport(error))return;
     Intent failed=activePlay;long at=player.getCurrentPosition();
     segmentedActive=false;dashActive=false;adaptiveActive=false;
@@ -287,6 +298,9 @@ public class PlaybackService extends Service {
  }
  private void update(){
   if(player==null||session==null)return;
+  PlaybackPriority.update(player.getPlayWhenReady()&&player.getPlayerError()==null&&
+    (player.getPlaybackState()==Player.STATE_BUFFERING||player.getPlaybackState()==Player.STATE_READY&&player.getTotalBufferedDuration()<8000&&
+    (player.getDuration()<=0||player.getBufferedPosition()<player.getDuration()-200)));
   session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,Math.max(0,player.getDuration())).build());
   session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP|(canSkip(-1)?PlaybackState.ACTION_SKIP_TO_PREVIOUS:0)|(canSkip(1)?PlaybackState.ACTION_SKIP_TO_NEXT:0))
    .setState(player.isPlaying()?PlaybackState.STATE_PLAYING:player.getPlayWhenReady()&&player.getPlaybackState()==Player.STATE_BUFFERING?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,player.getCurrentPosition(),player.isPlaying()?1:0).build());
@@ -308,7 +322,7 @@ public class PlaybackService extends Service {
  }
  private void startMedia(Intent i,boolean fallback,long at,boolean resume){
   String video=i.getStringExtra("video"),audio=i.getStringExtra("audio");
-  var http=PlayerBytes.http();
+  var http=PlayerBytes.http(this);
   var upstream=live?http:PlayerBytes.source(this);
   var factory=new ProgressiveMediaSource.Factory(upstream).setLoadErrorHandlingPolicy(new PlaybackRecovery.LoadPolicy());
   MediaSource source=null;
@@ -376,5 +390,5 @@ public class PlaybackService extends Service {
   return "";
  }
  @Override public IBinder onBind(Intent i){return null;}
- @Override public void onDestroy(){checkpoint(true);cancelNavigation();navigationIO.shutdownNow();offered=null;bookmark=null;streamInfo=null;running=null;handler.removeCallbacksAndMessages(null);if(player!=null){player.release();player=null;}if(session!=null){session.release();session=null;}title="";artist="";artwork="";height=0;live=false;musicMode=false;sourceAudioKbps=0;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){PlaybackPriority.update(false);checkpoint(true);cancelNavigation();navigationIO.shutdownNow();offered=null;bookmark=null;streamInfo=null;running=null;handler.removeCallbacksAndMessages(null);if(player!=null){player.release();player=null;}if(session!=null){session.release();session=null;}title="";artist="";artwork="";height=0;live=false;musicMode=false;sourceAudioKbps=0;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }

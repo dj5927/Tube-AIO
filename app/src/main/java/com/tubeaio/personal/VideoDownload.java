@@ -67,7 +67,7 @@ final class VideoDownload {
    try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(target)){
     byte[] buf=new byte[131072];int n;long bytes=0,total=c.getContentLengthLong();
     progress.update(phase,0,total);
-    while((n=in.read(buf))!=-1){checkInterrupted();bytes+=n;if(bytes>MAX_BYTES)throw new IOException("File too big");out.write(buf,0,n);progress.update(phase,bytes,total);}
+    while(true){checkInterrupted();PlaybackPriority.beforeDownloadRead();n=in.read(buf);if(n==-1)break;bytes+=n;if(bytes>MAX_BYTES)throw new IOException("File too big");out.write(buf,0,n);progress.update(phase,bytes,total);}
     if(bytes==0||(c.getContentLengthLong()>0&&c.getContentLengthLong()!=bytes))throw new IOException("Incomplete download");
    }
   }finally{c.disconnect();}
