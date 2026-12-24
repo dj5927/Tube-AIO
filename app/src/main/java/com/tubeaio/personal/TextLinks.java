@@ -32,6 +32,12 @@ final class TextLinks {
    if(s.getSpans(start,end,URLSpan.class).length==0)s.setSpan(span,start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
   }
   VideoLink owner=VideoLink.parse(videoUrl);
+  var tags=HashtagLink.PLAIN.matcher(s);
+  while(tags.find()){
+   String tag=tags.group(1);
+   if(!HashtagLink.valid(tag)||s.getSpans(tags.start(),tags.end(),URLSpan.class).length>0)continue;
+   s.setSpan(new URLSpan("https://www.youtube.com/hashtag/"+Uri.encode(tag)),tags.start(),tags.end(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
   if(owner!=null){
    var times=VideoLink.TIMECODE.matcher(s);
    while(times.find()){
@@ -43,6 +49,15 @@ final class TextLinks {
   for(URLSpan span:s.getSpans(0,s.length(),URLSpan.class)){
    int start=s.getSpanStart(span),end=s.getSpanEnd(span);s.removeSpan(span);
    String url=span.getURL();
+   String hashtag=HashtagLink.parse(url);
+   if(hashtag!=null){
+    s.setSpan(new ClickableSpan(){
+     @Override public void onClick(View widget){
+      if(widget.getContext() instanceof MainActivity a)a.openHashtag(hashtag);
+     }
+    },start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    continue;
+   }
    if(owner!=null&&url!=null&&url.startsWith("/watch?"))url="https://www.youtube.com"+url;
    if(owner!=null&&url!=null&&url.startsWith("#t="))url=owner.url()+url;
    Uri uri=Uri.parse(url==null?"":url);

@@ -2566,6 +2566,15 @@ public class MainActivity extends Activity {
   closeSearch();closeSettings();closeDrawer();
   open(link.url(),link.music(),null,-1,false,link.shorts()?Boolean.TRUE:null,false,null,Math.max(0,link.milliseconds()));
  }
+ void openHashtag(String tag){
+  if(!HashtagLink.valid(tag))return;
+  closeSearch();closeSettings();closeDrawer();closeComments(false);
+  browsingLive=false;tab=HOME;
+  String term="#"+tag;
+  query.setText(term);
+  listSearch(term,"all",false,false);
+  android.util.Log.d("TubeTiming","hashtag search opened");
+ }
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume,long initialPosition){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_youtube_link));return;}
