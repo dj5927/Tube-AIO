@@ -36,6 +36,9 @@ public class MainActivity extends Activity {
  private long warmSeries=-1;
  private String warmTarget;
  private boolean resumeWasPlaying;
+ private Player handoffPlayer;
+ private long handoffSeries=-1;
+ private boolean handoffResume;
  private final ExecutorService io=Executors.newSingleThreadExecutor(), social=Executors.newSingleThreadExecutor(), images=Executors.newFixedThreadPool(3);
  private final ExecutorService downloadIO=Executors.newSingleThreadExecutor();
  private final LinkedHashMap<String,DownloadRow> downloadRows=new LinkedHashMap<>();
@@ -246,6 +249,7 @@ public class MainActivity extends Activity {
   LinearLayout actions=row();actions.setPadding(0,dp(7),0,dp(7));actionScroll.addView(actions);
   likePill=label("—",13,ink);styleWatchPill(likePill,NavIcon.LIKE);actions.addView(likePill,pillSize());
   likePill.setContentDescription(UiText.t(R.string.ui_public_like_count));
+  likePill.setOnClickListener(v->officialAction(null));
   watchAction(actions,UiText.t(R.string.ui_share_19143),NavIcon.SHARE,this::shareVideo);
   watchDownload=watchAction(actions,UiText.t(R.string.ui_download),NavIcon.DOWNLOAD,this::download);
   watchAction(actions,"PIP",NavIcon.PICTURE_IN_PICTURE,this::pip);
@@ -385,7 +389,7 @@ public class MainActivity extends Activity {
   if(wasWatching&&results.getChildCount()==0)selectTab(HOME);else displayWatch(false);
   mini.setVisibility(View.GONE);
  }
- private void hideKeyboard(){if(searchOverlay!=null)return;getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
+ private void hideKeyboard(){if(searchOverlay!=null){closeSearch();return;}getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
  private void displayWatch(boolean yes){
   if(yes&&!watching)feedY=scroll.getScrollY();
   watching=yes;
@@ -433,6 +437,7 @@ public class MainActivity extends Activity {
   rightParams.bottomMargin=dp(89);rightParams.rightMargin=dp(5);
   fullOverlay.addView(right,rightParams);
   fullLikes=label("—",13,ink);styleRailItem(fullLikes,RailIcon.HEART);
+  fullLikes.setOnClickListener(v->officialAction(null));
   right.addView(fullLikes,new LinearLayout.LayoutParams(dp(55),dp(55)));
   shortComments=sideButton(right,"—",UiText.t(R.string.ui_view_comments),RailIcon.COMMENT,this::showComments);
    sideButton(right,UiText.t(R.string.ui_share_19143),UiText.t(R.string.ui_share_short),RailIcon.SHARE,this::shareVideo);
@@ -544,11 +549,11 @@ public class MainActivity extends Activity {
  private void fillSocial(StreamInfo i){
   long likes=i.getLikeCount(),views=i.getViewCount();
   String like=likes>=0?UiText.t(R.string.ui_likes)+WatchSocial.count(likes)+UiText.t(R.string.ui_items_712bf):UiText.t(R.string.ui_public_like_count_unavailable);
-  likePill.setText(likes>=0?WatchSocial.compact(likes):"—");likePill.setContentDescription(like);
+  likePill.setText(likes>=0?WatchSocial.compact(likes):"—");likePill.setContentDescription(like+" · "+UiText.t(R.string.handoff_like));
   String date=videoDate(i,false);
   stats.setText((views>=0?UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(views)+UiText.t(R.string.ui_views):"")+(date.isEmpty()?"":(views>=0?"  ·  ":"")+date));
   fullTitle.setText(displayTitle(i));showCreator(i);
-  fullLikes.setText(likes>=0?WatchSocial.compact(likes):"—");fullLikes.setContentDescription(like);
+  fullLikes.setText(likes>=0?WatchSocial.compact(likes):"—");fullLikes.setContentDescription(like+" · "+UiText.t(R.string.handoff_like));
   if(isLive(i)){longComments.setText(UiText.t(R.string.ui_live_chat));commentPreview.setText(UiText.t(R.string.ui_view_chat));}else requestCommentCount();
  }
  private void requestCommentCount(){
@@ -583,7 +588,7 @@ public class MainActivity extends Activity {
   if(sheetHeight<=0)sheetHeight=dp(420);
   commentSheet=isLive(current)
     ? WatchSocial.liveChat(this,scene,social,currentUrl,sheetHeight,()->closeComments(true))
-    : WatchSocial.comments(this,scene,social,currentUrl,sheetHeight,()->closeComments(true),this::loadThumbnail);
+    : WatchSocial.comments(this,scene,social,currentUrl,sheetHeight,()->closeComments(true),this::loadThumbnail,this::composeOfficialComment);
   displayWatch(true);
  }
  private boolean closeComments(boolean animate){
@@ -594,6 +599,46 @@ public class MainActivity extends Activity {
   else scene.removeView(panel);
   if(animate)displayWatch(watching);
   return true;
+ }
+ private void composeOfficialComment(){
+  if(current==null||isLive(current))return;
+  final long ticket=series;
+  LinearLayout body=column();body.setPadding(dp(20),dp(4),dp(20),dp(8));
+  TextView hint=label(UiText.t(R.string.handoff_comment_hint),13,muted);body.addView(hint);
+  EditText draft=new EditText(this);draft.setHint(UiText.t(R.string.handoff_comment));draft.setTextColor(ink);
+  draft.setMinLines(3);draft.setMaxLines(6);draft.setGravity(Gravity.TOP|Gravity.START);
+  draft.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+  draft.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10000)});
+  body.addView(draft,new LinearLayout.LayoutParams(-1,-2));
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.handoff_comment)).setView(body)
+   .setNegativeButton(UiText.t(R.string.ui_cancel),null)
+   .setPositiveButton(UiText.t(R.string.handoff_copy_open),(d,w)->{
+    if(ticket!=series)return;
+    String value=draft.getText().toString().trim();if(!value.isEmpty())officialAction(value);
+   }).setOnDismissListener(d->restorePlaybackBars()));
+ }
+ private void officialAction(String draft){
+  if(current==null||handoffPlayer!=null||!resumed)return;
+  String id=current.getId();
+  if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))return;
+  Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id)).setPackage("com.google.android.youtube");
+  Player p=PlaybackService.player;handoffPlayer=p;handoffSeries=series;
+  handoffResume=p!=null&&p.getPlayWhenReady();
+  if(p!=null){p.pause();PlaybackService.checkpoint();}
+  try{
+   if(draft!=null)getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("YouTube comment",draft));
+   startActivity(intent);
+   Toast.makeText(this,UiText.t(draft==null?R.string.handoff_like_hint:R.string.handoff_paste_hint),Toast.LENGTH_LONG).show();
+  }catch(ActivityNotFoundException|SecurityException e){
+   restoreHandoff();
+   Toast.makeText(this,UiText.t(R.string.handoff_unavailable),Toast.LENGTH_SHORT).show();
+  }
+ }
+ private void restoreHandoff(){
+  Player p=handoffPlayer;boolean same=handoffSeries==series&&p!=null&&p==PlaybackService.player;
+  boolean resume=handoffResume;
+  handoffPlayer=null;handoffSeries=-1;handoffResume=false;
+  if(same&&resume&&p.getPlayerError()==null&&p.getPlaybackState()!=Player.STATE_ENDED)p.play();
  }
  private void showVideoOptions(){
   if(current==null)return;
@@ -615,16 +660,23 @@ public class MainActivity extends Activity {
  }
  private void showVideoQuality(){
   if(current==null||isLive(current)||playingMusic)return;
+  VideoCapabilities.updateDisplay(this);
   List<String> labels=new ArrayList<>(Arrays.asList(VideoModes.labels()));
   List<Integer> values=new ArrayList<>(Arrays.asList(VideoModes.HIGHEST,VideoModes.ADAPTIVE));
-  for(var entry:VideoModes.available(current).descendingMap().entrySet()){
-   int h=entry.getKey();values.add(h);
-   labels.add((h==2160?"2160p · 4K":h==4320?"4320p · 8K":h+"p")+(VideoCapabilities.hdrHint(entry.getValue())?" HDR":""));
+  var available=VideoModes.available(current);
+  List<Integer> keys=new ArrayList<>(available.keySet());
+  keys.sort(Comparator.<Integer>comparingInt(k->k%VideoModes.HDR_OFFSET).thenComparingInt(k->k).reversed());
+  for(int key:keys){
+   int h=key%VideoModes.HDR_OFFSET;values.add(key);
+   labels.add((h==2160?"2160p · 4K":h==4320?"4320p · 8K":h+"p")+(VideoCapabilities.hdrHint(available.get(key))?" HDR":""));
   }
+  labels.add(UiText.t(R.string.hdr_diagnostics));values.add(-2);
   long ticket=series;int check=values.indexOf(qualityOverride<0?selected:qualityOverride);
   PanelUi.menu(this,UiText.t(R.string.playback_quality),labels.toArray(new String[0]),check,n->{
    if(ticket!=series||current==null||!watching)return;
-   int next=values.get(n);if(next==(qualityOverride<0?selected:qualityOverride))return;
+   int next=values.get(n);
+   if(next==-2){PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.hdr_diagnostics)).setMessage(VideoModes.diagnostics(current)).setPositiveButton(UiText.t(R.string.ui_close),null).setOnDismissListener(d->restorePlaybackBars()));return;}
+   if(next==(qualityOverride<0?selected:qualityOverride))return;
    qualityOverride=next;startCurrent(true);
   },this::restorePlaybackBars);
  }
@@ -675,6 +727,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onConfigurationChanged(Configuration c){
   super.onConfigurationChanged(c);
+  VideoCapabilities.updateDisplay(this);
   if(longSettling||watch.getTranslationY()!=0)resetLongMotion();
   if(commentSheet!=null){sheetHeight=dp(Math.min(570,c.screenHeightDp*58/100));commentSheet.getLayoutParams().height=sheetHeight;commentSheet.requestLayout();}
   sizeVideo();
@@ -1442,22 +1495,24 @@ public class MainActivity extends Activity {
   listSearch(value,"all",false,false);
  }
  private void openSearch(){
-  if(searchOverlay!=null||isInPictureInPictureMode())return;
+  if(searchOverlay!=null){searchOverlay.focus();return;}if(isInPictureInPictureMode())return;
   boolean shorts=watching&&shortPlayback||tab==SHORTS;
   boolean music=!shorts&&(watching?musicContext:tab==MUSIC);
   String hint=shorts?UiText.t(R.string.ui_search_shorts):music?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_youtube);
   String initial=watching?"":query.getText().toString();
+  boolean inline=!watching&&searchBar.getVisibility()==View.VISIBLE;
   searchOverlay=new SearchOverlay(this,initial,hint,term->{
    closeSearch();
    if(watching||tab==LIBRARY){tab=shorts?SHORTS:music?MUSIC:HOME;refreshNav();}
    query.setText(term);submitSearch();
-  },this::closeSearch);
-  scene.addView(searchOverlay,new FrameLayout.LayoutParams(-1,-1));
+  },this::closeSearch,inline?query:null);
+  (inline?mainContent:scene).addView(searchOverlay,new FrameLayout.LayoutParams(-1,-1));
   restorePlaybackBars();searchOverlay.focus();
  }
  private void closeSearch(){
   if(searchOverlay==null)return;
-  SearchOverlay old=searchOverlay;searchOverlay=null;old.dispose();scene.removeView(old);
+  SearchOverlay old=searchOverlay;searchOverlay=null;old.dispose();
+  if(old.getParent() instanceof ViewGroup group)group.removeView(old);
   restorePlaybackBars();
  }
  private void listSearch(String term,String filter,boolean topic,boolean ignored){
@@ -2161,7 +2216,9 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){
   super.onResume();resumed=true;
+  VideoCapabilities.updateDisplay(this);
   PlaybackService.setAppResumed(true);
+  if(handoffSeries>=0)restoreHandoff();
   PlaybackBookmark active=PlaybackService.active();
   String shown=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
   if(changedPlayback&&active!=null&&!active.url().equals(shown))mediaItemChanged(active);

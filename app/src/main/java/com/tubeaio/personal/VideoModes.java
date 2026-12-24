@@ -5,6 +5,7 @@ import org.schabi.newpipe.extractor.stream.*;
 
 final class VideoModes {
  static final int HIGHEST=0, ADAPTIVE=1;
+ static final int HDR_OFFSET=10000;
  static String[] labels(){return new String[]{UiText.t(R.string.ui_auto_best),UiText.t(R.string.ui_adaptive_quality)};}
  private VideoModes(){}
  static TreeMap<Integer,VideoStream> available(StreamInfo info){
@@ -17,14 +18,29 @@ final class VideoModes {
   for(VideoStream v:all){
    int h=Extractor.height(v);
    if(h<=0||!Extractor.direct(v)||(v.isVideoOnly()&&!audio)||!VideoCapabilities.supported(v))continue;
-   result.merge(h,v,(a,b)->rank.compare(a,b)>=0?a:b);
+   result.merge(h+(VideoCapabilities.hdrHint(v)?HDR_OFFSET:0),v,(a,b)->rank.compare(a,b)>=0?a:b);
   }
   return result;
  }
  static VideoStream fixed(StreamInfo info,int height){
-  var choices=available(info);var entry=choices.floorEntry(height);
-  if(entry==null)entry=choices.firstEntry();
+  var choices=available(info);VideoStream exact=choices.get(height);
+  if(exact!=null)return exact;
+  var entry=choices.headMap(HDR_OFFSET,false).floorEntry(height%HDR_OFFSET);
+  if(entry==null)entry=choices.headMap(HDR_OFFSET,false).firstEntry();
   return entry==null?highest(info):entry.getValue();
+ }
+ static String diagnostics(StreamInfo info){
+  int hdr=0,usable=0,max=0;
+  List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());
+  for(VideoStream v:all){
+   if(!Extractor.direct(v))continue;
+   max=Math.max(max,Extractor.height(v));
+   if(VideoCapabilities.hdrHint(v)){hdr++;if(VideoCapabilities.supported(v))usable++;}
+  }
+  return UiText.t(R.string.hdr_display)+": "+UiText.t(VideoCapabilities.hdrDisplay()?R.string.hdr_supported:R.string.hdr_unavailable)
+    +"\n"+UiText.t(R.string.hdr_tracks)+": "+hdr
+    +"\n"+UiText.t(R.string.hdr_usable)+": "+usable
+    +"\n"+UiText.t(R.string.hdr_max)+": "+max+"p";
  }
  static VideoStream highest(StreamInfo info){
   List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());

@@ -11,10 +11,26 @@ import org.schabi.newpipe.extractor.stream.VideoStream;
 /** Select only advertised decoder sizes and avoid known HDR tracks on SDR displays. */
 final class VideoCapabilities {
  private static volatile Context app;
+ private static volatile Boolean activeHdr;
  private static final Map<String,Boolean> cache=new java.util.concurrent.ConcurrentHashMap<>();
  private static volatile MediaCodecInfo[] decoders;
  private VideoCapabilities(){}
  static void init(Context c){app=c.getApplicationContext();}
+ static void updateDisplay(android.app.Activity activity){
+  try{
+   Display d=activity.getWindowManager().getDefaultDisplay();
+   activeHdr=hasHdr(d);
+   android.util.Log.d("TubeQuality","active display HDR="+activeHdr+" types="+Arrays.toString(d.getHdrCapabilities().getSupportedHdrTypes()));
+  }catch(RuntimeException e){activeHdr=null;}
+ }
+ private static boolean hasHdr(Display d){
+  if(d==null)return false;
+  for(int type:d.getHdrCapabilities().getSupportedHdrTypes()){
+   if(type==Display.HdrCapabilities.HDR_TYPE_HDR10||type==Display.HdrCapabilities.HDR_TYPE_HLG||
+      type==Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS)return true;
+  }
+  return false;
+ }
  static String codecFamily(VideoStream v){
   String c=Objects.toString(v.getCodec(),"").toLowerCase(Locale.ROOT);
   if(c.startsWith("avc"))return "avc";
@@ -36,13 +52,11 @@ final class VideoCapabilities {
   return false;
  }
  static boolean hdrDisplay(){
+  Boolean actual=activeHdr;if(actual!=null)return actual;
   Context c=app;if(c==null)return false;
   try{
    Display d=c.getSystemService(WindowManager.class).getDefaultDisplay();
-   for(int type:d.getHdrCapabilities().getSupportedHdrTypes()){
-    if(type==Display.HdrCapabilities.HDR_TYPE_HDR10||type==Display.HdrCapabilities.HDR_TYPE_HLG||
-       type==Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS)return true;
-   }
+   return hasHdr(d);
   }catch(RuntimeException ignored){}
   return false;
  }

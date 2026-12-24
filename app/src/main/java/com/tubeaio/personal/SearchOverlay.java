@@ -17,6 +17,8 @@ import java.util.function.Consumer;
 final class SearchOverlay extends FrameLayout {
  private final Activity activity;
  private final EditText input;
+ private final boolean inline;
+ private TextWatcher watcher;
  private final LinearLayout suggestions;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final ExecutorService worker=Executors.newFixedThreadPool(2);
@@ -27,12 +29,18 @@ final class SearchOverlay extends FrameLayout {
  private boolean disposed;
  private final Runnable lookup=this::lookup;
  SearchOverlay(Activity a,String initial,String hint,Consumer<String> submit,Runnable close){
+  this(a,initial,hint,submit,close,null);
+ }
+ SearchOverlay(Activity a,String initial,String hint,Consumer<String> submit,Runnable close,EditText existing){
   super(a);activity=a;this.submit=submit;this.close=close;
+  inline=existing!=null;
   setElevation(dp(24));setClickable(true);
   setOnClickListener(v->close.run());
   LinearLayout card=new LinearLayout(a);card.setOrientation(LinearLayout.VERTICAL);
   card.setBackgroundColor(0xff151515);card.setClickable(true);
   addView(card,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+  if(inline){input=existing;input.setFocusableInTouchMode(true);input.setCursorVisible(true);}
+  else{
   LinearLayout bar=new LinearLayout(a);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(5),dp(4),dp(5),dp(4));
   card.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
   ImageButton back=icon(NavIcon.BACK,UiText.t(R.string.ui_close_search),close);
@@ -42,6 +50,7 @@ final class SearchOverlay extends FrameLayout {
   input.setBackground(PanelUi.round(a,0xff292929,20));input.setPadding(dp(12),0,dp(12),0);
   bar.addView(input,new LinearLayout.LayoutParams(0,dp(43),1));
   bar.addView(icon(NavIcon.SEARCH,UiText.t(R.string.ui_run_search),()->accept(input.getText().toString())),new LinearLayout.LayoutParams(dp(44),dp(44)));
+  }
   input.setOnEditorActionListener((v,action,event)->{
    if(action==EditorInfo.IME_ACTION_SEARCH||event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_UP){accept(input.getText().toString());return true;}
    return false;
@@ -52,15 +61,16 @@ final class SearchOverlay extends FrameLayout {
   card.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
   // Constrain the list to the visible area above the IME on compact screens.
   addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-   int max=Math.max(dp(40),getHeight()-dp(60)),height=Math.min(suggestions.getChildCount()*dp(44),max);
+   int max=Math.max(dp(40),getHeight()-(inline?0:dp(60))),height=Math.min(suggestions.getChildCount()*dp(44),max);
    if(scroll.getLayoutParams().height!=height){scroll.getLayoutParams().height=height;scroll.requestLayout();}
   });
-  input.addTextChangedListener(new TextWatcher(){
+  watcher=new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){changed();}
    public void afterTextChanged(Editable s){}
-  });
-  input.setText(initial);input.setSelection(input.length());
+  };
+  input.addTextChangedListener(watcher);
+  if(!inline)input.setText(initial);input.setSelection(input.length());
   changed();
  }
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -101,7 +111,7 @@ final class SearchOverlay extends FrameLayout {
      if(unique.size()==8)break;
     }
     ScrollView scroll=(ScrollView)suggestions.getParent();
-    scroll.getLayoutParams().height=Math.min(suggestions.getChildCount()*dp(44),Math.max(dp(40),getHeight()-dp(60)));
+    scroll.getLayoutParams().height=Math.min(suggestions.getChildCount()*dp(44),Math.max(dp(40),getHeight()-(inline?0:dp(60))));
     scroll.requestLayout();
     android.util.Log.d("TubeSuggest","received="+unique.size());
    });
@@ -111,7 +121,9 @@ final class SearchOverlay extends FrameLayout {
   if(disposed)return;disposed=true;generation++;
   ui.removeCallbacksAndMessages(null);
   if(pending!=null)pending.cancel(true);worker.shutdownNow();
+  if(watcher!=null)input.removeTextChangedListener(watcher);
   activity.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
   input.clearFocus();
+  if(inline){input.setFocusable(false);input.setCursorVisible(false);input.setOnEditorActionListener(null);}
  }
 }

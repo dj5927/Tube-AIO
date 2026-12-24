@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_diagnostics">HDR 诊断</string>
+    <string name="hdr_display">当前屏幕 HDR</string>
+    <string name="hdr_supported">支持</string>
+    <string name="hdr_unavailable">未报告</string>
+    <string name="hdr_tracks">提供的 HDR 轨道</string>
+    <string name="hdr_usable">设备支持的 HDR 轨道</string>
+    <string name="hdr_max">源视频最高分辨率</string>
+    <string name="handoff_like">在 YouTube 点赞</string>
+    <string name="handoff_comment">撰写评论</string>
+    <string name="handoff_comment_hint">复制草稿。在 YouTube 粘贴并发布。</string>
+    <string name="handoff_copy_open">复制并打开 YouTube</string>
+    <string name="handoff_like_hint">在 YouTube 点赞后返回。</string>
+    <string name="handoff_paste_hint">在 YouTube 粘贴并发布评论后返回。</string>
+    <string name="handoff_unavailable">无法打开官方 YouTube 应用。</string>
+</resources>
