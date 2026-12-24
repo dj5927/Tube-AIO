@@ -138,21 +138,39 @@ public final class OfficialActionService extends AccessibilityService {
  private static boolean signIn(List<AccessibilityNodeInfo> all){
   return all.stream().anyMatch(n->label(n,"Sign in","Log in","로그인","ログイン","登录","Sign in to like videos","Sign in to comment","댓글을 작성하려면 로그인하세요"));
  }
- private static boolean unliked(AccessibilityNodeInfo n){
-  if(!n.isClickable()||!n.isEnabled())return false;
+ private static boolean likeLabel(AccessibilityNodeInfo n){
   String d=desc(n);
   return d.startsWith("like this video along with ")||d.equals("like this video")||
     d.equals("이 동영상에 좋아요 표시")||d.startsWith("이 동영상에 좋아요를 표시")||
+    d.matches("다른 사용자 [0-9,.]+명과 함께 이 동영상에 좋아요 표시")||
     d.equals("この動画を高く評価")||d.equals("赞此视频");
+ }
+ private static boolean unliked(AccessibilityNodeInfo n){
+  return n.isClickable()&&n.isEnabled()&&!n.isChecked()&&!n.isSelected()&&!liked(n)&&likeLabel(n);
  }
  private static boolean liked(AccessibilityNodeInfo n){
   String d=desc(n);
-  return n.isClickable()&&(d.startsWith("unlike this video")||d.startsWith("remove like")||
+  return n.isClickable()&&((n.isCheckable()&&n.isChecked()&&likeLabel(n))||d.startsWith("unlike this video")||d.startsWith("remove like")||
    d.contains("좋아요 취소")||d.contains("좋아요 표시 취소")||d.contains("高評価を取り消")||d.contains("取消赞"));
  }
  private static boolean commentEntry(AccessibilityNodeInfo n){
-  return n.isClickable()&&(label(n,"Comments","댓글","コメント","评论","Add a comment...","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…")||
-    desc(n).matches("^(comments|댓글|コメント|评论)\\s*[0-9][0-9,.km만천 ]*$"));
+  return label(n,"Comments","댓글","コメント","评论","Add a comment...","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…")||
+    desc(n).matches("^(comments|댓글|コメント|评论)\\s*[0-9][0-9,.km만천 ]*$");
+ }
+ private static AccessibilityNodeInfo commentControl(List<AccessibilityNodeInfo> all){
+  AccessibilityNodeInfo found=null;
+  for(AccessibilityNodeInfo label:all){
+   if(!commentEntry(label))continue;
+   AccessibilityNodeInfo candidate=label;
+   for(int depth=0;candidate!=null&&depth<=2;depth++,candidate=candidate.getParent()){
+    if(!YOUTUBE.contentEquals(Objects.toString(candidate.getPackageName(),""))||!candidate.isVisibleToUser())break;
+    if(candidate.isClickable()&&candidate.isEnabled()){
+     if(found!=null&&!found.equals(candidate))return null;
+     found=candidate;break;
+    }
+   }
+  }
+  return found;
  }
  private static boolean editor(AccessibilityNodeInfo n){
   return n.isEnabled()&&n.isEditable()&&"android.widget.EditText".contentEquals(Objects.toString(n.getClassName(),""));
@@ -170,7 +188,7 @@ public final class OfficialActionService extends AccessibilityService {
     AccessibilityNodeInfo n=unique(all,OfficialActionService::unliked);
     if(n!=null){r.stage=CHECK_LIKE;r.reason=R.string.auto_diag_result;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
    }else{
-    AccessibilityNodeInfo n=unique(all,OfficialActionService::commentEntry);
+    AccessibilityNodeInfo n=commentControl(all);
     if(n!=null){r.stage=OPEN_COMMENTS;r.reason=R.string.auto_diag_editor;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
    }
    return;

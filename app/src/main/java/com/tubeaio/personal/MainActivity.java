@@ -59,6 +59,10 @@ public class MainActivity extends Activity {
  private final ExecutorService discoveryIO=Executors.newFixedThreadPool(4);
  private View drawer; private boolean browsingLive,browsingHype,browsingFollows; private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> livePages=new LinkedHashMap<>(); private final HashSet<String> liveSeen=new HashSet<>();
  private final List<InfoItem> cachedHome=new ArrayList<>(), cachedShorts=new ArrayList<>();
+ private final boolean[] landingLoading=new boolean[3],landingSeeded=new boolean[3],landingPrefetched=new boolean[3];
+ private final int[] landingScroll=new int[3];
+ private View startupCover;
+ private long startupShownAt;
  private long lastLandingAt,landingRequest=-1,leftAt=-1;
  private int landingMode=-1;
  private android.app.Dialog officialPlayer;
@@ -285,9 +289,92 @@ public class MainActivity extends Activity {
   ui.post(monitor);
   boolean returning=PlaybackService.RETURN_TO_PLAYER.equals(getIntent().getAction());
   if(state==null&&!returning&&handleIntent(getIntent()))return;
+  cachedHome.addAll(LandingSnapshot.read(this,HOME));
+  cachedShorts.addAll(LandingSnapshot.read(this,SHORTS));
+  musicCache.addAll(LandingSnapshot.read(this,MUSIC));
+  showStartupCover();
   selectTab(HOME);
   if(returning||state==null||state.getBoolean("player_visible"))
    restoreFromCheckpoint();
+  if(watching)hideStartupCover();
+  ui.postDelayed(this::preloadOtherLandings,900);
+ }
+ private void showStartupCover(){
+  LinearLayout splash=column();splash.setBackgroundColor(bg);splash.setGravity(Gravity.CENTER);
+  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.app_icon);splash.addView(logo,new LinearLayout.LayoutParams(dp(80),dp(80)));
+  TextView brand=label("Tube AIO",26,ink);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(0,dp(18),0,0);splash.addView(brand);
+  splash.setClickable(true);splash.setElevation(dp(32));startupCover=splash;
+  startupShownAt=SystemClock.elapsedRealtime();
+  scene.addView(splash,new FrameLayout.LayoutParams(-1,-1));
+  ui.postDelayed(this::hideStartupCover,2200);
+ }
+ private void hideStartupCover(){
+  View cover=startupCover;if(cover==null)return;startupCover=null;
+  long delay=Math.max(0,350-(SystemClock.elapsedRealtime()-startupShownAt));
+  if(delay>0){ui.postDelayed(()->scene.removeView(cover),delay);return;}
+  scene.removeView(cover);
+ }
+ private List<InfoItem> landingItems(int mode){return mode==HOME?cachedHome:mode==SHORTS?cachedShorts:musicCache;}
+ private boolean activeLanding(int mode){return tab==mode&&landingMode==mode&&valid(landingRequest);}
+ private void preloadOtherLandings(){
+  if(isDestroyed()||isFinishing())return;
+  for(int mode=HOME;mode<=MUSIC;mode++)if(mode!=tab&&landingItems(mode).isEmpty()&&!landingLoading[mode]&&!landingPrefetched[mode]){
+   landingPrefetched[mode]=true;
+   fetchLanding(mode,false);
+   // Do not queue every tab at once ahead of user-triggered searches.
+   ui.postDelayed(this::preloadOtherLandings,2500);return;
+  }
+ }
+ private void seedLanding(int mode,List<? extends InfoItem> candidates){
+  if(isDestroyed()||!landingLoading[mode]||!landingItems(mode).isEmpty())return;
+  List<InfoItem> list=landingItems(mode);
+  Set<String> seen=new HashSet<>();
+  for(InfoItem item:candidates)if(seen.add(videoKey(item))){list.add(item);if(list.size()>=16)break;}
+  if(list.isEmpty())return;
+  landingSeeded[mode]=true;LandingSnapshot.save(this,mode,list);
+  if(activeLanding(mode)&&!watching)presentLanding(mode);
+ }
+ private void finishLanding(int mode,List<InfoItem> fresh){
+  if(isDestroyed())return;
+  landingLoading[mode]=false;
+  List<InfoItem> list=landingItems(mode);
+  if(!fresh.isEmpty()){
+   if(!landingSeeded[mode])list.clear();
+   Set<String> seen=videoKeys(list);
+   for(InfoItem item:fresh)if(seen.add(videoKey(item)))list.add(item);
+   LandingSnapshot.save(this,mode,list);
+  }
+  landingSeeded[mode]=false;
+  if(activeLanding(mode)&&!watching){
+   if(list.isEmpty()){
+    results.removeAllViews();hideStartupCover();
+    failed(landingRequest,UiText.t(R.string.ui_couldn_t_load_the_list),()->loadLanding(false));
+   }else presentLanding(mode);
+  }
+ }
+ private void presentLanding(int mode){
+  if(!activeLanding(mode)||watching)return;
+  int y=results.getChildCount()>0?Math.max(landingScroll[mode],scroll.getScrollY()):landingScroll[mode];
+  results.removeAllViews();feedY=y;
+  if(mode==HOME)showHomeList(landingRequest);
+  else if(mode==MUSIC)showMusic();
+  else landingResult(mode,new ArrayList<>(cachedShorts));
+  hideStartupCover();
+  if(!watching)scroll.post(()->{if(activeLanding(mode)&&!watching)scroll.scrollTo(0,y);});
+ }
+ private void landingPlaceholder(int mode){
+  // Keep an unobtrusive card skeleton rather than an empty black page.
+  if(results.getChildCount()!=0)return;
+  status.setText("");
+  int n=FeedLayout.columns(getResources().getConfiguration().screenWidthDp);
+  for(int r=0;r<2;r++){
+   LinearLayout line=row();line.setPadding(dp(12),dp(10),dp(12),dp(10));results.addView(line);
+   for(int i=0;i<n;i++){
+    LinearLayout card=column();LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,-2,1);slot.setMargins(dp(4),0,dp(4),0);line.addView(card,slot);
+    View art=new View(this);art.setBackground(shape(0xff202020,10));card.addView(art,new LinearLayout.LayoutParams(-1,dp(Math.min(230,Math.max(90,(getResources().getConfiguration().screenWidthDp/n-32)*9/16)))));
+    View title=new View(this);title.setBackground(shape(0xff252525,6));LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(-1,dp(12));t.topMargin=dp(12);card.addView(title,t);
+   }
+  }
  }
  private static void setIfChanged(TextView view,String text){if(!TextUtils.equals(view.getText(),text))view.setText(text);}
  private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -796,6 +883,7 @@ public class MainActivity extends Activity {
  }
  private void selectTab(int next){selectTab(next,false);}
  private void selectTab(int next,boolean autoplayShorts){
+  if(tab>=HOME&&tab<=MUSIC&&activeLanding(tab))landingScroll[tab]=watching?feedY:scroll.getScrollY();
   ++request;channelOpen=false;browsingLive=false;browsingHype=false;browsingFollows=false;tab=next;feedY=0;displayWatch(false);hideKeyboard();query.setText("");
   topics.removeAllViews();results.removeAllViews();scroll.scrollTo(0,0);
   refreshNav();
@@ -803,11 +891,11 @@ public class MainActivity extends Activity {
   query.setHint(tab==SHORTS?UiText.t(R.string.ui_search_shorts):tab==MUSIC?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_youtube));
   String[] items=tab==SHORTS?new String[]{UiText.t(R.string.ui_recommended_shorts),UiText.t(R.string.ui_pets),UiText.t(R.string.ui_food),UiText.t(R.string.ui_gaming)}:tab==MUSIC?new String[]{UiText.t(R.string.ui_recommended_music),"K-POP",UiText.t(R.string.ui_jazz),UiText.t(R.string.ui_game_ost)}:new String[]{UiText.t(R.string.ui_all),UiText.t(R.string.ui_gaming),UiText.t(R.string.ui_music),UiText.t(R.string.ui_pets),UiText.t(R.string.ui_cooking),UiText.t(R.string.ui_science)};
   for(int i=0;i<items.length;i++){final String topic=items[i];final boolean first=i==0;button(topics,topic,()->{
-   if(first){loadLanding(false);return;}
+   if(first){loadLanding(true);return;}
    String term=topic;
    listSearch(term,"videos",true,false);
   },false);}
-  loadLanding(false,false,autoplayShorts);
+  loadLanding(true,false,autoplayShorts);
  }
  private boolean valid(long token){return token==request&&!isDestroyed()&&!isFinishing();}
  private void startFeed(String text){downloadsPage=false;downloadRows.clear();displayWatch(false);feedY=0;scroll.scrollTo(0,0);results.removeAllViews();status.setText(text);}
@@ -823,26 +911,37 @@ public class MainActivity extends Activity {
   long token=++request;int mode=tab;
   shortsAutoplayRequest=autoplayShorts&&mode==SHORTS?token:-1;
   landingRequest=token;landingMode=mode;
-  startFeed(mode==SHORTS?UiText.t(R.string.ui_loading_shorts):mode==MUSIC?UiText.t(R.string.ui_loading_music):UiText.t(R.string.ui_loading_home_videos));
-  if(mode==HOME){loadHome(token,reuse);return;}
-  if(mode==MUSIC){loadMusic(token,reuse,pulled);return;}
-  if(reuse&&!cachedShorts.isEmpty()){landingResult(mode,new ArrayList<>(cachedShorts));return;}
+  if(mode<HOME||mode>MUSIC)return;
+  if(!reuse){
+   landingScroll[mode]=0;
+   if(mode==HOME){followHomeReady=false;followHomeLoading=false;followHomeGeneration++;}
+  }
+  if(!landingItems(mode).isEmpty()){
+   presentLanding(mode);
+   if(reuse)return;
+  }else{
+   startFeed("");landingPlaceholder(mode);
+  }
+  fetchLanding(mode,pulled);
+ }
+ private void fetchLanding(int mode,boolean pulled){
+  if(landingLoading[mode])return;
+  landingLoading[mode]=true;landingSeeded[mode]=false;
+  if(mode==HOME){loadHome(0,false);return;}
+  if(mode==MUSIC){loadMusic(0,false,pulled);return;}
   final List<String> terms=interestTerms(true);
   List<CompletableFuture<List<InfoItem>>> jobs=new ArrayList<>();
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return ShortsCatalog.search(term).stream().filter(MainActivity::isShort).limit(16).collect(java.util.stream.Collectors.toList());}
    catch(Exception ignored){return Collections.emptyList();}
   },discoveryIO));
+  for(var job:jobs)job.thenAccept(items->ui.post(()->seedLanding(SHORTS,items)));
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
-     if(!valid(token))return;
+     if(isDestroyed())return;
      List<List<InfoItem>> lanes=new ArrayList<>();
      for(var job:jobs)if(!job.isCompletedExceptionally())lanes.add(job.getNow(Collections.emptyList()));
      List<InfoItem> data=rotateLanding(mode,lanes,32);
-     if(!data.isEmpty()){
-      cachedShorts.clear();cachedShorts.addAll(data);lastLandingAt=SystemClock.elapsedRealtime();
-     }
-     if(cachedShorts.isEmpty()){failed(token,UiText.t(R.string.ui_couldn_t_load_the_list),()->loadLanding(false));return;}
-     landingResult(mode,new ArrayList<>(cachedShorts));
+     finishLanding(SHORTS,data);
   }));
  }
  private static String[] musicTerms(){return new String[]{UiText.t(R.string.ui_popular_k_pop_music_videos),UiText.t(R.string.ui_korean_ballad_music_videos),UiText.t(R.string.ui_jazz_performances),UiText.t(R.string.ui_official_game_soundtracks),UiText.t(R.string.ui_official_pop_music_videos)};}
@@ -883,9 +982,10 @@ public class MainActivity extends Activity {
    }
    return alt;
   },discoveryIO));
+  for(var job:jobs)job.thenAccept(lane->{if(lane!=null)ui.post(()->seedLanding(MUSIC,lane.items.stream().filter(MainActivity::musicEntry).collect(java.util.stream.Collectors.toList())));});
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
-   if(!valid(ticket))return;
-   if(error!=null){failed(ticket,UiText.t(R.string.ui_couldn_t_load_music_recommendations),()->loadLanding(false));return;}
+   if(isDestroyed())return;
+   if(error!=null){finishLanding(MUSIC,Collections.emptyList());return;}
    List<List<InfoItem>> lanes=new ArrayList<>();
    ArrayDeque<MusicLane> nextPages=new ArrayDeque<>();boolean general=false;
    for(var job:jobs){
@@ -898,10 +998,9 @@ public class MainActivity extends Activity {
    int count=0;for(var lane:lanes)count+=lane.size();
    List<InfoItem> fresh=rotateLanding(MUSIC,lanes,count);
    if(!fresh.isEmpty()){
-    musicCache.clear();musicCache.addAll(fresh);musicPages.clear();musicPages.addAll(nextPages);musicUsedGeneral=general;
+    musicPages.clear();musicPages.addAll(nextPages);musicUsedGeneral=general;
    }
-   if(musicCache.isEmpty())failed(ticket,UiText.t(R.string.ui_couldn_t_load_music_recommendations),()->loadLanding(false));
-   else showMusic();
+   finishLanding(MUSIC,fresh);
   }));
  }
  private void showMusic(){
@@ -932,7 +1031,7 @@ public class MainActivity extends Activity {
       Set<String> seen=videoKeys(musicCache);
       List<InfoItem> more=new ArrayList<>();
       for(InfoItem item:data.getItems())if(musicEntry(item)&&seen.add(videoKey(item)))more.add(item);
-      int first=musicCache.size();musicCache.addAll(more);renderMusicBatch(first,more.isEmpty()?emptyPages+1:0);
+      int first=musicCache.size();musicCache.addAll(more);LandingSnapshot.save(this,MUSIC,musicCache);renderMusicBatch(first,more.isEmpty()?emptyPages+1:0);
      });
     }catch(Exception e){ui.post(tail::failed);}
    });
@@ -988,8 +1087,10 @@ public class MainActivity extends Activity {
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return Extractor.searchPage(term,"videos");}catch(Exception e){return null;}
   },discoveryIO));
+  for(var job:jobs)job.thenAccept(data->{if(data!=null)ui.post(()->seedLanding(HOME,data.getRelatedItems().stream().filter(item->item instanceof StreamInfoItem&&!isShort(item)).collect(java.util.stream.Collectors.toList())));});
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
-   if(!valid(token)||error!=null)return;
+   if(isDestroyed())return;
+   if(error!=null){finishLanding(HOME,Collections.emptyList());return;}
    List<List<InfoItem>> lanes=new ArrayList<>();
    var pages=new LinkedHashMap<String,org.schabi.newpipe.extractor.Page>();
    for(int j=0;j<jobs.size();j++){
@@ -1005,21 +1106,19 @@ public class MainActivity extends Activity {
    }
    List<InfoItem> fresh=rotateLanding(HOME,lanes,28);
    if(!fresh.isEmpty()){
-    cachedHome.clear();cachedHome.addAll(fresh);
     // Keep first-page results not chosen for the visible batch before paging.
     List<InfoItem> rest=FeedRotation.mix(lanes,videoKeys(fresh),MainActivity::videoKey,196);
-    Set<String> shown=videoKeys(fresh);rest.removeIf(item->shown.contains(videoKey(item)));
+    Set<String> shown=videoKeys(fresh);if(landingSeeded[HOME])shown.addAll(videoKeys(cachedHome));rest.removeIf(item->shown.contains(videoKey(item)));
     homeUnshown.clear();homeUnshown.addAll(rest);
     homePages.clear();homePages.putAll(pages);lastLandingAt=SystemClock.elapsedRealtime();
    }
-   if(cachedHome.isEmpty())failed(token,UiText.t(R.string.ui_couldn_t_load_recommendations),()->loadLanding(false));
-   else showHomeList(token);
+   finishLanding(HOME,fresh);
   }));
  }
  private void showHomeList(long token){
   status.setText(UiText.t(R.string.ui_recommended_videos_by_topic));
   addFollowHome();
-  render(results,cachedHome,null,false,true);
+  for(int i=0;i<cachedHome.size();i+=24)render(results,cachedHome.subList(i,Math.min(i+24,cachedHome.size())),null,false,true);
   appendHomePages(0);
  }
  private final List<InfoItem> homeUnshown=new ArrayList<>();
@@ -1030,7 +1129,7 @@ public class MainActivity extends Activity {
     int end=Math.min(24,homeUnshown.size());
     List<InfoItem> batch=new ArrayList<>(homeUnshown.subList(0,end));
     homeUnshown.subList(0,end).clear();
-    cachedHome.addAll(batch);render(results,batch,null,false,true);appendHomePages(0);
+    cachedHome.addAll(batch);LandingSnapshot.save(this,HOME,cachedHome);render(results,batch,null,false,true);appendHomePages(0);
    });
    return;
   }
@@ -1048,7 +1147,7 @@ public class MainActivity extends Activity {
       Set<String> already=videoKeys(cachedHome);
       List<InfoItem> extra=new ArrayList<>();
       for(InfoItem item:data.getItems())if(item instanceof StreamInfoItem&&!isShort(item)&&already.add(videoKey(item)))extra.add(item);
-      cachedHome.addAll(extra);render(results,extra,null,false,true);appendHomePages(extra.isEmpty()?blanks+1:0);
+      cachedHome.addAll(extra);LandingSnapshot.save(this,HOME,cachedHome);render(results,extra,null,false,true);appendHomePages(extra.isEmpty()?blanks+1:0);
      });
     }catch(Exception e){ui.post(tail::failed);}
    });
@@ -1257,21 +1356,44 @@ public class MainActivity extends Activity {
   if(end<posts.size())new AutoTail(results,scroll,tail->{tail.remove();showFollowBatch(listing,posts,end,reel);});
  }
  private final LruCache<String,List<InfoItem>> followedRelated=new LruCache<>(6);
+ private List<FollowFeed.Post> followHomePosts=Collections.emptyList();
+ private List<InfoItem> followHomeSuggestions=Collections.emptyList();
+ private String followHomeKey="";
+ private long followHomeGeneration;
+ private boolean followHomeLoading,followHomeReady;
+ private LinearLayout followHomePanel;
+ private void bindFollowHome(){
+  LinearLayout panel=followHomePanel;
+  if(panel==null||panel.getParent()!=results||!activeLanding(HOME))return;
+  panel.removeAllViews();
+  if(followHomePosts.isEmpty())return;
+  LinearLayout line=row();panel.addView(line);TextView header=label(UiText.t(R.string.ui_new_subscription_videos),17,ink);
+  header.setTypeface(null,Typeface.BOLD);header.setPadding(dp(14),0,0,0);
+  line.addView(header,new LinearLayout.LayoutParams(0,-2,1));button(line,UiText.t(R.string.ui_subscription_videos),this::openFollows,false);
+  List<InfoItem> reel=followReel(followHomePosts);
+  for(int i=0;i<Math.min(followHomePosts.size(),4);i++)followCard(panel,followHomePosts.get(i),reel);
+  if(!followHomeSuggestions.isEmpty()){
+   followHeading(panel,UiText.t(R.string.ui_similar_to_your_subscriptions));render(panel,followHomeSuggestions,null,false,false);
+  }
+ }
  private void addFollowHome(){
   List<FollowStore.Channel> channels=FollowStore.all(this);if(channels.isEmpty())return;
-  LinearLayout panel=column();results.addView(panel,0);
+  String key=channels.stream().map(c->c.id).sorted().collect(java.util.stream.Collectors.joining(","));
+  if(!key.equals(followHomeKey)){
+   followHomeKey=key;followHomePosts=Collections.emptyList();followHomeSuggestions=Collections.emptyList();
+   followHomeReady=false;followHomeLoading=false;followHomeGeneration++;
+  }
+  followHomePanel=column();results.addView(followHomePanel,0);bindFollowHome();
+  if(followHomeReady||followHomeLoading)return;
+  followHomeLoading=true;long generation=++followHomeGeneration;
   discoveryIO.submit(()->{
    try{
     List<FollowFeed.Post> posts=FollowFeed.latest(channels);
-    if(posts.isEmpty())return;
     ui.post(()->{
-     if(isDestroyed()||panel.getParent()!=results)return;
-     LinearLayout line=row();panel.addView(line);TextView header=label(UiText.t(R.string.ui_new_subscription_videos),17,ink);
-     header.setTypeface(null,Typeface.BOLD);header.setPadding(dp(14),0,0,0);
-     line.addView(header,new LinearLayout.LayoutParams(0,-2,1));button(line,UiText.t(R.string.ui_subscription_videos),this::openFollows,false);
-     List<InfoItem> reel=followReel(posts);
-     for(int i=0;i<Math.min(posts.size(),4);i++)followCard(panel,posts.get(i),reel);
+     if(isDestroyed()||generation!=followHomeGeneration)return;
+     followHomePosts=posts;followHomeSuggestions=Collections.emptyList();followHomeReady=true;followHomeLoading=false;bindFollowHome();
     });
+    if(posts.isEmpty())return;
     FollowFeed.Post seed=posts.stream().filter(x->!x.shorts).findFirst().orElse(posts.get(0));
     List<InfoItem> suggestions=followedRelated.get(seed.id);
     if(suggestions==null){
@@ -1287,9 +1409,9 @@ public class MainActivity extends Activity {
     }
     final List<InfoItem> picked=suggestions;
     if(!picked.isEmpty())ui.post(()->{
-     if(!isDestroyed()&&panel.getParent()==results){followHeading(panel,UiText.t(R.string.ui_similar_to_your_subscriptions));render(panel,picked,null,false,false);}
+     if(!isDestroyed()&&generation==followHomeGeneration){followHomeSuggestions=picked;bindFollowHome();}
     });
-   }catch(Exception ignored){}
+   }catch(Exception ignored){ui.post(()->{if(generation==followHomeGeneration){followHomeLoading=false;followHomeReady=true;}});}
   });
  }
  private void openHype(){
@@ -2113,13 +2235,16 @@ public class MainActivity extends Activity {
     URL u=new URL(url);
     String h=u.getHost();
     if(!"https".equals(u.getProtocol())||!(h.endsWith(".ytimg.com")||h.endsWith(".ggpht.com")||h.endsWith(".googleusercontent.com")))return;
-    c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);
-    if(c.getResponseCode()!=200||c.getContentLengthLong()>2_000_000L)return;
-    byte[] bytes;
-    try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-     byte[] buf=new byte[8192];int n;
-     while((n=in.read(buf))!=-1){if(out.size()+n>2_000_000)return;out.write(buf,0,n);}
-     bytes=out.toByteArray();
+    byte[] bytes=ThumbnailDisk.read(getApplicationContext(),url);
+    boolean fromDisk=bytes!=null;
+    if(!fromDisk){
+     c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);
+     if(c.getResponseCode()!=200||c.getContentLengthLong()>2_000_000L)return;
+     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+      byte[] buf=new byte[8192];int n;
+      while((n=in.read(buf))!=-1){if(out.size()+n>2_000_000)return;out.write(buf,0,n);}
+      bytes=out.toByteArray();
+     }
     }
     BitmapFactory.Options b=new BitmapFactory.Options();b.inJustDecodeBounds=true;
     BitmapFactory.decodeByteArray(bytes,0,bytes.length,b);
@@ -2127,7 +2252,7 @@ public class MainActivity extends Activity {
     b.inJustDecodeBounds=false;b.inSampleSize=1;
     while(Math.max(b.outWidth,b.outHeight)/b.inSampleSize>720)b.inSampleSize*=2;
     Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,b);
-    if(bitmap!=null){thumbs.put(url,bitmap);ui.post(()->{if(!isDestroyed()&&Objects.equals(view.getTag(),url))view.setImageBitmap(bitmap);});}
+    if(bitmap!=null){if(!fromDisk)ThumbnailDisk.put(getApplicationContext(),url,bytes);thumbs.put(url,bitmap);ui.post(()->{if(!isDestroyed()&&Objects.equals(view.getTag(),url))view.setImageBitmap(bitmap);});}
    }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
   });
  }
@@ -2369,9 +2494,7 @@ public class MainActivity extends Activity {
   if(changedPlayback&&active!=null&&!active.url().equals(shown))mediaItemChanged(active);
   long now=SystemClock.elapsedRealtime(),away=leftAt<0?0:now-leftAt;
   leftAt=-1;
-  if(away>=5000L&&!watching&&settingsPage==null&&drawer==null
-      &&(tab==HOME||tab==SHORTS)&&tab==landingMode&&valid(landingRequest)&&scroll.getScrollY()==0)
-   loadLanding(false);
+  // A foreground return is not a request to refresh the user's feed.
   Runnable pending=pendingPlayback;pendingPlayback=null;
   if(pending!=null){pending.run();return;}
   if(watching&&changedPlayback&&!reconnecting){
