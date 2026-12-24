@@ -200,8 +200,9 @@ public class MainActivity extends Activity {
   header.addView(topIcon(NavIcon.MENU,UiText.t(R.string.ui_explore),this::explore),new LinearLayout.LayoutParams(dp(48),dp(48)));
   TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(dp(5),0,0,0);
   brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(0,dp(52),1));
+  alertBell=topIcon(NavIcon.BELL,UiText.t(R.string.channel_alert_title),this::openChannelAlerts);
+  header.addView(alertBell,new LinearLayout.LayoutParams(dp(48),dp(48)));
   header.addView(topIcon(NavIcon.SEARCH,UiText.t(R.string.ui_search),this::openSearch),new LinearLayout.LayoutParams(dp(48),dp(48)));
-  header.addView(topIcon(NavIcon.FOLLOWS,UiText.t(R.string.ui_subscription_videos_bae0c),this::openFollows),new LinearLayout.LayoutParams(dp(48),dp(48)));
   root.addView(header);
   searchBar=row();searchBar.setPadding(dp(12),0,dp(12),dp(3));
   query=new EditText(this);
@@ -298,7 +299,7 @@ public class MainActivity extends Activity {
    int target=tabButtons.size();Button b=button(nav,name,()->{if(target==SHORTS)tapShortsTab();else selectTab(target);},true);b.setGravity(Gravity.CENTER);b.setTextSize(11);b.setCompoundDrawablePadding(dp(0));tabButtons.add(b);
   }
   refreshNav();root.requestFocus();
-  FollowJob.schedule(this);
+  FollowJob.schedule(this); updateAlertBell();
   ui.post(monitor);
   boolean returning=PlaybackService.RETURN_TO_PLAYER.equals(getIntent().getAction());
   if(state==null&&!returning&&handleIntent(getIntent()))return;
@@ -1506,7 +1507,6 @@ public class MainActivity extends Activity {
   hideKeyboard();query.setText("");startFeed(UiText.t(R.string.ui_only_videos_from_subscribed_channels));topics.removeAllViews();
   List<FollowStore.Channel> channels=FollowStore.all(this);
   bindRefresh(()->openFollows(true));
-  button(topics,FollowStore.alerts(this)&&FollowJob.permitted(this)?UiText.t(R.string.ui_new_video_notifications_on):UiText.t(R.string.ui_new_video_notifications),this::toggleFollowAlerts,false);
   if(channels.isEmpty()){
    followHeading(results,UiText.t(R.string.ui_no_subscriptions_yet));
    TextView note=label(UiText.t(R.string.ui_open_a_video_s_channel_profile_and_tap_subscribe_to_see_new_video),14,muted);
@@ -1535,31 +1535,57 @@ public class MainActivity extends Activity {
   }else if(posts.isEmpty())followHeading(listing,UiText.t(R.string.ui_no_new_public_videos));
   else showFollowBatch(listing,posts,0,followReel(posts));
  }
- private void toggleFollowAlerts(){
-  if(FollowStore.alerts(this)&&FollowJob.permitted(this)){
-   FollowStore.setAlerts(this,false);FollowJob.schedule(this);openFollows();return;
-  }
+ private ImageButton alertBell;
+ private void updateAlertBell(){
+  if(alertBell==null)return;
+  boolean enabled=FollowStore.alerts(this)&&FollowJob.permitted(this);
+  alertBell.setImageDrawable(new NavIcon(enabled?NavIcon.BELL:NavIcon.BELL_OFF,ink));
+  alertBell.setSelected(enabled);
+  alertBell.setContentDescription(UiText.t(R.string.channel_alert_title)+" · "+(enabled?UiText.t(R.string.channel_alert_on):UiText.t(R.string.channel_alert_off)));
+ }
+ private void openChannelAlerts(){
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},FOLLOW_NOTICE_REQUEST);return;
   }
-  enableFollowAlerts();
+  showChannelAlerts();
  }
- private void enableFollowAlerts(){
+ private void showChannelAlerts(){
+  if(isFinishing()||isDestroyed())return;
+  List<FollowStore.Channel> channels=FollowStore.all(this);
+  Set<String> chosen=FollowStore.selectedIds(this);
+  LinearLayout body=column();body.setPadding(dp(18),0,dp(18),dp(8));
+  TextView note=label(UiText.t(R.string.channel_alert_hint),14,muted);note.setPadding(0,dp(8),0,dp(10));body.addView(note);
   if(!FollowJob.permitted(this)){
-   Toast.makeText(this,UiText.t(R.string.ui_allow_notifications_in_android_app_settings),Toast.LENGTH_LONG).show();
-   try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}
-   catch(ActivityNotFoundException ignored){}
-   return;
+   TextView blocked=label(UiText.t(R.string.channel_alert_blocked),13,muted);body.addView(blocked);
+   Button settings=PanelUi.chip(this);settings.setText(UiText.t(R.string.channel_alert_settings));
+   settings.setOnClickListener(v->{try{
+    startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+   }catch(ActivityNotFoundException ignored){}});body.addView(settings);
   }
-  FollowStore.setAlerts(this,true);FollowJob.schedule(this);
-  Toast.makeText(this,UiText.t(R.string.ui_notifications_enabled_new_videos_are_checked_periodically_in_the),Toast.LENGTH_SHORT).show();
-  if(browsingFollows)openFollows();
+  if(channels.isEmpty())body.addView(label(UiText.t(R.string.ui_no_subscriptions_yet),15,ink));
+  else{
+   ScrollView list=new ScrollView(this);LinearLayout rows=column();list.addView(rows);
+   for(var ch:channels){
+    LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setMinimumHeight(dp(54));
+    ImageView photo=avatar(34);line.addView(photo,new LinearLayout.LayoutParams(dp(34),dp(34)));loadThumbnail(photo,ch.avatar);
+    CheckBox check=new CheckBox(this);check.setText(ch.name);check.setTextColor(ink);check.setTextSize(15);
+    check.setButtonTintList(android.content.res.ColorStateList.valueOf(ink));check.setChecked(chosen.contains(ch.id));
+    check.setMinHeight(dp(52));line.addView(check,new LinearLayout.LayoutParams(0,-2,1));
+    check.setOnCheckedChangeListener((b,on)->{if(on)chosen.add(ch.id);else chosen.remove(ch.id);});
+    photo.setOnClickListener(v->check.setChecked(!check.isChecked()));rows.addView(line,new LinearLayout.LayoutParams(-1,-2));
+   }
+   body.addView(list,new LinearLayout.LayoutParams(-1,Math.min(dp(channels.size()*54),dp(Math.max(110,getResources().getConfiguration().screenHeightDp/3)))));
+  }
+  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.channel_alert_title)).setView(body)
+   .setNegativeButton(UiText.t(R.string.ui_cancel),null)
+   .setPositiveButton(UiText.t(R.string.channel_alert_save),(d,w)->{
+    FollowStore.setAlertChannels(this,chosen);FollowJob.schedule(this);updateAlertBell();
+   }));
  }
  @Override public void onRequestPermissionsResult(int code,String[] perms,int[] grants){
   super.onRequestPermissionsResult(code,perms,grants);
   if(code!=FOLLOW_NOTICE_REQUEST)return;
-  if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)enableFollowAlerts();
-  else{FollowStore.setAlerts(this,false);FollowJob.schedule(this);}
+  updateAlertBell();showChannelAlerts();
  }
  private void followHeading(LinearLayout dest,String title){
   TextView t=label(title,17,ink);t.setTypeface(null,Typeface.BOLD);t.setPadding(dp(14),dp(13),dp(13),dp(5));dest.addView(t);
@@ -2179,7 +2205,7 @@ public class MainActivity extends Activity {
    else if(!FollowStore.add(this,id,name,avatar)){
     Toast.makeText(this,UiText.t(R.string.ui_you_can_save_up_to_50_subscriptions),Toast.LENGTH_SHORT).show();return;
    }
-   FollowJob.schedule(this);
+   FollowJob.schedule(this); updateAlertBell();
    if(owner!=null){
     followFeedDirty=browsingFollows;bindPlaybackFollow(id,name,avatar,owner);
    }else{
@@ -2897,7 +2923,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){
   super.onResume();resumed=true;
-  FollowJob.schedule(this);
+  FollowJob.schedule(this); updateAlertBell();
   VideoCapabilities.updateDisplay(this);
   PlaybackService.setAppResumed(true);
   PlaybackBookmark active=PlaybackService.active();

@@ -30,15 +30,21 @@ final class FollowStore {
  }
  static synchronized boolean has(Context c,String id){for(Channel row:all(c))if(row.id.equals(id))return true;return false;}
  static synchronized boolean isCurrent(Context c,Channel checked){
+  if(!selectedIds(c).contains(checked.id))return false;
   for(Channel ch:all(c))if(ch.id.equals(checked.id)&&ch.added==checked.added&&ch.seen==checked.seen)return true;
   return false;
  }
  static synchronized boolean add(Context c,String id,String name,String avatar){
+  selectedIds(c);
   List<Channel> list=all(c);if(!valid(id)||list.size()>=50||has(c,id))return false;
   long now=System.currentTimeMillis();list.add(new Channel(id,name,avatar,now,now));save(c,list);return true;
  }
  static synchronized void remove(Context c,String id){
-  List<Channel> list=all(c);if(list.removeIf(ch->ch.id.equals(id)))save(c,list);
+  Set<String> selected=selectedIds(c);
+  List<Channel> list=all(c);if(list.removeIf(ch->ch.id.equals(id))){
+   selected.remove(id);save(c,list);prefs(c).edit().putStringSet("alert_channels",selected).apply();
+   c.getSystemService(android.app.NotificationManager.class).cancel("follow_"+id,1);
+  }
  }
  static synchronized boolean record(Context c,Channel checked,long last){
   List<Channel> list=all(c);
@@ -56,6 +62,32 @@ final class FollowStore {
       .put("avatar",ch.avatar).put("added",ch.added).put("seen",ch.seen));}catch(JSONException ignored){}
   prefs(c).edit().putString("channels",a.toString()).apply();
  }
- static boolean alerts(Context c){return prefs(c).getBoolean("alerts",false);}
- static void setAlerts(Context c,boolean value){prefs(c).edit().putBoolean("alerts",value).apply();}
+ static synchronized Set<String> selectedIds(Context c){
+  SharedPreferences p=prefs(c);
+  Set<String> valid=new HashSet<>();for(Channel ch:all(c))valid.add(ch.id);
+  if(!p.contains("alert_channels")){
+   Set<String> migrated=p.getBoolean("alerts",false)?new HashSet<>(valid):new HashSet<>();
+   p.edit().putStringSet("alert_channels",migrated).remove("alerts").apply();
+   return migrated;
+  }
+  Set<String> chosen=new HashSet<>(p.getStringSet("alert_channels",Collections.emptySet()));
+  chosen.retainAll(valid);return chosen;
+ }
+ static synchronized List<Channel> alertChannels(Context c){
+  Set<String> chosen=selectedIds(c);List<Channel> list=all(c);
+  list.removeIf(ch->!chosen.contains(ch.id));return list;
+ }
+ static synchronized boolean alerts(Context c){return !selectedIds(c).isEmpty();}
+ static synchronized void setAlertChannels(Context c,Set<String> requested){
+  Set<String> old=selectedIds(c),chosen=new HashSet<>();
+  List<Channel> list=all(c);long now=System.currentTimeMillis();
+  for(int i=0;i<list.size();i++){
+   Channel ch=list.get(i);if(!requested.contains(ch.id))continue;
+   chosen.add(ch.id);
+   if(!old.contains(ch.id))list.set(i,new Channel(ch.id,ch.name,ch.avatar,ch.added,Math.max(now,ch.seen)));
+  }
+  save(c,list);prefs(c).edit().putStringSet("alert_channels",chosen).remove("alerts").apply();
+  android.app.NotificationManager manager=c.getSystemService(android.app.NotificationManager.class);
+  for(String id:old)if(!chosen.contains(id))manager.cancel("follow_"+id,1);
+ }
 }

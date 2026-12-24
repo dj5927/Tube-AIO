@@ -1,0 +1,6 @@
+Tube AIO 1.0.3 / versionCode 59
+APK bytes: 77814585
+SHA-256: BDD6EADF86B15C7733E0BB5AF421163FFA61CB9EBA97E05723BEB000D43FF402
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Includes offline playback consent from 1.0.2 and per-channel notification selection.
+assembleDebug lintDebug PASS; Android 16 upgrade PASS. Permission prompt, two-channel legacy migration, selection persistence and job scope (two channels to one) verified. Offline consent preference retained through upgrade. Physical device, permission-denial flow and actual new-upload timing remain unverified. Existing SDK license compatibility caveat remains.

@@ -34,7 +34,7 @@ public final class FollowJob extends JobService {
  }
  static void schedule(Context c){
   JobScheduler scheduler=c.getSystemService(JobScheduler.class);
-  if(!FollowStore.alerts(c)||!permitted(c)||FollowStore.all(c).isEmpty()){scheduler.cancel(JOB);scheduler.cancel(NOW);return;}
+  if(!FollowStore.alerts(c)||!permitted(c)){scheduler.cancel(JOB);scheduler.cancel(NOW);return;}
   ComponentName service=new ComponentName(c,FollowJob.class);
   JobInfo pending=scheduler.getPendingJob(JOB);
   if(pending==null||pending.getIntervalMillis()!=INTERVAL){
@@ -55,8 +55,9 @@ public final class FollowJob extends JobService {
   running.put(job,worker.submit(()->{
    boolean retry=false;int checked=0,posted=0;
    try{
-    for(var channel:FollowStore.all(this)){
+    for(var channel:FollowStore.alertChannels(this)){
      if(Thread.currentThread().isInterrupted()||!FollowStore.alerts(this)||!permitted(this))break;
+     if(!FollowStore.isCurrent(this,channel))continue;
      try{
       var feed=FollowFeed.fetch(channel,true);
       int count=0;FollowFeed.Post latest=null;
@@ -65,9 +66,11 @@ public final class FollowJob extends JobService {
       }
       if(Thread.currentThread().isInterrupted()||!FollowStore.alerts(this)||!permitted(this))break;
       checked++;
-      if(latest!=null&&FollowStore.isCurrent(this,channel)&&permitted(this)){
-       notifyChannel(channel,latest,count);
-       if(FollowStore.record(this,channel,latest.published))posted++;
+      synchronized(FollowStore.class){
+       if(latest!=null&&FollowStore.isCurrent(this,channel)&&permitted(this)){
+        notifyChannel(channel,latest,count);
+        if(FollowStore.record(this,channel,latest.published))posted++;
+       }
       }
      }catch(Exception ignored){retry=true;android.util.Log.w("TubeFollow","subscription check failed; will retry");}
     }

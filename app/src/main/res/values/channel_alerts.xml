@@ -1,0 +1,9 @@
+<resources>
+ <string name="channel_alert_title">Subscription alerts</string>
+ <string name="channel_alert_hint">Get notified only for checked creators.</string>
+ <string name="channel_alert_blocked">Notifications are blocked in Android settings.</string>
+ <string name="channel_alert_settings">Notification settings</string>
+ <string name="channel_alert_save">Save</string>
+ <string name="channel_alert_on">On</string>
+ <string name="channel_alert_off">Off</string>
+</resources>

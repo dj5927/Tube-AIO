@@ -1,0 +1,9 @@
+<resources>
+ <string name="channel_alert_title">구독 채널 알림</string>
+ <string name="channel_alert_hint">체크한 크리에이터의 새 영상만 알림을 받아요.</string>
+ <string name="channel_alert_blocked">Android 설정에서 알림이 차단되어 있어요.</string>
+ <string name="channel_alert_settings">알림 권한 설정</string>
+ <string name="channel_alert_save">저장</string>
+ <string name="channel_alert_on">켜짐</string>
+ <string name="channel_alert_off">꺼짐</string>
+</resources>

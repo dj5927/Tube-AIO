@@ -1,0 +1,9 @@
+<resources>
+ <string name="channel_alert_title">登録チャンネルの通知</string>
+ <string name="channel_alert_hint">チェックしたチャンネルの新着動画だけ通知します。</string>
+ <string name="channel_alert_blocked">Androidの設定で通知が無効になっています。</string>
+ <string name="channel_alert_settings">通知設定</string>
+ <string name="channel_alert_save">保存</string>
+ <string name="channel_alert_on">オン</string>
+ <string name="channel_alert_off">オフ</string>
+</resources>

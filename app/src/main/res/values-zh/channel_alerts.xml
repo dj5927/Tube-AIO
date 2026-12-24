@@ -1,0 +1,9 @@
+<resources>
+ <string name="channel_alert_title">订阅频道通知</string>
+ <string name="channel_alert_hint">仅接收已勾选频道的新视频通知。</string>
+ <string name="channel_alert_blocked">Android 设置中已禁用通知。</string>
+ <string name="channel_alert_settings">通知设置</string>
+ <string name="channel_alert_save">保存</string>
+ <string name="channel_alert_on">开启</string>
+ <string name="channel_alert_off">关闭</string>
+</resources>

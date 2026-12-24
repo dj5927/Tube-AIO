@@ -7,11 +7,11 @@
 ## Features
 
 - Personalized home, short-form and music feeds; unified search, official music prioritization and refreshed recommendations on launch
-- Local subscriptions and likes: creator library, liked videos and new-upload alerts, independent of external account activity
+- Local subscriptions and likes: creator library, liked videos and per-channel opt-in new-upload alerts, independent of external account activity
 - Playback: 4K/HDR when supported by the source and device, dedicated short-form quality options, background playback, mini player, picture-in-picture, resume and continuous music playback
 - Audio: highest available original stream, stable-volume processing and an in-app equalizer with Original, Clarity, Bass and Warm presets
 - Comments and captions: read comments, automatic offline translation into the system language (Gemini Nano on supported devices, ML Kit fallback; initial model setup may require internet access), available caption languages, timestamp and hashtag links, continuous scrolling
-- Offline playback: device-local storage for authorized media, progress indicators and a playback library
+- Offline playback: device-local storage for authorized media, progress indicators, usage notice consent and a playback library
 - Adaptive interface: foldable and tablet layouts, creator pages, pull-to-refresh, draggable information panels and system-language UI
 
 ## Installation and updates
