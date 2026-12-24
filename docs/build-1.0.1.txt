@@ -1,0 +1,8 @@
+Tube AIO 1.0.1 / versionCode 57
+APK bytes: 78670860
+SHA-256: 7E7C77AB2C4E1D662246117F574E99E745D8B60041B38153D405820D40C3C8D6
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Build and lint PASS. Android 16 upgrade PASS.
+PullRefreshSmoke PASS; public update policy smoke: 21 passed.
+Game menu pull gesture and scrolled long-form comment grip dismissal verified on emulator. Test subscription to a real public channel with historical seen marker: one Android notification, zero duplicate on next check, periodic job scheduled. Not a timed test of a newly published upload. Physical-device background restrictions and all individual menu/short-form gestures remain unverified.
+Original app source GPL-3.0-only; third-party terms remain separate. Combined SDK redistribution compatibility not independently legally cleared.

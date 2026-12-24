@@ -19,3 +19,5 @@ captures/
 *.log
 .DS_Store
 Thumbs.db
+# Local development journal
+작업일지.md

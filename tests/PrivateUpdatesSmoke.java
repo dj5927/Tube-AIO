@@ -19,6 +19,8 @@ public final class PrivateUpdatesSmoke {
   pass((int) version.invoke(null, "v0.27.0", "0.26.0") > 0);
   pass((int) version.invoke(null, "0.9.10", "0.10.0") < 0);
   pass((int) version.invoke(null, "0.26.0", "v0.26.0") == 0);
+  pass((int) version.invoke(null, "1.0.1", "1.0.0") > 0);
+  pass(parser.invoke(null,new JSONObject().put("tag_name","v1.0.1").put("assets",new JSONArray().put(asset("TubeAIO-1.0.1-test.apk","sha256:"+HASH,77769913))))!=null);
   reject(version, "0.26.0-test", "0.26.0");
   pass(((URI) redirect.invoke(null, "https://release-assets.githubusercontent.com/assets?sig=synthetic")).getHost()
    .equals("release-assets.githubusercontent.com"));

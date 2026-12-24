@@ -29,6 +29,10 @@ final class FollowStore {
   return out;
  }
  static synchronized boolean has(Context c,String id){for(Channel row:all(c))if(row.id.equals(id))return true;return false;}
+ static synchronized boolean isCurrent(Context c,Channel checked){
+  for(Channel ch:all(c))if(ch.id.equals(checked.id)&&ch.added==checked.added&&ch.seen==checked.seen)return true;
+  return false;
+ }
  static synchronized boolean add(Context c,String id,String name,String avatar){
   List<Channel> list=all(c);if(!valid(id)||list.size()>=50||has(c,id))return false;
   long now=System.currentTimeMillis();list.add(new Channel(id,name,avatar,now,now));save(c,list);return true;

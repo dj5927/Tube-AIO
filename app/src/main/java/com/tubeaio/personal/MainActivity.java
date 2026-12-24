@@ -74,6 +74,9 @@ public class MainActivity extends Activity {
  private LinearLayout root,header,searchBar,topics,nav,feed,results,watch,watchTools,related;
  private ScrollView scroll,watchScroll;
  private final PullRefreshGesture feedPull=new PullRefreshGesture();
+ private Runnable refreshAction;
+ private long refreshTicket=-1;
+ private void bindRefresh(Runnable action){refreshAction=action;refreshTicket=request;}
  private TextView feedPullHint;
  private long pullRequest;
  private TextView status,now,watchStatus,byline,stats,fullTitle,fullChannel,fullLikes,musicQuality;
@@ -644,12 +647,12 @@ public class MainActivity extends Activity {
  private TextView shortQuality;
  private boolean detailsSheet;
  private boolean channelDetailsSheet;
- private boolean detailsTouch,detailsDragging,detailsHeaderScroll;
+ private boolean detailsTouch,detailsDragging,detailsHeaderScroll,detailsHandle;
  private float detailsDownX,detailsLastY,detailsTravel,detailsOffset;
  private ScrollView detailsScroll;
  private void resetDetailsDrag(){
   if(commentSheet!=null){commentSheet.animate().cancel();commentSheet.animate().setUpdateListener(null);commentSheet.setTranslationY(0);}
-  detailsTouch=detailsDragging=detailsHeaderScroll=false;detailsTravel=detailsOffset=0;detailsScroll=null;
+  detailsTouch=detailsDragging=detailsHeaderScroll=detailsHandle=false;detailsTravel=detailsOffset=0;detailsScroll=null;
  }
  private void moveDetails(float offset){
   if(commentSheet==null)return;
@@ -686,9 +689,16 @@ public class MainActivity extends Activity {
   int action=e.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){
    Rect hit=new Rect();detailsTouch=commentSheet.getGlobalVisibleRect(hit)&&hit.contains((int)e.getRawX(),(int)e.getRawY());
-   detailsDragging=detailsHeaderScroll=false;detailsTravel=0;
+   detailsDragging=detailsHeaderScroll=detailsHandle=false;detailsTravel=0;
    detailsDownX=e.getRawX();detailsLastY=e.getRawY();detailsOffset=0;detailsScroll=null;
    if(detailsTouch&&commentSheet instanceof ViewGroup group){
+    // The centered grip always owns downward drags, even while the content is scrolled.
+    if(group.getChildCount()>0){
+     View grip=group.getChildAt(0);Rect gripHit=new Rect();
+     if(grip.getGlobalVisibleRect(gripHit)&&gripHit.width()>0){
+      gripHit.inset(-dp(24),-dp(14));detailsHandle=gripHit.contains((int)e.getRawX(),(int)e.getRawY());
+     }
+    }
     for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i) instanceof ScrollView s){detailsScroll=s;break;}
    }
    return false;
@@ -710,7 +720,7 @@ public class MainActivity extends Activity {
   if(delta<=0){detailsTravel=0;if(detailsHeaderScroll&&detailsScroll!=null)detailsScroll.scrollBy(0,-Math.round(delta));return detailsHeaderScroll;}
   // The scrolling content gets first refusal. Once it reaches its top,
   // only the remaining downward movement is used to drag the panel.
-  if(detailsScroll!=null&&detailsScroll.canScrollVertically(-1)){
+  if(!detailsHandle&&detailsScroll!=null&&detailsScroll.canScrollVertically(-1)){
    detailsTravel=0;
    Rect r=new Rect();
    if(detailsScroll.getGlobalVisibleRect(r)&&r.contains((int)e.getRawX(),(int)e.getRawY())&&!detailsHeaderScroll)return false;
@@ -1060,6 +1070,7 @@ public class MainActivity extends Activity {
  private void loadLanding(boolean reuse,boolean pulled){loadLanding(reuse,pulled,false);}
  private void loadLanding(boolean reuse,boolean pulled,boolean autoplayShorts){
   long token=++request;int mode=tab;
+  bindRefresh(()->loadLanding(false,true));
   shortsAutoplayRequest=autoplayShorts&&mode==SHORTS?token:-1;
   landingRequest=token;landingMode=mode;
   if(mode<HOME||mode>MUSIC)return;
@@ -1494,7 +1505,7 @@ public class MainActivity extends Activity {
   followFeedDirty=false;long token=++request;channelOpen=false;browsingHype=false;browsingLive=false;browsingFollows=true;tab=HOME;
   hideKeyboard();query.setText("");startFeed(UiText.t(R.string.ui_only_videos_from_subscribed_channels));topics.removeAllViews();
   List<FollowStore.Channel> channels=FollowStore.all(this);
-  button(topics,UiText.t(R.string.ui_refresh),()->openFollows(true),false);
+  bindRefresh(()->openFollows(true));
   button(topics,FollowStore.alerts(this)&&FollowJob.permitted(this)?UiText.t(R.string.ui_new_video_notifications_on):UiText.t(R.string.ui_new_video_notifications),this::toggleFollowAlerts,false);
   if(channels.isEmpty()){
    followHeading(results,UiText.t(R.string.ui_no_subscriptions_yet));
@@ -1647,6 +1658,7 @@ public class MainActivity extends Activity {
   Locale locale=ContentLocale.current();
   browsingHype=true;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();query.setText("");
   startFeed(UiText.t(R.string.ui_official_hype_ranking));topics.removeAllViews();
+  bindRefresh(()->openHype(true));
   query.setHint(UiText.t(R.string.ui_search_youtube));refreshNav();
   var future=exploreCache().hype(locale,refresh);var saved=exploreCache().savedHype();
   if(future.isDone()){finishHype(future.getNow(null),saved,locale);return;}
@@ -1680,7 +1692,6 @@ public class MainActivity extends Activity {
    if(i==page){b.setTextColor(accent);b.setSelected(true);}
   }
   LinearLayout toolbar=row();toolbar.setPadding(dp(8),0,dp(8),dp(5));results.addView(toolbar);
-  button(toolbar,UiText.t(R.string.ui_refresh),()->openHype(true),false);
   button(toolbar,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
   for(HypeChart.Row entry:chart){
    if(entry.rank<=page*25||entry.rank>(page+1)*25)continue;
@@ -1756,6 +1767,23 @@ public class MainActivity extends Activity {
   String version="";
   try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
   settingsRow(about,NavIcon.SETTINGS,UiText.t(R.string.ui_app_version),version,null);
+  settingsRow(about,NavIcon.GLOBE,UiText.t(R.string.open_source_licenses),"GNU GPL v3",this::showLicenses);
+ }
+ private static String licenseText(InputStream in)throws IOException{
+  ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];
+  for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
+  return new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
+ }
+ private void showLicenses(){
+  try(InputStream in=getAssets().open("licenses/THIRD_PARTY_NOTICES.md")){
+   String notices=licenseText(in);
+   PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.open_source_licenses)).setMessage(notices)
+    .setNeutralButton("GPL v3",(d,i)->{
+     try(InputStream license=getAssets().open("licenses/LICENSE")){
+      PanelUi.show(this,new AlertDialog.Builder(this).setTitle("GNU GPL v3").setMessage(licenseText(license)).setPositiveButton(UiText.t(R.string.ui_close),null));
+     }catch(IOException ignored){}
+    }).setPositiveButton(UiText.t(R.string.ui_close),null));
+  }catch(IOException ignored){}
  }
  private LinearLayout settingsSection(LinearLayout body,String name){
   TextView title=label(name,13,muted);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -1815,7 +1843,7 @@ public class MainActivity extends Activity {
   button(topics,UiText.t(R.string.ui_news),()->openLive(UiText.t(R.string.ui_live_news)),false);
   button(topics,UiText.t(R.string.ui_music),()->openLive("lofi hip hop radio live"),false);
   button(topics,UiText.t(R.string.ui_gaming),()->openLive(UiText.t(R.string.ui_live_gaming_streams)),false);
-  button(topics,UiText.t(R.string.ui_refresh),()->{exploreCache().retryLive();openLive(term);},false);
+  bindRefresh(()->{exploreCache().retryLive();openLive(term);});
   livePages.clear();liveSeen.clear();
   List<String> terms=term==null?defaultLiveTerms():Collections.singletonList(defaultLiveTerms().contains(term)||term.contains("라이브")||term.toLowerCase(Locale.ROOT).contains("live")?term:term+UiText.t(R.string.ui_live_a0d4b));
   var future=exploreCache().live(terms,term==null);
@@ -1865,7 +1893,7 @@ public class MainActivity extends Activity {
   browsingHype=false;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();
   startFeed(term);topics.removeAllViews();refreshNav();
   query.setHint(UiText.t(R.string.ui_search_youtube));query.setText(term);
-  button(topics,UiText.t(R.string.ui_refresh),()->openBrowse(term,true),false);
+  bindRefresh(()->openBrowse(term,true));
   if(refresh)exploreCache().retryBrowse(key);
   var future=exploreCache().browse(key,term);List<InfoItem> saved=exploreCache().savedBrowse(key);
   if(future.isDone()){renderBrowseMenu(term,future.getNow(null),saved,ticket);return;}
@@ -1930,9 +1958,10 @@ public class MainActivity extends Activity {
   restorePlaybackBars();
  }
  private void listSearch(String term,String filter,boolean topic,boolean ignored){
-  recordInterest(term);
+  if(!ignored)recordInterest(term);
   browsingHype=false;browsingFollows=false;channelOpen=false;long token=++request;final int mode=tab;
   startFeed("‘"+term+UiText.t(R.string.ui_searching));
+  bindRefresh(()->listSearch(term,filter,topic,true));
   io.execute(()->{
    try{
     final SearchResult sr=searchResult(term,filter,mode);
@@ -2079,7 +2108,7 @@ public class MainActivity extends Activity {
  }
  private void openCollection(String url,String title,boolean playlist){
   if(!playlist){openChannel(url,title);return;}
-  long token=++request;startFeed(title+UiText.t(R.string.ui_loading));
+  long token=++request;startFeed(title+UiText.t(R.string.ui_loading));bindRefresh(()->openCollection(url,title,playlist));
   io.execute(()->{
    try{
     List<InfoItem> items=new ArrayList<>(playlist?Extractor.playlist(url):Extractor.channel(url));
@@ -2210,6 +2239,7 @@ public class MainActivity extends Activity {
  private void openChannel(String url,String name){
   long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;
   startFeed((name==null?UiText.t(R.string.ui_channel):name)+UiText.t(R.string.ui_loading));
+  bindRefresh(()->openChannel(url,name));
   discoveryIO.execute(()->{
    try{
     var channel=getChannel(url);
@@ -2219,6 +2249,7 @@ public class MainActivity extends Activity {
  }
  private void channelTab(org.schabi.newpipe.extractor.channel.ChannelInfo channel,boolean shorts){
   long ticket=++request;browsingHype=false;browsingFollows=false;channelOpen=true;channelShortOwner=shorts?channel.getId():null;startFeed(shorts?UiText.t(R.string.ui_shorts_e9096):UiText.t(R.string.ui_videos));
+  bindRefresh(()->channelTab(channel,shorts));
   LinearLayout section=column();section.setGravity(Gravity.CENTER_HORIZONTAL);section.setPadding(dp(16),dp(4),dp(16),dp(14));
   LinearLayout top=row();section.addView(top,new LinearLayout.LayoutParams(-1,-2));
   ImageButton back=new ImageButton(this);back.setImageDrawable(new NavIcon(NavIcon.BACK,ink));back.setContentDescription(UiText.t(R.string.ui_back));back.setBackgroundColor(Color.TRANSPARENT);back.setPadding(dp(12),dp(12),dp(12),dp(12));back.setOnClickListener(v->onBackPressed());top.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
@@ -2866,6 +2897,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){
   super.onResume();resumed=true;
+  FollowJob.schedule(this);
   VideoCapabilities.updateDisplay(this);
   PlaybackService.setAppResumed(true);
   PlaybackBookmark active=PlaybackService.active();
@@ -3263,9 +3295,8 @@ public class MainActivity extends Activity {
  }
  private boolean pullFeedReady(){
   return !watching&&!full&&!isInPictureInPictureMode()&&drawer==null&&settingsPage==null
-      &&!channelOpen&&!browsingLive&&!browsingHype&&!browsingFollows
-      &&(tab==HOME||tab==SHORTS||tab==MUSIC)&&tab==landingMode&&valid(landingRequest)
-      &&scroll.isShown()&&!scroll.canScrollVertically(-1)&&results.getChildCount()>0;
+      &&refreshAction!=null&&valid(refreshTicket)
+      &&scroll.isShown()&&!scroll.canScrollVertically(-1);
  }
  private boolean handleFeedPull(MotionEvent e){
   int action=e.getActionMasked();
@@ -3301,7 +3332,8 @@ public class MainActivity extends Activity {
    feedPullHint.setVisibility(View.GONE);
    if(refresh){
     status.announceForAccessibility(UiText.t(R.string.ui_refresh_recommendations));
-    loadLanding(false,true);
+    android.util.Log.d("TubeRefresh","pull accepted");
+    Runnable refreshNow=refreshAction;if(refreshNow!=null&&valid(refreshTicket))refreshNow.run();
    }
    return owned;
   }
@@ -3526,6 +3558,7 @@ public class MainActivity extends Activity {
   boolean downloads=page==1,likes=page==2;
   ++request;
   startFeed(likes?UiText.t(R.string.local_likes_title):downloads?UiText.t(R.string.ui_download):UiText.t(R.string.ui_watch_history));
+  bindRefresh(()->{if(downloads)refreshDownloads();else libraryPage(page);});
   likedLibrary=likes;
   topics.removeAllViews();Button historyTab=button(topics,UiText.t(R.string.ui_watch_history),()->library(false),false);
   Button downloadTab=button(topics,UiText.t(R.string.ui_download),()->library(true),false);
@@ -3533,7 +3566,6 @@ public class MainActivity extends Activity {
   (likes?likedTab:downloads?downloadTab:historyTab).setTextColor(accent);
   if(downloads){
    downloadsPage=true;lastDownloadRefresh=0;
-   button(topics,UiText.t(R.string.ui_refresh),this::refreshDownloads,false);
    refreshDownloads();return;
   }else{
    JSONArray a=likes?LocalLikes.read(this):history();

@@ -14,14 +14,6 @@ import android.content.ComponentName;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.text.InputType;
-import android.util.Base64;
-import android.view.View;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
@@ -40,12 +32,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
 
-/** User-triggered updates from the fixed private repository; never holds a built-in credential. */
+/** Anonymous public release updates with strict signature and digest verification. */
 final class PrivateUpdates {
  private static final String API = "https://api.github.com/repos/dj5927/Tube-AIO";
  private static final String WEB = "https://github.com/dj5927/Tube-AIO/releases";
@@ -54,78 +42,29 @@ final class PrivateUpdates {
  private static final String APK_TYPE = "application/vnd.android.package-archive";
  private static final long APK_LIMIT = 128L * 1024 * 1024;
  private static final Pattern VERSION = Pattern.compile("(?:v)?(\\d{1,5})\\.(\\d{1,5})\\.(\\d{1,5})");
- private static final Pattern TOKEN = Pattern.compile("github_pat_[A-Za-z0-9_]{30,230}");
  private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
  private static final ExecutorService IO = Executors.newSingleThreadExecutor();
  private static boolean busy;
 
+ static void clearLegacyAccess(Context context) {
+  if(!prefs(context).contains("ciphertext"))return;
+  prefs(context).edit().remove("ciphertext").apply();
+  IO.execute(()->{try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(ks.containsAlias(KEY))ks.deleteEntry(KEY);}catch(Exception ignored){}});
+ }
  static void show(Activity activity) {
-  if (busy || !alive(activity)) return;
-  boolean configured = prefs(activity).contains("ciphertext");
-  File ready = cached(activity);
-  String[] options = ready == null
-    ? new String[]{configured ? UiText.t(R.string.ui_check_latest_version) : UiText.t(R.string.ui_update_access_settings), UiText.t(R.string.ui_open_github_releases), configured ? UiText.t(R.string.ui_manage_access_settings) : UiText.t(R.string.ui_private_update_information)}
-    : new String[]{UiText.t(R.string.ui_install_downloaded_update), configured ? UiText.t(R.string.ui_check_latest_version) : UiText.t(R.string.ui_update_access_settings), UiText.t(R.string.ui_open_github_releases), configured ? UiText.t(R.string.ui_manage_access_settings) : UiText.t(R.string.ui_private_update_information)};
-  new AlertDialog.Builder(activity).setTitle(UiText.t(R.string.ui_tube_aio_update) + installedVersion(activity))
-   .setItems(options, (dialog, position) -> {
-    if (ready != null && position == 0) { installCached(activity, ready); return; }
-    int item = position - (ready == null ? 0 : 1);
-    if (item == 0) { if (configured) check(activity); else enterToken(activity); }
-    else if (item == 1) openBrowser(activity, WEB);
-    else if (configured) manage(activity);
-    else enterToken(activity);
-   }).setNegativeButton(UiText.t(R.string.ui_close), null).show();
- }
-
- private static void manage(Activity activity) {
-  new AlertDialog.Builder(activity).setTitle(UiText.t(R.string.ui_update_access))
-   .setItems(new String[]{UiText.t(R.string.ui_replace_access_token), UiText.t(R.string.ui_remove_access_token_from_this_device)}, (d, which) -> {
-    if (which == 0) enterToken(activity);
-    else run(activity, UiText.t(R.string.ui_removing_access_information), () -> {
-     prefs(activity).edit().remove("ciphertext").apply();
-     KeyStore ks = store();
-     if (ks.containsAlias(KEY)) ks.deleteEntry(KEY);
-     return () -> notice(activity, UiText.t(R.string.ui_update_access), UiText.t(R.string.ui_access_token_removed_from_this_device));
-    });
-   }).setNegativeButton(UiText.t(R.string.ui_close), null).show();
- }
-
- private static void enterToken(Activity activity) {
-  LinearLayout column = new LinearLayout(activity);
-  column.setOrientation(LinearLayout.VERTICAL);
-  int padding = Math.round(24 * activity.getResources().getDisplayMetrics().density);
-  column.setPadding(padding, padding / 2, padding, 0);
-  TextView help = new TextView(activity);
-  help.setText(UiText.t(R.string.ui_this_private_repository_requires_a_one_time_github_access_setup_e));
-  column.addView(help);
-  EditText field = new EditText(activity);
-  field.setSingleLine(true);
-  field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-  field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-  field.setSaveEnabled(false);
-  field.setHint(UiText.t(R.string.ui_fine_grained_access_token));
-  column.addView(field);
-  AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(UiText.t(R.string.ui_private_update_settings))
-   .setView(column).setPositiveButton(UiText.t(R.string.ui_connect), null).setNegativeButton(UiText.t(R.string.ui_cancel), null)
-   .setNeutralButton(UiText.t(R.string.ui_github_token_settings), (d, i) -> openBrowser(activity, "https://github.com/settings/personal-access-tokens/new")).create();
-  dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-  dialog.show();
-  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-   String value = field.getText().toString().trim();
-   if (!TOKEN.matcher(value).matches()) { field.setError(UiText.t(R.string.ui_enter_a_fine_grained_token_starting_with_github_pat)); return; }
-   field.getText().clear();
-   dialog.dismiss();
-   run(activity, UiText.t(R.string.ui_checking_github_connection), () -> {
-    Release release = fetchLatest(value);
-    saveToken(activity, value);
-    return () -> offer(activity, release);
-   });
-  });
+  if(busy||!alive(activity))return;
+  clearLegacyAccess(activity);
+  File ready=cached(activity);
+  String[] options=ready==null?new String[]{UiText.t(R.string.ui_check_latest_version),UiText.t(R.string.ui_open_github_releases)}:new String[]{UiText.t(R.string.ui_install_downloaded_update),UiText.t(R.string.ui_check_latest_version),UiText.t(R.string.ui_open_github_releases)};
+  new AlertDialog.Builder(activity).setTitle(UiText.t(R.string.ui_tube_aio_update)+installedVersion(activity)).setItems(options,(d,i)->{
+   if(ready!=null&&i==0){installCached(activity,ready);return;}
+   if(i-(ready==null?0:1)==0)check(activity);else openBrowser(activity,WEB);
+  }).setNegativeButton(UiText.t(R.string.ui_close),null).show();
  }
 
  private static void check(Activity activity) {
   run(activity, UiText.t(R.string.ui_checking_latest_version), () -> {
-   Release release = fetchLatest(readToken(activity));
+   Release release = fetchLatest();
    return () -> offer(activity, release);
   });
  }
@@ -146,7 +85,7 @@ final class PrivateUpdates {
     + UiText.t(R.string.ui_ndownload_android_will_separately_ask_to_confirm_installation))
    .setNegativeButton(UiText.t(R.string.ui_later), null).setPositiveButton(UiText.t(R.string.ui_download), (d, i) -> {
     run(activity, UiText.t(R.string.ui_downloading_and_verifying_apk), () -> {
-     File ready = download(activity, release, readToken(activity));
+     File ready = download(activity, release);
      return () -> promptInstall(activity, ready, release.version);
     });
    }).show();
@@ -198,9 +137,8 @@ final class PrivateUpdates {
 
  private record Release(String version, long assetId, long size, String hash) {}
 
- private static Release fetchLatest(String token) throws Exception {
-  if (!TOKEN.matcher(token).matches()) throw new UpdateError(UiText.t(R.string.ui_set_the_update_access_token_again));
-  HttpURLConnection request = connect(URI.create(API + "/releases/latest"), token, "application/vnd.github+json");
+ private static Release fetchLatest() throws Exception {
+  HttpURLConnection request = connect(URI.create(API + "/releases/latest"), "application/vnd.github+json");
   try {
    int code = request.getResponseCode();
    if (code != 200) throw httpError(code);
@@ -242,18 +180,18 @@ final class PrivateUpdates {
   return selected;
  }
 
- private static File download(Activity activity, Release release, String token) throws Exception {
+ private static File download(Activity activity, Release release) throws Exception {
   File folder = folder(activity);
   if (!folder.isDirectory() && !folder.mkdirs()) throw new UpdateError(UiText.t(R.string.ui_storage_is_unavailable));
-  HttpURLConnection request = connect(URI.create(API + "/releases/assets/" + release.assetId), token, "application/octet-stream");
+  HttpURLConnection request = connect(URI.create(WEB + "/download/v" + release.version + "/TubeAIO-" + release.version + "-test.apk"), "application/octet-stream");
   File partial = null;
   try {
    int response = request.getResponseCode();
    if (isRedirect(response)) {
     URI next = checkedRedirect(request.getHeaderField("Location"));
     request.disconnect();
-    // GitHub's signed CDN URL is already authorized. Never forward the PAT or follow arbitrary hosts.
-    request = connect(next, null, "application/octet-stream");
+    // Only the fixed release host and allowlisted HTTPS CDN are accepted.
+    request = connect(next, "application/octet-stream");
     response = request.getResponseCode();
    }
    if (response != 200) throw httpError(response);
@@ -304,7 +242,7 @@ final class PrivateUpdates {
   throw new UpdateError(UiText.t(R.string.ui_couldn_t_verify_github_s_download_server_url));
  }
 
- private static HttpURLConnection connect(URI uri, String token, String accept) throws IOException {
+ private static HttpURLConnection connect(URI uri, String accept) throws IOException {
   HttpURLConnection request = (HttpURLConnection) uri.toURL().openConnection();
   request.setInstanceFollowRedirects(false);
   request.setConnectTimeout(10000);
@@ -312,17 +250,11 @@ final class PrivateUpdates {
   request.setUseCaches(false);
   request.setRequestProperty("User-Agent", "TubeAIO-update");
   request.setRequestProperty("Accept", accept);
-  if (token != null) {
-   if (!"api.github.com".equals(uri.getHost()) || !"https".equals(uri.getScheme())) throw new UpdateError(UiText.t(R.string.ui_couldn_t_verify_the_github_api_url));
-   request.setRequestProperty("Authorization", "Bearer " + token);
-   request.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-  }
+  if("api.github.com".equals(uri.getHost()))request.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
   return request;
  }
 
  private static IOException httpError(int code) {
-  if (code == 401 || code == 403 || code == 404) return new UpdateError(
-   UiText.t(R.string.ui_cannot_access_github_release_http) + code + UiText.t(R.string.ui_check_token_expiry_tube_aio_repository_access_and_contents_read_o));
   return new UpdateError(UiText.t(R.string.ui_github_response_error_http) + code + UiText.t(R.string.ui_try_again_shortly));
  }
 
@@ -378,38 +310,6 @@ final class PrivateUpdates {
   return file.isFile() ? file : null;
  }
  private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(PREF, Context.MODE_PRIVATE); }
- private static KeyStore store() throws Exception {
-  KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-  store.load(null);
-  return store;
- }
- private static void saveToken(Context context, String token) throws Exception {
-  KeyStore ks = store();
-  SecretKey key = (SecretKey) ks.getKey(KEY, null);
-  if (key == null) {
-   KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-   generator.init(new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-    .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-   key = generator.generateKey();
-  }
-  Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-  cipher.init(Cipher.ENCRYPT_MODE, key);
-  String encoded = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" +
-   Base64.encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-  if (!prefs(context).edit().putString("ciphertext", encoded).commit()) throw new UpdateError(UiText.t(R.string.ui_couldn_t_save_the_token_on_this_device));
- }
- private static String readToken(Context context) throws IOException {
-  try {
-   String[] pieces = prefs(context).getString("ciphertext", "").split(":", -1);
-   SecretKey key = (SecretKey) store().getKey(KEY, null);
-   if (pieces.length != 2 || key == null) throw new IllegalStateException();
-   Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-   cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(pieces[0], Base64.NO_WRAP)));
-   String token = new String(cipher.doFinal(Base64.decode(pieces[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
-   if (!TOKEN.matcher(token).matches()) throw new IllegalStateException();
-   return token;
-  } catch (Exception failed) { throw new UpdateError(UiText.t(R.string.ui_couldn_t_read_saved_access_information_reconnect_the_token)); }
- }
  private static String hash(File file) throws Exception {
   MessageDigest md = MessageDigest.getInstance("SHA-256");
   try (InputStream in = new java.io.FileInputStream(file)) {
