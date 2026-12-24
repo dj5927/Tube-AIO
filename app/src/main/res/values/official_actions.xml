@@ -12,4 +12,11 @@
     <string name="auto_action_comment_visible">Comment is visible in YouTube. Check its posting status there.</string>
     <string name="auto_action_enabled">Enabled · experimental</string>
     <string name="auto_action_disabled">Off · requires explicit permission</string>
+    <string name="auto_diag_open">YouTube did not open a readable video screen. No action confirmed.</string>
+    <string name="auto_diag_target">Could not verify the video title and channel in YouTube. No action performed.</string>
+    <string name="auto_diag_control">Could not find the requested control in YouTube. No action performed.</string>
+    <string name="auto_diag_editor">Could not confirm the comment input field. No comment submitted.</string>
+    <string name="auto_diag_submit">Could not confirm the comment submit button. No comment submitted.</string>
+    <string name="auto_diag_result">Result not confirmed. Check YouTube before retrying.</string>
+    <string name="auto_diag_interrupted">The YouTube action was interrupted. Check YouTube before retrying.</string>
 </resources>

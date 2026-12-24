@@ -12,4 +12,11 @@
     <string name="auto_action_comment_visible">已在界面看到评论。请在 YouTube 检查发布状态。</string>
     <string name="auto_action_enabled">已启用 · 实验</string>
     <string name="auto_action_disabled">已关闭 · 需明确授权</string>
+    <string name="auto_diag_open">无法读取 YouTube 视频界面。操作未确认。</string>
+    <string name="auto_diag_target">无法确认视频标题和频道。未执行操作。</string>
+    <string name="auto_diag_control">无法找到所需按钮。未执行操作。</string>
+    <string name="auto_diag_editor">无法确认评论输入框。未发布评论。</string>
+    <string name="auto_diag_submit">无法确认评论发布按钮。未发布评论。</string>
+    <string name="auto_diag_result">结果未确认。重试前请检查 YouTube。</string>
+    <string name="auto_diag_interrupted">操作已中断。重试前请检查 YouTube。</string>
 </resources>

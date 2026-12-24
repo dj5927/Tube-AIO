@@ -39,6 +39,9 @@ public class MainActivity extends Activity {
  private Player handoffPlayer;
  private long handoffSeries=-1;
  private boolean handoffResume;
+ private final Runnable handoffReturnCheck=()->{
+  if(this.resumed&&hasWindowFocus()&&handoffSeries>=0)restoreHandoff();
+ };
  private final ExecutorService io=Executors.newSingleThreadExecutor(), social=Executors.newSingleThreadExecutor(), images=Executors.newFixedThreadPool(3);
  private final ExecutorService downloadIO=Executors.newSingleThreadExecutor();
  private final LinkedHashMap<String,DownloadRow> downloadRows=new LinkedHashMap<>();
@@ -640,11 +643,18 @@ public class MainActivity extends Activity {
   }
  }
  private void restoreHandoff(){
+  ui.removeCallbacks(handoffReturnCheck);
   OfficialActionService.cancel();
   Player p=handoffPlayer;boolean same=handoffSeries==series&&p!=null&&p==PlaybackService.player;
   boolean resume=handoffResume;
   handoffPlayer=null;handoffSeries=-1;handoffResume=false;
   if(same&&resume&&p.getPlayerError()==null&&p.getPlaybackState()!=Player.STATE_ENDED)p.play();
+  int result=OfficialActionService.consumeResult();
+  if(result!=0&&same){
+   String message=UiText.t(result);
+   watchStatus.setText(message);
+   Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+  }
  }
  private void showOfficialActionSettings(){
   PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.auto_action_title))
@@ -2234,7 +2244,7 @@ public class MainActivity extends Activity {
   super.onResume();resumed=true;
   VideoCapabilities.updateDisplay(this);
   PlaybackService.setAppResumed(true);
-  if(handoffSeries>=0)restoreHandoff();
+  if(handoffSeries>=0&&!OfficialActionService.inProgress())restoreHandoff();
   PlaybackBookmark active=PlaybackService.active();
   String shown=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
   if(changedPlayback&&active!=null&&!active.url().equals(shown))mediaItemChanged(active);
@@ -2256,6 +2266,7 @@ public class MainActivity extends Activity {
   }
  }
  @Override protected void onPause(){
+  ui.removeCallbacks(handoffReturnCheck);
   if(captions!=null)captions.hide();
   var player=PlaybackService.player;
   resumeWasPlaying=player!=null&&(player.getPlayWhenReady()||PlaybackService.wantsPlay());
@@ -2264,6 +2275,14 @@ public class MainActivity extends Activity {
   PlaybackService.checkpoint();
   if(shortPlayback&&officialPlayer!=null)officialPlayer.dismiss();
   super.onPause();
+ }
+ @Override public void onWindowFocusChanged(boolean focused){
+  super.onWindowFocusChanged(focused);
+  ui.removeCallbacks(handoffReturnCheck);
+  if(focused&&resumed&&handoffSeries>=0){
+   if(!OfficialActionService.inProgress())restoreHandoff();
+   else ui.postDelayed(handoffReturnCheck,1800);
+  }
  }
  @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("player_visible",watching);super.onSaveInstanceState(out);}
  private View shortFailure;

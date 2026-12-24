@@ -21,6 +21,7 @@ import java.util.function.Predicate;
 public final class OfficialActionService extends AccessibilityService {
  private static final String YOUTUBE="com.google.android.youtube";
  private static volatile OfficialActionService connected;
+ private static int lastResult;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private Request request;
  private static final int VERIFY=0, OPEN_COMMENTS=1, EDIT=2, SEND=3, CHECK_LIKE=4, CHECK_COMMENT=5;
@@ -30,35 +31,66 @@ public final class OfficialActionService extends AccessibilityService {
   final long until=SystemClock.elapsedRealtime()+TIMEOUT;
   int stage=VERIFY,window=-1;
   boolean entered;
+  long awaySince;
+  int reason=R.string.auto_diag_open;
   Request(String id,String title,String channel,String draft){
    this.id=id;this.title=norm(title);this.channel=norm(channel);this.draft=draft;
   }
  }
  static boolean ready(){return connected!=null;}
+ static boolean inProgress(){return connected!=null&&connected.request!=null;}
+ static int consumeResult(){int result=lastResult;lastResult=0;return result;}
  static boolean begin(String id,String title,String channel,String draft){
   OfficialActionService s=connected;
   if(s==null||s.request!=null||id==null||!id.matches("[A-Za-z0-9_-]{11}")||norm(title).isEmpty()||norm(channel).isEmpty())return false;
-  s.request=new Request(id,title,channel,draft);s.ui.postDelayed(s.tick,120);return true;
+  lastResult=0;s.request=new Request(id,title,channel,draft);s.ui.postDelayed(s.tick,120);
+  android.util.Log.i("TubeOfficialAction","request started");
+  return true;
  }
- static void cancel(){OfficialActionService s=connected;if(s!=null)s.clear();}
+ static void cancel(){OfficialActionService s=connected;if(s!=null&&s.request!=null){
+  lastResult=R.string.auto_diag_interrupted;
+  android.util.Log.i("TubeOfficialAction","request canceled on return");
+  s.clear();
+ }}
  private void clear(){request=null;ui.removeCallbacks(tick);}
  @Override protected void onServiceConnected(){connected=this;}
- @Override public void onInterrupt(){clear();}
- @Override public void onDestroy(){clear();if(connected==this)connected=null;super.onDestroy();}
+ @Override public void onInterrupt(){if(request!=null){lastResult=R.string.auto_diag_interrupted;android.util.Log.i("TubeOfficialAction","service interrupted");}clear();}
+ @Override public void onDestroy(){if(request!=null)lastResult=R.string.auto_diag_interrupted;clear();if(connected==this)connected=null;super.onDestroy();}
  @Override public void onAccessibilityEvent(AccessibilityEvent e){
   if(request==null||e==null||!YOUTUBE.contentEquals(Objects.toString(e.getPackageName(),"")))return;
-  ui.removeCallbacks(tick);ui.post(tick);
+  // Keep the polling deadline independent of the stream of window events.
  }
  private final Runnable tick=new Runnable(){@Override public void run(){
   Request r=request;if(r==null)return;
-  if(SystemClock.elapsedRealtime()>=r.until){finish(R.string.auto_action_unconfirmed,r.entered);return;}
-  AccessibilityNodeInfo root=getRootInActiveWindow();
-  if(root!=null&&YOUTUBE.contentEquals(Objects.toString(root.getPackageName(),""))){
-   r.entered=true;
+  long now=SystemClock.elapsedRealtime();
+  if(now>=r.until){finish(r.reason,r.entered);return;}
+  AccessibilityNodeInfo root=youtubeRoot();
+  if(root!=null){
+   if(!r.entered)android.util.Log.i("TubeOfficialAction","YouTube window entered");
+   r.entered=true;r.awaySince=0;
    try{step(root,r);}catch(RuntimeException e){finish(R.string.auto_action_unconfirmed,true);}
-  }else if(r.entered){clear();return;}
+  }else if(r.entered){
+   AccessibilityNodeInfo active=getRootInActiveWindow();
+   if(active!=null&&!YOUTUBE.contentEquals(Objects.toString(active.getPackageName(),""))){
+    if(r.awaySince==0)r.awaySince=now;
+    if(now-r.awaySince>=1800){finish(R.string.auto_diag_interrupted,false);return;}
+   }
+  }
   if(request==r)ui.postDelayed(this,150);
  }};
+ private AccessibilityNodeInfo youtubeRoot(){
+  AccessibilityNodeInfo root=getRootInActiveWindow();
+  if(root!=null&&YOUTUBE.contentEquals(Objects.toString(root.getPackageName(),"")))return root;
+  // During IME display Android may briefly make the input-method window active.
+  // Only use the focused application window, never a background YouTube task.
+  boolean ime=false;
+  for(var w:getWindows())if(w.getType()==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD&&(w.isActive()||w.isFocused()))ime=true;
+  if(ime)for(var w:getWindows())if(w.getType()==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&(w.isFocused()||w.isActive())){
+   var candidate=w.getRoot();
+   if(candidate!=null&&YOUTUBE.contentEquals(Objects.toString(candidate.getPackageName(),"")))return candidate;
+  }
+  return null;
+ }
  private static String norm(CharSequence text){
   return Normalizer.normalize(Objects.toString(text,""),Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").trim();
  }
@@ -124,15 +156,17 @@ public final class OfficialActionService extends AccessibilityService {
   List<AccessibilityNodeInfo> all=nodes(root);
   if(signIn(all)){finish(R.string.auto_action_signin,true);return;}
   if(r.stage==VERIFY){
+   r.reason=R.string.auto_diag_target;
    if(!identity(all,r))return;
    r.window=root.getWindowId();
+   r.reason=R.string.auto_diag_control;
    if(r.draft==null){
     if(unique(all,OfficialActionService::liked)!=null){finish(R.string.auto_action_already,true);return;}
     AccessibilityNodeInfo n=unique(all,OfficialActionService::unliked);
-    if(n!=null){r.stage=CHECK_LIKE;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
+    if(n!=null){r.stage=CHECK_LIKE;r.reason=R.string.auto_diag_result;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
    }else{
     AccessibilityNodeInfo n=unique(all,OfficialActionService::commentEntry);
-    if(n!=null){r.stage=OPEN_COMMENTS;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
+    if(n!=null){r.stage=OPEN_COMMENTS;r.reason=R.string.auto_diag_editor;if(!click(n))finish(R.string.auto_action_unconfirmed,true);}
    }
    return;
   }
@@ -151,7 +185,7 @@ public final class OfficialActionService extends AccessibilityService {
      finish(R.string.auto_action_unconfirmed,true);return;
     }
     Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,r.draft);
-    r.stage=EDIT;
+    r.stage=EDIT;r.reason=R.string.auto_diag_submit;
     if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))finish(R.string.auto_action_unconfirmed,true);
    }else{
     AccessibilityNodeInfo field=unique(all,n1->n1.isClickable()&&label(n1,"Add a comment...","Add a comment…","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…"));
@@ -164,7 +198,7 @@ public final class OfficialActionService extends AccessibilityService {
    if(n==null)return;
    if(!txt(n).isEmpty()&&!label(n,"Add a comment...","댓글 추가...","댓글 추가…","コメントを追加…","添加评论…")){finish(R.string.auto_action_unconfirmed,true);return;}
    Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,r.draft);
-   r.stage=EDIT;
+   r.stage=EDIT;r.reason=R.string.auto_diag_submit;
    if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))finish(R.string.auto_action_unconfirmed,true);
    return;
   }
@@ -174,7 +208,7 @@ public final class OfficialActionService extends AccessibilityService {
    // Only an unambiguous comment-specific submit action, never generic Send.
    AccessibilityNodeInfo send=unique(all,n->n.isClickable()&&n.isEnabled()&&label(n,"Post comment","Submit comment","댓글 게시","댓글 등록","コメントを投稿","发布评论"));
    if(send==null)return;
-   r.stage=CHECK_COMMENT;if(!click(send))finish(R.string.auto_action_unconfirmed,true);
+   r.stage=CHECK_COMMENT;r.reason=R.string.auto_diag_result;if(!click(send))finish(R.string.auto_action_unconfirmed,true);
    return;
   }
   if(r.stage==CHECK_COMMENT){
@@ -183,11 +217,12 @@ public final class OfficialActionService extends AccessibilityService {
   }
  }
  private void finish(int message,boolean returnToApp){
+  lastResult=message;
+  android.util.Log.i("TubeOfficialAction","finished status="+getResources().getResourceEntryName(message));
   clear();
   Toast.makeText(this,UiText.t(message),Toast.LENGTH_LONG).show();
   if(returnToApp){
-   AccessibilityNodeInfo root=getRootInActiveWindow();
-   if(root!=null&&YOUTUBE.contentEquals(Objects.toString(root.getPackageName(),""))){
+   if(youtubeRoot()!=null){
     try{startActivity(new Intent(this,MainActivity.class).setAction("com.tubeaio.personal.RETURN_FROM_ACTION")
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}
     catch(RuntimeException ignored){}

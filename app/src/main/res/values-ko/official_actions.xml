@@ -12,4 +12,11 @@
     <string name="auto_action_comment_visible">YouTube 화면에서 댓글이 확인됐어요. 게시 상태는 YouTube에서 확인하세요.</string>
     <string name="auto_action_enabled">켜짐 · 실험적</string>
     <string name="auto_action_disabled">꺼짐 · 직접 권한 허용 필요</string>
+    <string name="auto_diag_open">YouTube 영상 화면을 읽지 못했어요. 동작 미확인.</string>
+    <string name="auto_diag_target">YouTube에서 영상 제목과 채널을 확인하지 못했어요. 실행하지 않았어요.</string>
+    <string name="auto_diag_control">YouTube에서 요청한 버튼을 찾지 못했어요. 실행하지 않았어요.</string>
+    <string name="auto_diag_editor">댓글 입력란을 확인하지 못했어요. 등록하지 않았어요.</string>
+    <string name="auto_diag_submit">댓글 등록 버튼을 확인하지 못했어요. 등록하지 않았어요.</string>
+    <string name="auto_diag_result">실행 결과 미확인. 다시 시도하기 전에 YouTube에서 확인하세요.</string>
+    <string name="auto_diag_interrupted">YouTube 동작이 중단됐어요. 다시 시도하기 전에 YouTube에서 확인하세요.</string>
 </resources>
