@@ -1,0 +1,6 @@
+<resources>
+ <string name="offline_consent_title">Offline playback notice</string>
+ <string name="offline_consent_message">This feature is intended for personal offline viewing. Only save content you are authorized to store under applicable laws and the content provider’s terms. You are responsible for any unauthorized copying, storage or distribution of copyrighted content, as provided by applicable law.</string>
+ <string name="offline_consent_remember">Do not show again</string>
+ <string name="offline_consent_agree">I agree</string>
+</resources>

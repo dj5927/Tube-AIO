@@ -1,0 +1,6 @@
+<resources>
+ <string name="offline_consent_title">오프라인 재생 이용 안내</string>
+ <string name="offline_consent_message">다운로드 기능은 개인적인 오프라인 감상을 위한 기능입니다. 관련 법령과 콘텐츠 이용 조건에 따라 저장이 허용된 콘텐츠만 이용해 주세요. 저작권이 있는 콘텐츠의 무단 저장·복제·배포로 발생하는 책임은 관련 법령에 따라 사용자에게 있습니다.</string>
+ <string name="offline_consent_remember">다시 표시하지 않기</string>
+ <string name="offline_consent_agree">동의함</string>
+</resources>

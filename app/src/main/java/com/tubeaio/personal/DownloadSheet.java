@@ -61,12 +61,15 @@ final class DownloadSheet {
    row.setOnClickListener(v->{pick[0]=index;for(int n=0;n<radios.length;n++){radios[n].setChecked(n==index);((View)radios[n].getParent()).setSelected(n==index);}});
    group.addView(row,new LinearLayout.LayoutParams(-1,-2));
   }
-  TextView note=text(a,UiText.t(R.string.ui_only_download_content_you_have_permission_to_save),12,0xffaaaaaa);note.setPadding(0,dp(a,12),0,dp(a,8));body.addView(note);
   Button action=new Button(a);action.setAllCaps(false);action.setText(UiText.t(R.string.ui_download));action.setTextSize(15);action.setTextColor(0xff111111);
   action.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));action.setStateListAnimator(null);
   action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000),PanelUi.round(a,0xffeeeeee,24),PanelUi.round(a,Color.WHITE,24)));
-  body.addView(action,new LinearLayout.LayoutParams(-1,dp(a,48)));
-  action.setOnClickListener(v->{var choice=choices.get(pick[0]);dialog.dismiss();start.accept(choice);});
+  LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(a,48));actionParams.topMargin=dp(a,14);
+  body.addView(action,actionParams);
+  action.setOnClickListener(v->{
+   var choice=choices.get(pick[0]);
+   OfflineConsent.confirm(a,()->{if(!dialog.isShowing())return;dialog.dismiss();start.accept(choice);});
+  });
   dialog.setContentView(body);dialog.setCanceledOnTouchOutside(true);
   if(closed!=null)dialog.setOnDismissListener(d->closed.run());
   dialog.show();Window window=dialog.getWindow();

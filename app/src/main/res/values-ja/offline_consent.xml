@@ -1,0 +1,6 @@
+<resources>
+ <string name="offline_consent_title">オフライン再生に関するご案内</string>
+ <string name="offline_consent_message">この機能は個人的なオフライン視聴を目的としています。適用法令およびコンテンツの利用条件に従い、保存が許可されたコンテンツのみを保存してください。著作権のあるコンテンツの無断保存・複製・配布に関する責任は、適用法令に従って利用者が負います。</string>
+ <string name="offline_consent_remember">今後表示しない</string>
+ <string name="offline_consent_agree">同意する</string>
+</resources>
