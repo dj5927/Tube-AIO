@@ -1,0 +1,6 @@
+<resources>
+ <string name="detail_likes">高評価</string>
+ <string name="detail_views">視聴回数</string>
+ <string name="detail_date">公開日</string>
+ <string name="short_auto_quality">自動（最大 1080p）</string>
+</resources>

@@ -13,10 +13,11 @@ record PlaybackSelection(String liveUrl,String video,String audio,int height,int
   }
   var a=AudioTracks.pick(info,track);
   if(music&&a!=null&&Extractor.qualities(info).isEmpty())audioOnly=true;
-  boolean adaptive=!audioOnly&&quality==VideoModes.ADAPTIVE;
-  var v=audioOnly?null:(adaptive?VideoModes.fallback(info):quality>1?VideoModes.fixed(info,quality):VideoModes.highest(info));
+  boolean adaptive=!audioOnly&&(quality==VideoModes.ADAPTIVE||quality==VideoModes.SHORT_AUTO);
+  int maximum=quality==VideoModes.SHORT_AUTO?VideoModes.SHORT_AUTO_MAX:Integer.MAX_VALUE;
+  var v=audioOnly?null:(adaptive?VideoModes.fallback(info,maximum):quality>1?VideoModes.fixed(info,quality):VideoModes.highest(info));
   if(audioOnly?a==null:v==null)return null;
-  String ladder=adaptive&&a!=null?VideoModes.manifest(info):null;
+  String ladder=adaptive&&a!=null?VideoModes.manifest(info,maximum):null;
   String dash=ladder!=null?ladder:v!=null&&v.isVideoOnly()?VideoModes.segmented(info,v):null;
   return new PlaybackSelection(null,v==null?null:v.getContent(),a==null?null:a.getContent(),
    v==null?0:Extractor.height(v),a==null?0:AudioTracks.bitrate(a),dash,

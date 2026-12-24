@@ -5,6 +5,7 @@ import org.schabi.newpipe.extractor.stream.*;
 
 final class VideoModes {
  static final int HIGHEST=0, ADAPTIVE=1;
+ static final int SHORT_AUTO=2, SHORT_DEFAULT=720, SHORT_AUTO_MAX=1080;
  static final int HDR_OFFSET=10000;
  static String[] labels(){return new String[]{UiText.t(R.string.ui_auto_best),UiText.t(R.string.ui_adaptive_quality)};}
  private VideoModes(){}
@@ -51,18 +52,22 @@ final class VideoModes {
       .thenComparingInt(VideoStream::getFps).thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)
       .thenComparingInt(VideoStream::getBitrate)).orElseGet(()->Extractor.video(info,0));
  }
- static VideoStream fallback(StreamInfo info){
-  TreeMap<Integer,VideoStream> rungs=ladder(info);
+ static VideoStream fallback(StreamInfo info){return fallback(info,Integer.MAX_VALUE);}
+ static VideoStream fallback(StreamInfo info,int maximum){
+  TreeMap<Integer,VideoStream> rungs=ladder(info,maximum);
   if(rungs.size()>=2){var entry=rungs.floorEntry(480);return entry==null?rungs.firstEntry().getValue():entry.getValue();}
   List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());
   boolean audio=Extractor.audio(info)!=null;
   return all.stream().filter(Extractor::direct).filter(v->Extractor.height(v)>0&&Extractor.height(v)<=480&&(!v.isVideoOnly()||audio))
       .filter(VideoCapabilities::supported).max(Comparator.comparingInt(Extractor::height)
-      .thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)).orElseGet(()->highest(info));
+      .thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)).orElseGet(()->{
+       if(maximum==Integer.MAX_VALUE)return highest(info);
+       return available(info).values().stream().filter(v->Extractor.height(v)<=maximum).min(Comparator.comparingInt(Extractor::height)).orElse(null);
+      });
  }
  // A DASH adaptation set must contain switch-compatible, indexed video tracks.
  // Audio is kept separately, so a video rendition change does not downgrade it.
- private static TreeMap<Integer,VideoStream> ladder(StreamInfo info){
+ private static TreeMap<Integer,VideoStream> ladder(StreamInfo info,int maximum){
   Map<String,TreeMap<Integer,VideoStream>> groups=new LinkedHashMap<>();
   for(VideoStream v:info.getVideoOnlyStreams()){
    String family=VideoCapabilities.codecFamily(v);
@@ -74,7 +79,7 @@ final class VideoModes {
    if(!"mp4".equals(suffix)&&!"webm".equals(suffix))continue;
    String key=family+"|"+suffix+"|"+VideoCapabilities.hdrHint(v);
    TreeMap<Integer,VideoStream> rungs=groups.computeIfAbsent(key,k->new TreeMap<>());
-   int h=Extractor.height(v);VideoStream previous=rungs.get(h);
+   int h=Extractor.height(v);if(h<=0||h>maximum)continue;VideoStream previous=rungs.get(h);
    if(previous==null||v.getBitrate()<previous.getBitrate())rungs.put(h,v);
   }
   TreeMap<Integer,VideoStream> best=new TreeMap<>();long score=-1;
@@ -85,9 +90,10 @@ final class VideoModes {
   }
   return best;
  }
- static String manifest(StreamInfo info){
+ static String manifest(StreamInfo info){return manifest(info,Integer.MAX_VALUE);}
+ static String manifest(StreamInfo info,int maximum){
   if(info.getDuration()<=0)return null;
-  TreeMap<Integer,VideoStream> rungs=ladder(info);
+  TreeMap<Integer,VideoStream> rungs=ladder(info,maximum);
   if(rungs.size()<2)return null;
   String mime="webm".equals(rungs.firstEntry().getValue().getFormat().getSuffix())?"video/webm":"video/mp4";
   long duration=info.getDuration()*1000;

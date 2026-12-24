@@ -129,6 +129,44 @@ final class WatchSocial {
   }
   return match==null?"":match.getUrl();
  }
+ static View details(Activity a,FrameLayout host,String title,org.schabi.newpipe.extractor.stream.StreamInfo info,int height,Runnable close,java.util.function.BiConsumer<ImageView,String> photos){
+  LinearLayout sheet=stack(a);sheet.setBackground(PanelUi.sheet(a));sheet.setClipToOutline(true);sheet.setElevation(dp(a,14));sheet.setClickable(true);
+  sheet.setPadding(dp(a,16),dp(a,8),dp(a,16),dp(a,16));
+  View handle=new View(a);handle.setBackground(PanelUi.round(a,0xff666666,3));
+  LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(a,38),dp(a,4));hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=dp(a,8);sheet.addView(handle,hp);
+  LinearLayout top=new LinearLayout(a);top.setGravity(Gravity.CENTER_VERTICAL);
+  TextView heading=text(a,UiText.t(R.string.ui_video_details),19,Color.WHITE);heading.setTypeface(null,android.graphics.Typeface.BOLD);
+  top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(PanelUi.close(a,UiText.t(R.string.ui_close),close));sheet.addView(top);
+  final float[] start={0};
+  top.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){start[0]=e.getRawY();return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP&&e.getRawY()-start[0]>dp(a,50))close.run();return true;});
+  ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout body=stack(a);scroll.addView(body);
+  TextView name=text(a,title,19,Color.WHITE);name.setTypeface(null,android.graphics.Typeface.BOLD);name.setPadding(0,dp(a,6),0,dp(a,14));body.addView(name);
+  LinearLayout creator=new LinearLayout(a);creator.setGravity(Gravity.CENTER_VERTICAL);body.addView(creator);
+  String owner=Objects.toString(info.getUploaderName(),"");String avatar=commentPhoto(info.getUploaderAvatars());
+  ImageView face=new ImageView(a);face.setBackground(PanelUi.round(a,0xff343434,18));face.setClipToOutline(true);face.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(a,32),dp(a,32));fp.rightMargin=dp(a,10);creator.addView(face,fp);if(!avatar.isEmpty())photos.accept(face,avatar);
+  creator.addView(text(a,owner,14,Color.WHITE),new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout stats=new LinearLayout(a);stats.setPadding(0,dp(a,20),0,dp(a,16));body.addView(stats);
+  String date=Objects.toString(info.getTextualUploadDate(),"");
+  if(info.getUploadDate()!=null)date=java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(UiText.locale()).format(info.getUploadDate().offsetDateTime().toLocalDate());
+  stat(a,stats,info.getLikeCount()<0?"—":compact(info.getLikeCount()),UiText.t(R.string.detail_likes));
+  stat(a,stats,info.getViewCount()<0?"—":compact(info.getViewCount()),UiText.t(R.string.detail_views));
+  stat(a,stats,date.isBlank()?"—":date,UiText.t(R.string.detail_date));
+  String description=plain(info.getDescription());
+  if(!description.isBlank()){
+   View rule=new View(a);rule.setBackgroundColor(0xff393939);body.addView(rule,new LinearLayout.LayoutParams(-1,dp(a,1)));
+   TextView desc=text(a,description,15,0xffeeeeee);desc.setTextIsSelectable(true);desc.setPadding(0,dp(a,14),0,dp(a,12));body.addView(desc);
+  }
+  host.addView(sheet,new FrameLayout.LayoutParams(-1,height,Gravity.BOTTOM));sheet.setTranslationY(height);
+  sheet.animate().translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  return sheet;
+ }
+ private static void stat(Context c,LinearLayout row,String value,String caption){
+  LinearLayout cell=stack(c);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(c,3),0,dp(c,3),0);row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+  TextView v=text(c,value,16,Color.WHITE);v.setGravity(Gravity.CENTER);v.setTypeface(null,android.graphics.Typeface.BOLD);cell.addView(v);
+  TextView label=text(c,caption,12,0xffbdbdbd);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(c,3),0,0);cell.addView(label);
+ }
  static View comments(Activity activity,FrameLayout host,Executor jobs,String url,int height,Runnable close,java.util.function.BiConsumer<ImageView,String> photos){
   LinearLayout root=stack(activity);
   root.setBackground(PanelUi.sheet(activity));root.setClipToOutline(true);root.setElevation(dp(activity,14));
@@ -170,7 +208,45 @@ final class WatchSocial {
   final class Feed{
    CommentsInfo source;
    final Set<String> added=new HashSet<>();
-   boolean active(){return !activity.isFinishing()&&!activity.isDestroyed()&&root.isAttachedToWindow();}
+   boolean active(){return !activity.isFinishing()&&!activity.isDestroyed()&&root.isAttachedToWindow()&&root.isEnabled();}
+   Page next;
+   boolean loading,failed;
+   final Set<String> requested=new HashSet<>();
+   LinearLayout footer;
+   String pageKey(Page page){return Objects.toString(page.getUrl(),"")+"|"+Objects.toString(page.getId(),"")+"|"+Objects.toString(page.getIds(),"");}
+   void autoPage(){
+    if(!active()||loading||failed||next==null||scroll.getHeight()==0||!scroll.isShown())return;
+    int remaining=rows.getHeight()-scroll.getHeight()-scroll.getScrollY();
+    if(remaining>dp(activity,180))return;
+    Page page=next;String key=pageKey(page);
+    if(!requested.add(key)){next=null;removeFooter();return;}
+    loading=true;showFooter(false);
+    jobs.execute(()->{
+     try{
+      var data=CommentsInfo.getMoreItems(ContentLocale.YOUTUBE,source,page);
+      activity.runOnUiThread(()->{
+       if(!active())return;
+       loading=false;removeFooter();append(data.getItems(),data.getNextPage(),rows,true);
+       android.util.Log.d("TubeComments","auto page loaded "+data.getItems().size());
+      });
+     }catch(Exception e){activity.runOnUiThread(()->{
+      if(!active())return;
+      loading=false;failed=true;requested.remove(key);showFooter(true);
+     });}
+    });
+   }
+   void removeFooter(){if(footer!=null){rows.removeView(footer);footer=null;}}
+   void showFooter(boolean retry){
+    removeFooter();footer=stack(activity);footer.setGravity(Gravity.CENTER);footer.setPadding(0,dp(activity,12),0,dp(activity,12));
+    if(retry){
+     Button action=PanelUi.chip(activity);action.setText(UiText.t(R.string.ui_try_again));
+     action.setOnClickListener(v->{failed=false;autoPage();});footer.addView(action);
+    }else{
+     ProgressBar progress=new ProgressBar(activity);progress.setContentDescription(UiText.t(R.string.ui_loading_comments));
+     footer.addView(progress,new LinearLayout.LayoutParams(dp(activity,24),dp(activity,24)));
+    }
+    rows.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+   }
    void start(){
     state.setText(UiText.t(R.string.ui_loading_comments));rows.removeAllViews();
     jobs.execute(()->{
@@ -255,7 +331,10 @@ final class WatchSocial {
      }
      dest.addView(item);
     }
-    if(page!=null){
+    if(parent){
+     next=page;
+     scroll.post(this::autoPage);
+    }else if(page!=null){
      Button more=PanelUi.chip(activity);more.setText(parent?UiText.t(R.string.ui_more_comments):UiText.t(R.string.ui_more_replies));
      dest.addView(more);more.setOnClickListener(v->load(page,dest,more,parent));
     }
@@ -270,6 +349,9 @@ final class WatchSocial {
     });
    }
   }
-  new Feed().start(); return root;
+  Feed feed=new Feed();
+  scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(y>oy)feed.autoPage();});
+  scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->feed.autoPage());
+  feed.start(); return root;
  }
 }

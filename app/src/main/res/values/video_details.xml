@@ -1,0 +1,6 @@
+<resources>
+ <string name="detail_likes">Likes</string>
+ <string name="detail_views">Views</string>
+ <string name="detail_date">Published</string>
+ <string name="short_auto_quality">Automatic (up to 1080p)</string>
+</resources>
