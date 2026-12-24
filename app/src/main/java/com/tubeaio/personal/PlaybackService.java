@@ -165,7 +165,30 @@ public class PlaybackService extends Service {
   stableAudio.setTone(music?StableAudio.tone(this):0);
   android.util.Log.d("TubeSound","stable volume "+on+" music bypass="+music);
  }
- private final Runnable ticker=new Runnable(){public void run(){update();handler.postDelayed(this,1000);}};
+ private String musicProfileId;
+ private long musicListened,musicTick;
+ private boolean musicNoted;
+ private final Runnable ticker=new Runnable(){public void run(){observeMusic();update();handler.postDelayed(this,1000);}};
+ private void observeMusic(){
+  long now=SystemClock.elapsedRealtime(),elapsed=Math.min(1500,Math.max(0,now-musicTick));musicTick=now;
+  if(streamInfo==null||player==null||!musicMode||live||bookmark==null)return;
+  String id=streamInfo.getId();
+  if(!java.util.Objects.equals(musicProfileId,id)){musicProfileId=id;musicListened=0;musicNoted=false;elapsed=0;}
+  if(musicNoted||!player.isPlaying())return;
+  musicListened+=elapsed;if(musicListened<10000)return;musicNoted=true;
+  if(MusicSearchRank.likelyNonMusic(streamInfo.getName())&&!"music".equalsIgnoreCase(streamInfo.getCategory()))return;
+  var prefs=getSharedPreferences("MainActivity",MODE_PRIVATE);
+  String artist=java.util.Objects.toString(streamInfo.getUploaderName(),"").replaceFirst("(?i)\\s*-\\s*(topic|주제)$","").trim();
+  InterestProfile.note(prefs,InterestProfile.MUSIC_ARTIST,java.util.Collections.singletonList(artist));
+  InterestProfile.note(prefs,InterestProfile.MUSIC_TRACK,java.util.Collections.singletonList(streamInfo.getName()));
+  List<String> genres=new ArrayList<>();
+  if(streamInfo.getTags()!=null)for(String tag:streamInfo.getTags()){
+   String lower=tag.toLowerCase(java.util.Locale.ROOT);
+   if(lower.matches(".*(k[- ]?pop|j[- ]?pop|hip[- ]?hop|r&b|jazz|classical|rock|metal|ballad|dance|edm|lofi|lo-fi|indie|soundtrack|ost|발라드|힙합|재즈|클래식|인디|트로트|댄스|락|팝송).*")&&genres.size()<4)genres.add(tag);
+  }
+  InterestProfile.note(prefs,InterestProfile.MUSIC_GENRE,genres);
+  android.util.Log.d("TubeFeed","music listening profile recorded");
+ }
  static void play(Context c,PlaybackBookmark point,StreamInfo info,String title,String video,String audio,int height,long position,boolean music,int nominalAudioKbps,String dash,String audioDash,boolean autoQuality,boolean adaptive,boolean playWhenReady,boolean loopShort){
   Intent i=new Intent(c,PlaybackService.class).setAction("play").putExtra("title",title).putExtra("video",video).putExtra("audio",audio).putExtra("height",height).putExtra("position",position).putExtra("music",music).putExtra("audioKbps",nominalAudioKbps).putExtra("dash",dash).putExtra("audioDash",audioDash).putExtra("autoQuality",autoQuality).putExtra("adaptive",adaptive).putExtra("playWhenReady",playWhenReady).putExtra("loopShort",loopShort);
   deliver(c,i,point,info);

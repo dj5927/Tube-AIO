@@ -7,6 +7,7 @@ import java.util.*;
 /** Local frequency/recency signals, never transmitted as an account profile. */
 final class InterestProfile {
  static final String SEARCH="recommend_search_v2",WATCH="recommend_watch_v2";
+ static final String MUSIC_SEARCH="recommend_music_search_v1",MUSIC_ARTIST="recommend_music_artist_v1",MUSIC_TRACK="recommend_music_track_v1",MUSIC_GENRE="recommend_music_genre_v1";
  private InterestProfile(){}
  private record Entry(String term,int count,long time){}
  private static List<Entry> read(SharedPreferences p,String key){

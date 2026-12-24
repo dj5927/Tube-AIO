@@ -79,6 +79,17 @@ final class FeedRotation {
   }
   if(!choices.isEmpty())selected.add(choices.get(ranked&&random.nextBoolean()?0:random.nextInt(Math.min(choices.size(),ranked?4:choices.size()))));
  }
+ static List<String> musicTerms(Locale locale,Random random,List<String> artists,List<String> tracks,List<String> genres,List<String> searched,List<String> discovery){
+  LinkedHashSet<String> result=new LinkedHashSet<>();
+  addLane(result,artists,false,locale,random,true);
+  addLane(result,searched,false,locale,random,true);
+  addLane(result,genres,false,locale,random,true);
+  addLane(result,tracks,false,locale,random,true);
+  if(!discovery.isEmpty())result.add(discovery.get(0));
+  List<String> rest=new ArrayList<>(discovery);Collections.shuffle(rest,random);
+  for(String term:rest){if(result.size()>=6)break;result.add(term);}
+  return new ArrayList<>(result);
+ }
  // Interleave topics. Previously visible items move behind new candidates,
  // but remain a fallback when a topic has few results.
  static <T> List<T> mix(List<? extends List<T>> lanes,Set<String> previous,

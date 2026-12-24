@@ -28,5 +28,7 @@ public final class FeedRotationSmoke {
    check(blend.size()==(shortForm?5:6),"bounded blended lanes");
   }
   System.out.println("PASS personal topics, Shorts terms, unique lanes, unseen-first ranking");
+  var music=FeedRotation.musicTerms(Locale.ENGLISH,new Random(4),List.of("Orange Caramel"),List.of("Lipstick"),List.of("K-pop"),List.of("IU"),List.of("latest music","jazz","classical","OST","indie","rock"));
+  check(music.containsAll(List.of("Orange Caramel","Lipstick","K pop","IU","latest music"))&&music.size()==6,"music personalization");
  }
 }

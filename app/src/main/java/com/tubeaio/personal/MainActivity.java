@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
  };
  private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> homePages=new LinkedHashMap<>();
  private final ExecutorService discoveryIO=Executors.newFixedThreadPool(4);
+ private final ExecutorService searchIO=Executors.newFixedThreadPool(3);
  private View drawer; private boolean browsingLive,browsingHype,browsingFollows; private final LinkedHashMap<String,org.schabi.newpipe.extractor.Page> livePages=new LinkedHashMap<>(); private final HashSet<String> liveSeen=new HashSet<>();
  private final List<InfoItem> cachedHome=new ArrayList<>(), cachedShorts=new ArrayList<>();
  private final boolean[] landingLoading=new boolean[3],landingSeeded=new boolean[3],landingPrefetched=new boolean[3];
@@ -307,6 +308,7 @@ public class MainActivity extends Activity {
   if(state==null&&!returning){
    fetchLanding(HOME,false);
    ui.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){landingPrefetched[SHORTS]=true;fetchLanding(SHORTS,false);}},350);
+   ui.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){landingPrefetched[MUSIC]=true;fetchLanding(MUSIC,false);}},1100);
   }
   ui.postDelayed(this::preloadOtherLandings,900);
   ui.post(this::prepareFirstShort);
@@ -1067,27 +1069,41 @@ public class MainActivity extends Activity {
  private MusicLane musicLane(String term,String filter){
   try{return new MusicLane(term,filter,Extractor.searchPage(term,filter));}catch(Exception e){return null;}
  }
+ private static boolean musicRecommendation(InfoItem item){
+  return musicEntry(item)&&!isLiveItem(item)&&!MusicSearchRank.likelyNonMusic(item.getName());
+ }
+ private static String musicQuery(String term){
+  String suffix=switch(ContentLocale.current().getLanguage()){case "ko"->" 음악";case "ja"->" 音楽";case "zh"->" 音乐";default->" music";};
+  return term.endsWith(suffix)?term:term+suffix;
+ }
  private void loadMusic(long ticket,boolean reuse,boolean pulled){
   if(reuse&&!musicCache.isEmpty()){showMusic();return;}
   List<CompletableFuture<MusicLane>> jobs=new ArrayList<>();
-  String[] baseTerms=musicTerms();
-  List<String> terms=new ArrayList<>(Arrays.asList(baseTerms));
-  if(pulled){
-   Collections.addAll(terms,UiText.t(R.string.ui_latest_music_videos),UiText.t(R.string.ui_indie_music),UiText.t(R.string.ui_korean_r_b_music),UiText.t(R.string.ui_piano_performances),UiText.t(R.string.ui_movie_soundtracks),UiText.t(R.string.ui_new_music_live_performances));
-   Collections.shuffle(terms);
-   terms=new ArrayList<>(terms.subList(0,baseTerms.length));
+  var prefs=getPreferences(0);
+  List<String> artists=InterestProfile.ranked(prefs,InterestProfile.MUSIC_ARTIST),tracks=InterestProfile.ranked(prefs,InterestProfile.MUSIC_TRACK);
+  JSONArray old=history();
+  for(int i=0;i<Math.min(20,old.length());i++){
+   JSONObject entry=old.optJSONObject(i);if(entry!=null&&entry.optBoolean("audio")&&!MusicSearchRank.likelyNonMusic(entry.optString("name"))){
+    artists.add(entry.optString("by").replaceFirst("(?i)\\s*-\\s*topic$",""));tracks.add(entry.optString("name"));
+   }
   }
+  List<String> discovery=new ArrayList<>();
+  discovery.add(UiText.t(R.string.ui_latest_music_videos));
+  Collections.addAll(discovery,musicTerms());
+  Collections.addAll(discovery,UiText.t(R.string.ui_indie_music),UiText.t(R.string.ui_korean_r_b_music),UiText.t(R.string.ui_piano_performances),UiText.t(R.string.ui_movie_soundtracks),UiText.t(R.string.ui_new_music_live_performances));
+  List<String> terms=FeedRotation.musicTerms(ContentLocale.current(),new Random(),artists,tracks,InterestProfile.ranked(prefs,InterestProfile.MUSIC_GENRE),InterestProfile.ranked(prefs,InterestProfile.MUSIC_SEARCH),discovery);
+  android.util.Log.d("TubeFeed","music recommendation lanes="+terms.size()+" personalized="+(!artists.isEmpty()||!tracks.isEmpty()||!InterestProfile.ranked(prefs,InterestProfile.MUSIC_SEARCH).isEmpty()));
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
-   MusicLane lane=musicLane(term,"music_videos");
-   if(lane!=null&&lane.items.stream().filter(MainActivity::musicEntry).count()>=4)return lane;
-   MusicLane alt=musicLane(term,"videos");
-   if(alt==null||alt.items.stream().noneMatch(MainActivity::musicEntry))return lane;
+   MusicLane lane=musicLane(term,"music_songs");
+   if(lane!=null&&lane.items.stream().filter(MainActivity::musicRecommendation).count()>=8)return lane;
+   MusicLane alt=musicLane(musicQuery(term),"videos");
+   if(alt==null||alt.items.stream().noneMatch(MainActivity::musicRecommendation))return lane;
    if(lane!=null){
     alt.items.addAll(0,lane.items);
    }
    return alt;
   },discoveryIO));
-  for(var job:jobs)job.thenAccept(lane->{if(lane!=null)ui.post(()->seedLanding(MUSIC,lane.items.stream().filter(MainActivity::musicEntry).collect(java.util.stream.Collectors.toList())));});
+  for(var job:jobs)job.thenAccept(lane->{if(lane!=null)ui.post(()->seedLanding(MUSIC,lane.items.stream().filter(MainActivity::musicRecommendation).collect(java.util.stream.Collectors.toList())));});
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
    if(isDestroyed())return;
    if(error!=null){finishLanding(MUSIC,Collections.emptyList());return;}
@@ -1096,12 +1112,13 @@ public class MainActivity extends Activity {
    for(var job:jobs){
     MusicLane lane=job.getNow(null);if(lane==null)continue;
     List<InfoItem> songs=new ArrayList<>();
-    for(InfoItem item:lane.items)if(musicEntry(item))songs.add(item);
+    for(InfoItem item:lane.items)if(musicRecommendation(item))songs.add(item);
+    if("videos".equals(lane.filter))songs.sort(Comparator.comparingInt((InfoItem item)->{StreamInfoItem s=(StreamInfoItem)item;return MusicSearchRank.score(lane.term,s.getName(),s.getUploaderName(),s.isUploaderVerified(),0,s.getDuration());}).reversed());
     lanes.add(songs);if(org.schabi.newpipe.extractor.Page.isValid(lane.next))nextPages.addLast(lane);
     if("videos".equals(lane.filter)&&!songs.isEmpty())general=true;
    }
    int count=0;for(var lane:lanes)count+=lane.size();
-   List<InfoItem> fresh=rotateLanding(MUSIC,lanes,count);
+   List<InfoItem> fresh=rotateLanding(MUSIC,lanes,Math.min(60,count));
    if(!fresh.isEmpty()){
     musicPages.clear();musicPages.addAll(nextPages);musicUsedGeneral=general;
    }
@@ -1135,7 +1152,7 @@ public class MainActivity extends Activity {
       if(nextDistinct(page,data.getNextPage())){lane.next=data.getNextPage();musicPages.addLast(lane);}
       Set<String> seen=videoKeys(musicCache);
       List<InfoItem> more=new ArrayList<>();
-      for(InfoItem item:data.getItems())if(musicEntry(item)&&seen.add(videoKey(item)))more.add(item);
+      for(InfoItem item:data.getItems())if(musicRecommendation(item)&&seen.add(videoKey(item)))more.add(item);
       int first=musicCache.size();musicCache.addAll(more);LandingSnapshot.save(this,MUSIC,musicCache);renderMusicBatch(first,more.isEmpty()?emptyPages+1:0);
      });
     }catch(Exception e){ui.post(tail::failed);}
@@ -1145,6 +1162,7 @@ public class MainActivity extends Activity {
  private void recordInterest(String term){
   term=FeedRotation.cleanInterest(term);
   if(term.isEmpty())return;
+  if(tab==MUSIC){InterestProfile.note(getPreferences(0),InterestProfile.MUSIC_SEARCH,Collections.singletonList(term));return;}
   InterestProfile.note(getPreferences(0),InterestProfile.SEARCH,Collections.singletonList(term));
   String key="local_interests";
   try{
@@ -1669,7 +1687,7 @@ public class MainActivity extends Activity {
   settingsRow(data,NavIcon.HISTORY,UiText.t(R.string.ui_clear_watch_history),UiText.t(R.string.ui_downloaded_files_are_kept),()->PanelUi.show(this,
    new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_clear_watch_history)).setMessage(UiText.t(R.string.ui_clear_only_this_app_s_watch_history))
     .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_clear),(d,w)->{
-     getPreferences(0).edit().remove("history").remove(InterestProfile.WATCH).apply();
+     getPreferences(0).edit().remove("history").remove(InterestProfile.WATCH).remove(InterestProfile.MUSIC_ARTIST).remove(InterestProfile.MUSIC_TRACK).remove(InterestProfile.MUSIC_GENRE).apply();
      if(!watching&&tab==LIBRARY)library(false);
      Toast.makeText(this,UiText.t(R.string.ui_watch_history_cleared),Toast.LENGTH_SHORT).show();
     })));
@@ -1834,22 +1852,6 @@ public class MainActivity extends Activity {
   recordInterest(term);
   browsingHype=false;browsingFollows=false;channelOpen=false;long token=++request;final int mode=tab;
   startFeed("‘"+term+UiText.t(R.string.ui_searching));
-  if(mode==SHORTS||"shorts".equals(filter)){
-   io.execute(()->{
-    try{
-     List<InfoItem> shorts=ShortsCatalog.search(term);
-     if(shorts.isEmpty())shorts=ShortsCatalog.search(term+" shorts");
-     final List<InfoItem> data=distinct(shorts);
-     ui.post(()->{
-      if(!valid(token))return;
-      status.setText(data.isEmpty()?UiText.t(R.string.ui_no_matching_shorts_found):term+UiText.t(R.string.ui_shorts));
-      if(mode==HOME&&!topic)filters(term);
-      render(results,data,data,false,false);
-     });
-    }catch(Exception e){ui.post(()->failed(token,UiText.t(R.string.ui_shorts_search_failed),()->listSearch(term,filter,topic,false)));}
-   });
-   return;
-  }
   io.execute(()->{
    try{
     final SearchResult sr=searchResult(term,filter,mode);
@@ -1857,56 +1859,105 @@ public class MainActivity extends Activity {
    }catch(Exception e){ui.post(()->failed(token,UiText.t(R.string.ui_search_failed_please_try_again_shortly),()->listSearch(term,filter,topic,false)));}
   });
  }
- private static class SearchResult{
-  final org.schabi.newpipe.extractor.search.SearchInfo data;
-  final String filter;
-  final boolean fallback;
-  final List<InfoItem> shortHits;
-  SearchResult(org.schabi.newpipe.extractor.search.SearchInfo d,String f,boolean b){
-   this(d,f,b,Collections.emptyList());
-  }
-  SearchResult(org.schabi.newpipe.extractor.search.SearchInfo d,String f,boolean b,List<InfoItem> hits){
-   data=d;filter=f;fallback=b;shortHits=hits;
-  }
+ private record SearchCursor(String term,String filter,org.schabi.newpipe.extractor.Page page,int blanks){}
+ private record SearchLane(String term,String filter,org.schabi.newpipe.extractor.search.SearchInfo data){}
+ private record SearchResult(List<InfoItem> items,ArrayDeque<SearchCursor> pages,String suggestion,boolean shorts,boolean music,Map<String,Integer> musicSources){}
+ private SearchLane queryLane(String term,String filter){
+  try{return new SearchLane(term,filter,Extractor.searchPage(term,filter));}catch(Exception ignored){return null;}
  }
- private static SearchResult searchResult(String term,String filter,int mode)throws Exception{
-  if(mode==MUSIC){
-   try{
-    var songs=Extractor.searchPage(term,"music_videos");
-    if(songs.getRelatedItems().stream().filter(x->x instanceof StreamInfoItem).count()>=3)return new SearchResult(songs,"music_videos",false);
-   }catch(Exception ignored){}
-   return new SearchResult(Extractor.searchPage(term,"videos"),"videos",true);
+ private List<InfoItem> catalogLane(String term){
+  try{return ShortsCatalog.search(term);}catch(Exception ignored){return Collections.emptyList();}
+ }
+ private static boolean searchAccept(InfoItem item,boolean shorts,boolean music,String filter){
+  if(shorts)return isShort(item);
+  if(music)return musicEntry(item)&&!isLiveItem(item);
+  return !"videos".equals(filter)||!isShort(item);
+ }
+ private static int musicSource(String filter){return "music_songs".equals(filter)?2:"music_videos".equals(filter)?1:0;}
+ private static void rankMusic(List<InfoItem> items,String term,Map<String,Integer> sources){
+  items.sort(Comparator.comparingInt((InfoItem item)->{
+   StreamInfoItem s=(StreamInfoItem)item;
+   return MusicSearchRank.score(term,s.getName(),s.getUploaderName(),s.isUploaderVerified(),sources.getOrDefault(videoKey(s),0),s.getDuration());
+  }).reversed());
+ }
+ private SearchResult searchResult(String term,String filter,int mode)throws Exception{
+  boolean shorts=mode==SHORTS||"shorts".equals(filter),music=mode==MUSIC;
+  List<CompletableFuture<SearchLane>> jobs=new ArrayList<>();
+  // The regular video lane is always retained, even if Music returned hits.
+  for(String f:music?Arrays.asList("videos","music_songs","music_videos"):Collections.singletonList(shorts?"all":filter))
+   jobs.add(CompletableFuture.supplyAsync(()->queryLane(term,f),searchIO));
+  CompletableFuture<List<InfoItem>> catalog=(!music&&(shorts||"all".equals(filter)))?CompletableFuture.supplyAsync(()->catalogLane(term),searchIO):CompletableFuture.completedFuture(Collections.emptyList());
+  List<SearchLane> lanes=new ArrayList<>();for(var job:jobs){SearchLane lane=job.get();if(lane!=null)lanes.add(lane);}
+  List<InfoItem> shelf=catalog.get();
+  if(shorts){
+   Set<String> initial=new HashSet<>();for(var lane:lanes)for(InfoItem item:lane.data().getRelatedItems())if(isShort(item))initial.add(videoKey(item));
+   initial.addAll(videoKeys(shelf));
+   if(initial.size()<8){
+    String extra=term+FeedRotation.shortSuffix(ContentLocale.current());
+    var other=CompletableFuture.supplyAsync(()->queryLane(extra,"all"),searchIO);
+    var extraShelf=CompletableFuture.supplyAsync(()->catalogLane(extra),searchIO);
+    SearchLane lane=other.get();if(lane!=null)lanes.add(lane);
+    List<InfoItem> joined=new ArrayList<>(shelf);joined.addAll(extraShelf.get());shelf=joined;
+   }
   }
-  if(mode==SHORTS){
-   var a=Extractor.searchPage(term,"all");
-   if(a.getRelatedItems().stream().noneMatch(MainActivity::isShort))return new SearchResult(Extractor.searchPage(term+" shorts","all"),"all",true);
-   return new SearchResult(a,"all",false);
+  if(lanes.isEmpty()&&shelf.isEmpty())throw new java.io.IOException("Search unavailable");
+  LinkedHashMap<String,InfoItem> merged=new LinkedHashMap<>();
+  Map<String,Integer> sources=new HashMap<>();
+  ArrayDeque<SearchCursor> pages=new ArrayDeque<>();String suggestion="";
+  for(SearchLane lane:lanes){
+   var data=lane.data();
+   for(InfoItem item:data.getRelatedItems())if(searchAccept(item,shorts,music,filter)){
+    String key=videoKey(item);merged.putIfAbsent(key,item);
+    if(music)sources.merge(key,musicSource(lane.filter()),Math::max);
+   }
+   if(suggestion.isEmpty()&&data.getSearchSuggestion()!=null)suggestion=data.getSearchSuggestion();
+   if(data.hasNextPage())pages.add(new SearchCursor(lane.term(),lane.filter(),data.getNextPage(),0));
   }
-  var regular=Extractor.searchPage(term,filter);
-  if("all".equals(filter)){
-   List<InfoItem> shorts=Collections.emptyList();
-   try{shorts=ShortsCatalog.search(term);}catch(Exception ignored){}
-   if(shorts.isEmpty())try{shorts=ShortsCatalog.search(term+" shorts");}catch(Exception ignored){}
-   return new SearchResult(regular,filter,false,shorts);
-  }
-  return new SearchResult(regular,filter,false);
+  for(InfoItem item:shelf)if(searchAccept(item,shorts,music,filter))merged.putIfAbsent(videoKey(item),item);
+  List<InfoItem> items=new ArrayList<>(merged.values());if(music)rankMusic(items,term,sources);
+  return new SearchResult(items,pages,suggestion,shorts,music,sources);
  }
  private void presentSearch(String term,String filter,boolean topic,int mode,SearchResult sr,long token){
-  List<InfoItem> source=distinct(sr.data.getRelatedItems());
-  if(mode==HOME&&"all".equals(filter)&&!sr.shortHits.isEmpty())source=mixResults(source,sr.shortHits);
-  if(mode==HOME&&"videos".equals(filter))source.removeIf(MainActivity::isShort);
-  if(mode==SHORTS)source.removeIf(x->!isShort(x));
-  if(mode==MUSIC)source.removeIf(x->!(x instanceof StreamInfoItem));
+  List<InfoItem> source=sr.items();
   String searchTitle=(topic?"":UiText.t(R.string.ui_search_results))+term;
-  status.setText(sr.fallback&&mode==MUSIC?UiText.t(R.string.ui_no_music_only_results_searching_videos):source.isEmpty()?searchTitle+UiText.t(R.string.ui_no_results):searchTitle);
+  status.setText(source.isEmpty()?searchTitle+UiText.t(R.string.ui_no_results):searchTitle);
   if(!topic&&mode==HOME)filters(term);
-  String suggestion=sr.data.getSearchSuggestion();
+  String suggestion=sr.suggestion();
   if(suggestion!=null&&!suggestion.isEmpty()&&!suggestion.equalsIgnoreCase(term)){
    LinearLayout line=row();results.addView(line);button(line,suggestion+UiText.t(R.string.ui_search_1aa8d),()->{query.setText(suggestion);listSearch(suggestion,filter,false,false);},false);
   }
-  render(results,source,mode==SHORTS?source:null,mode==MUSIC,false);
-  String effective=mode==SHORTS&&sr.fallback?term+" shorts":term;
-  if(sr.data.hasNextPage())addMore(effective,sr.filter,mode,sr.data.getNextPage(),videoKeys(source),0);
+  renderSearchBatch(source,sr.shorts(),sr.music());
+  android.util.Log.d("TubeSearch","mode="+mode+" items="+source.size()+" continuation lanes="+sr.pages().size());
+  addSearchPages(term,filter,sr,videoKeys(source),token);
+ }
+ private void renderSearchBatch(List<InfoItem> items,boolean shorts,boolean music){
+  for(int i=0;i<items.size();i+=24){List<InfoItem> batch=items.subList(i,Math.min(i+24,items.size()));render(results,batch,shorts?batch:null,music,false);}
+ }
+ private void addSearchPages(String term,String filter,SearchResult sr,Set<String> seen,long token){
+  if(sr.pages().isEmpty())return;
+  new AutoTail(results,scroll,tail->io.execute(()->{
+   SearchCursor cursor=sr.pages().peekFirst();if(cursor==null){ui.post(tail::remove);return;}
+   try{
+    var next=Extractor.more(cursor.term(),cursor.filter(),cursor.page());
+    List<InfoItem> list=new ArrayList<>();
+    for(InfoItem item:next.getItems())if(searchAccept(item,sr.shorts(),sr.music(),filter))list.add(item);
+    ui.post(()->{
+     if(!valid(token)||!tail.alive())return;
+     tail.remove();sr.pages().removeFirst();
+     list.removeIf(x->!seen.add(videoKey(x)));
+     if(sr.music()){for(InfoItem item:list)sr.musicSources().merge(videoKey(item),musicSource(cursor.filter()),Math::max);rankMusic(list,term,sr.musicSources());}
+     int blanks=list.isEmpty()?cursor.blanks()+1:0;
+     if(blanks<3&&nextDistinct(cursor.page(),next.getNextPage()))sr.pages().addLast(new SearchCursor(cursor.term(),cursor.filter(),next.getNextPage(),blanks));
+     renderSearchBatch(list,sr.shorts(),sr.music());
+     android.util.Log.d("TubeSearch","page appended "+list.size()+" items");
+     addSearchPages(term,filter,sr,seen,token);
+    });
+   }catch(Exception e){ui.post(()->{
+    if(!valid(token)||!tail.alive())return;
+    if(sr.pages().size()>1){tail.remove();sr.pages().removeFirst();addSearchPages(term,filter,sr,seen,token);}
+    else tail.failed();
+   });}
+  }));
  }
  private void filters(String term){
   HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
@@ -3598,5 +3649,5 @@ public class MainActivity extends Activity {
   VideoLink link=VideoLink.parse(m.group());
   if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
 }
