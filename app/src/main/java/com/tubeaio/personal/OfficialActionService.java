@@ -28,22 +28,24 @@ public final class OfficialActionService extends AccessibilityService {
  private static final long TIMEOUT=12000;
  private static final class Request {
   final String id,title,channel,draft;
+  final String alternateTitle,alternateChannel;
   final long until=SystemClock.elapsedRealtime()+TIMEOUT;
   int stage=VERIFY,window=-1;
   boolean entered;
   long awaySince;
   int reason=R.string.auto_diag_open;
-  Request(String id,String title,String channel,String draft){
+  Request(String id,String title,String channel,String draft,String alternateTitle,String alternateChannel){
    this.id=id;this.title=norm(title);this.channel=norm(channel);this.draft=draft;
+   this.alternateTitle=norm(alternateTitle);this.alternateChannel=norm(alternateChannel);
   }
  }
  static boolean ready(){return connected!=null;}
  static boolean inProgress(){return connected!=null&&connected.request!=null;}
  static int consumeResult(){int result=lastResult;lastResult=0;return result;}
- static boolean begin(String id,String title,String channel,String draft){
+ static boolean begin(String id,String title,String channel,String draft,String alternateTitle,String alternateChannel){
   OfficialActionService s=connected;
   if(s==null||s.request!=null||id==null||!id.matches("[A-Za-z0-9_-]{11}")||norm(title).isEmpty()||norm(channel).isEmpty())return false;
-  lastResult=0;s.request=new Request(id,title,channel,draft);s.ui.postDelayed(s.tick,120);
+  lastResult=0;s.request=new Request(id,title,channel,draft,alternateTitle,alternateChannel);s.ui.postDelayed(s.tick,120);
   android.util.Log.i("TubeOfficialAction","request started");
   return true;
  }
@@ -129,11 +131,18 @@ public final class OfficialActionService extends AccessibilityService {
  }
  private static boolean identity(List<AccessibilityNodeInfo> all,Request r){
   if(!watch(all))return false;
-  boolean title=all.stream().anyMatch(n->r.title.equals(txt(n))||r.title.equals(desc(n)));
-  boolean channel=all.stream().anyMatch(n->r.channel.equals(txt(n))||r.channel.equals(desc(n))||
-   desc(n).startsWith(r.channel+" ")&&(desc(n).contains("subscribers")||desc(n).contains("구독자")||desc(n).contains("登録者"))||
-   desc(n).equals("subscribe to "+r.channel+"."));
+  boolean title=all.stream().anyMatch(n->exact(n,r.title)||exact(n,r.alternateTitle));
+  boolean channel=all.stream().anyMatch(n->channelLabel(n,r.channel)||channelLabel(n,r.alternateChannel));
   return title&&channel;
+ }
+ private static boolean exact(AccessibilityNodeInfo n,String value){
+  return !value.isEmpty()&&(value.equals(txt(n))||value.equals(desc(n)));
+ }
+ private static boolean channelLabel(AccessibilityNodeInfo n,String channel){
+  if(channel.isEmpty())return false;
+  String d=desc(n);
+  return exact(n,channel)||(d.startsWith(channel+" ")&&(d.contains("subscribers")||d.contains("구독자")||d.contains("登録者")))||
+   d.equals("subscribe to "+channel+".")||d.equals(channel+"을(를) 구독합니다.");
  }
  private static boolean signIn(List<AccessibilityNodeInfo> all){
   return all.stream().anyMatch(n->label(n,"Sign in","Log in","로그인","ログイン","登录","Sign in to like videos","Sign in to comment","댓글을 작성하려면 로그인하세요"));

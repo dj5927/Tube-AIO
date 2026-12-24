@@ -294,8 +294,10 @@ public class MainActivity extends Activity {
   musicCache.addAll(LandingSnapshot.read(this,MUSIC));
   showStartupCover();
   selectTab(HOME);
-  if(returning||state==null||state.getBoolean("player_visible"))
-   restoreFromCheckpoint();
+  // A launcher start is always Home. A saved position is not a request to play.
+  // Only an explicit media-notification action may reopen the player.
+  if(returning)restoreFromCheckpoint();
+  else if(PlaybackService.active()==null)PlaybackBookmark.clear(this);
   if(watching)hideStartupCover();
   ui.postDelayed(this::preloadOtherLandings,900);
  }
@@ -441,6 +443,11 @@ public class MainActivity extends Activity {
  }
  private void openMini(){
   if(PlaybackService.player==null)return;
+  if(current==null){
+   PlaybackBookmark active=PlaybackService.active();
+   if(active!=null)restore(active);
+   return;
+  }
   if(shortPlayback)full=true;
   displayWatch(true);
   if(current==null){changedPlayback=true;watchStatus.setText("");}
@@ -722,7 +729,7 @@ public class MainActivity extends Activity {
   String id=current.getId();
   if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))return;
   Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id)).setPackage("com.google.android.youtube");
-  if(!OfficialActionService.begin(id,current.getName(),current.getUploaderName(),draft)){
+  if(!OfficialActionService.begin(id,current.getName(),current.getUploaderName(),draft,localizedTitle,localizedCreator)){
    Toast.makeText(this,UiText.t(R.string.auto_action_unconfirmed),Toast.LENGTH_SHORT).show();return;
   }
   Player p=PlaybackService.player;handoffPlayer=p;handoffSeries=series;
