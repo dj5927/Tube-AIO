@@ -351,18 +351,63 @@ public class MainActivity extends Activity {
  private void holdStartup(){
   startupDeadline=SystemClock.elapsedRealtime()+6500;
   long ticket=request;
-  scene.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
-   @Override public boolean onPreDraw(){
-    boolean done=!landingLoading[HOME]&&!landingLoading[SHORTS]&&!landingLoading[MUSIC]&&startupJobs.stream().allMatch(CompletableFuture::isDone);
-    if(done||SystemClock.elapsedRealtime()>=startupDeadline||!valid(ticket)){
-     if(scene.getViewTreeObserver().isAlive())scene.getViewTreeObserver().removeOnPreDrawListener(this);
-     android.util.Log.d("TubeStartup","first draw preloads complete="+done+" pending="+startupJobs.stream().filter(j->!j.isDone()).count());
-     startupJobs.clear();return true;
+  if(Build.VERSION.SDK_INT>=31){
+   getSplashScreen().setOnExitAnimationListener(splash->{
+    if(isDestroyed()||isFinishing()){splash.remove();return;}
+    StartupProgress bar=new StartupProgress(this);
+    FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(dp(140),dp(4),Gravity.CENTER);
+    splash.addView(bar,params);
+    View icon=splash.getIconView();
+    Runnable place=()->{
+     float bottom=splash.getHeight()/2f+dp(76);
+     if(icon!=null&&icon.getHeight()>0){
+      int[] a=new int[2],b=new int[2];icon.getLocationOnScreen(a);splash.getLocationOnScreen(b);
+      bottom=a[1]-b[1]+icon.getHeight();
+     }
+     bar.setTranslationY(bottom-splash.getHeight()/2f+dp(20));
+    };
+    splash.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->place.run());
+    splash.post(place);
+    splash.setClickable(true);splash.setOnTouchListener((v,e)->true);
+    animateStartup(bar,ticket,splash::remove);
+   });
+  }else{
+   FrameLayout cover=new FrameLayout(this);cover.setBackgroundColor(0xff303030);cover.setClickable(true);cover.setElevation(dp(32));
+   ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.app_icon);
+   cover.addView(icon,new FrameLayout.LayoutParams(dp(152),dp(152),Gravity.CENTER));
+   StartupProgress bar=new StartupProgress(this);
+   cover.addView(bar,new FrameLayout.LayoutParams(dp(140),dp(4),Gravity.CENTER));bar.setTranslationY(dp(96));
+   scene.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+   animateStartup(bar,ticket,()->scene.removeView(cover));
+  }
+ }
+ private void animateStartup(StartupProgress bar,long ticket,Runnable release){
+  long started=SystemClock.elapsedRealtime();
+  final int total=3+startupJobs.size();
+  ui.post(new Runnable(){
+   float shown=.02f;long completeAt=-1;
+   @Override public void run(){
+    if(isDestroyed()||isFinishing()){release.run();return;}
+    long now=SystemClock.elapsedRealtime();
+    int completed=0;
+    for(int mode=HOME;mode<=MUSIC;mode++)if(!landingLoading[mode])completed++;
+    for(var job:startupJobs)if(job.isDone())completed++;
+    boolean done=completed>=total,expired=now>=startupDeadline||!valid(ticket);
+    if((done||expired)&&completeAt<0){
+     completeAt=now;
+     android.util.Log.d("TubeStartup","preloads complete="+done+" finished="+completed+"/"+total+" deadline="+expired);
     }
-    return false;
+    float actual=completed/(float)total;
+    float elapsed=Math.min(1,(now-started)/6500f);
+    float target=completeAt>=0?1:Math.min(.96f,actual+(1-actual)*elapsed*.35f);
+    shown=Math.min(target,shown+Math.max(.012f,(target-shown)*.24f));
+    bar.fraction(shown);
+    if(completeAt>=0&&shown>=.999f&&now-completeAt>=120){
+     bar.fraction(1);startupJobs.clear();ui.postDelayed(release,100);return;
+    }
+    ui.postDelayed(this,32);
    }
   });
-  scene.postDelayed(()->{if(!isDestroyed())scene.invalidate();},6500);
  }
  private void prepareFirstShort(){
   if(isDestroyed()||isFinishing()||watching||!resumed||cachedShorts.isEmpty())return;
@@ -1576,7 +1621,7 @@ public class MainActivity extends Activity {
    }
    body.addView(list,new LinearLayout.LayoutParams(-1,Math.min(dp(channels.size()*54),dp(Math.max(110,getResources().getConfiguration().screenHeightDp/3)))));
   }
-  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.channel_alert_title)).setView(body)
+  PanelUi.showCompact(this,new AlertDialog.Builder(this).setTitle(UiText.t(R.string.channel_alert_title)).setView(body)
    .setNegativeButton(UiText.t(R.string.ui_cancel),null)
    .setPositiveButton(UiText.t(R.string.channel_alert_save),(d,w)->{
     FollowStore.setAlertChannels(this,chosen);FollowJob.schedule(this);updateAlertBell();
@@ -1627,7 +1672,7 @@ public class MainActivity extends Activity {
   if(panel==null||panel.getParent()!=results||!activeLanding(HOME))return;
   panel.removeAllViews();
   if(followHomePosts.isEmpty())return;
-  LinearLayout line=row();panel.addView(line);TextView header=label(UiText.t(R.string.ui_new_subscription_videos),17,ink);
+  LinearLayout line=row();panel.addView(line);TextView header=label(UiText.t(R.string.home_subscription_videos),17,ink);
   header.setTypeface(null,Typeface.BOLD);header.setPadding(dp(14),0,0,0);
   line.addView(header,new LinearLayout.LayoutParams(0,-2,1));button(line,UiText.t(R.string.ui_subscription_videos),this::openFollows,false);
   List<InfoItem> reel=followReel(followHomePosts);
@@ -1651,12 +1696,16 @@ public class MainActivity extends Activity {
    try{
     List<FollowFeed.Post> posts=feedFuture.get();
     if(posts==null)throw new IOException("Subscription feed unavailable");
+    List<FollowFeed.Post> rotated=SubscriptionRotation.rotate(posts,
+     new HashSet<>(getPreferences(0).getStringSet("home_follow_preview_ids",Collections.emptySet())),x->x.id,new Random());
     ui.post(()->{
      if(isDestroyed()||generation!=followHomeGeneration)return;
-     followHomePosts=posts;followHomeSuggestions=Collections.emptyList();followHomeReady=true;followHomeLoading=false;bindFollowHome();
+     Set<String> visible=new HashSet<>();for(int i=0;i<Math.min(4,rotated.size());i++)visible.add(rotated.get(i).id);
+     getPreferences(0).edit().putStringSet("home_follow_preview_ids",visible).apply();
+     followHomePosts=rotated;followHomeSuggestions=Collections.emptyList();followHomeReady=true;followHomeLoading=false;bindFollowHome();
     });
     if(posts.isEmpty())return;
-    FollowFeed.Post seed=posts.stream().filter(x->!x.shorts).findFirst().orElse(posts.get(0));
+    FollowFeed.Post seed=rotated.stream().filter(x->!x.shorts).findFirst().orElse(rotated.get(0));
     List<InfoItem> suggestions=followedRelated.get(seed.id);
     if(suggestions==null){
      List<InfoItem> similar;

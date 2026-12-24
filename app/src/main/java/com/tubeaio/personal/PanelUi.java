@@ -79,13 +79,26 @@ final class PanelUi {
   return dp(c,Math.min(420,Math.max(200,available-36)));
  }
  static void show(Activity c,AlertDialog.Builder builder){
+  show(c,builder,false);
+ }
+ static void showCompact(Activity c,AlertDialog.Builder builder){
+  show(c,builder,true);
+ }
+ private static void show(Activity c,AlertDialog.Builder builder,boolean compact){
   AlertDialog d=builder.create();d.show();Window w=d.getWindow();
   if(w!=null){w.setBackgroundDrawable(card(c));w.setLayout(dialogWidth(c),-2);w.setDimAmount(.55f);}
   for(int key:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
    Button b=d.getButton(key);if(b==null)continue;
    b.setTextColor(key==AlertDialog.BUTTON_POSITIVE?0xff111111:TEXT);b.setAllCaps(false);
    b.setPadding(dp(c,12),0,dp(c,12),0);b.setMinHeight(dp(c,48));
-   b.setBackground(touch(c,key==AlertDialog.BUTTON_POSITIVE?0xffeeeeee:0xff303030,24));b.setStateListAnimator(null);
+   b.setBackground(touch(c,key==AlertDialog.BUTTON_POSITIVE?0xffeeeeee:0xff303030,compact?18:24));b.setStateListAnimator(null);
+   if(compact){
+    b.setMinHeight(dp(c,40));b.setMinimumHeight(dp(c,40));b.setMinWidth(dp(c,62));b.setMinimumWidth(dp(c,62));
+    b.setTextSize(14);b.setPadding(dp(c,14),0,dp(c,14),0);
+    ViewGroup.LayoutParams lp=b.getLayoutParams();lp.width=-2;lp.height=dp(c,40);
+    if(lp instanceof ViewGroup.MarginLayoutParams margins){margins.leftMargin=dp(c,5);margins.rightMargin=dp(c,5);}
+    b.setLayoutParams(lp);
+   }
   }
  }
 }
