@@ -1,0 +1,17 @@
+Tube AIO 0.32.0 test / versionCode 34
+Base: 02dcded03f55160aa1bf6fad37ab4cd62f8015c9 (v0.31.0)
+APK: TubeAIO-0.32.0-test.apk
+Size: 6959940 bytes
+SHA-256: dd7d97b2895cac8f34f266ed84bdab6905b0bf9fed910e84b9dc3b82d53b9357
+Signing certificate: unchanged from v0.31.0
+assembleDebug lintDebug: PASS
+FeedRotationSmoke / PullRefreshSmoke: PASS
+Android 16 emulator upgrade install: PASS
+Long-form pause/home/return/resume at retained position: PASS
+Shorts pause on home and resume on return, swipe to next video: PASS
+Observed sample Shorts metadata retrieval: cold 1705 ms, warm 3 ms.
+Observed prefetched Shorts playback preparation: 1913 ms.
+These are sample observations, not a controlled same-video A/B benchmark.
+Some long-form rebuffering was still observed. Official YouTube audio quality
+and speed parity, physical device audio, vehicle controls, long background
+intervals and process death recovery remain unverified.

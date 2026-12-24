@@ -9,7 +9,8 @@ final class StreamWarmup {
   final StreamInfo info; final long at=SystemClock.elapsedRealtime();
   Entry(StreamInfo info){this.info=info;}
  }
- private final LruCache<String,Entry> cache=new LruCache<>(10);
+ private static final long TTL=300000;
+ private final LruCache<String,Entry> cache=new LruCache<>(24);
  private final ConcurrentHashMap<String,CompletableFuture<StreamInfo>> inFlight=new ConcurrentHashMap<>();
  private static String key(String url){
   android.net.Uri u=android.net.Uri.parse(url);
@@ -19,7 +20,7 @@ final class StreamWarmup {
  }
  StreamInfo ready(String url){
   Entry e=cache.get(key(url));
-  return e!=null&&SystemClock.elapsedRealtime()-e.at<150000?e.info:null;
+  return e!=null&&SystemClock.elapsedRealtime()-e.at<TTL?e.info:null;
  }
  boolean isWarm(String url){return ready(url)!=null;}
  StreamInfo refresh(String url)throws Exception{
@@ -31,7 +32,7 @@ final class StreamWarmup {
  }
  StreamInfo get(String url)throws Exception{
   String k=key(url);
-  Entry e=cache.get(k);if(e!=null&&SystemClock.elapsedRealtime()-e.at<150000)return e.info;
+  Entry e=cache.get(k);if(e!=null&&SystemClock.elapsedRealtime()-e.at<TTL)return e.info;
   CompletableFuture<StreamInfo> mine=new CompletableFuture<>();
   CompletableFuture<StreamInfo> old=inFlight.putIfAbsent(k,mine);
   if(old!=null)return old.get();

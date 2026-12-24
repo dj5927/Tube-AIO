@@ -19,6 +19,36 @@ final class FeedRotation {
   return selected;
  }
  // Interleave topics. Previously visible items move behind new candidates,
+ static String cleanInterest(String raw){
+  if(raw==null)return "";
+  String clean=raw.replaceAll("https?://\\S+"," ").replaceAll("[^\\p{L}\\p{N} ]"," ").replaceAll("\\s+"," ").trim();
+  if(clean.length()<2)return "";
+  String[] words=clean.split(" ");
+  String term=String.join(" ",Arrays.copyOf(words,Math.min(words.length,7)));
+  return term.length()>65?term.substring(0,65).trim():term;
+ }
+ static List<String> personalTerms(boolean shorts,Locale locale,Random random,List<String> history){
+  LinkedHashMap<String,String> recent=new LinkedHashMap<>();
+  for(String raw:history){
+   String term=cleanInterest(raw);
+   if(!term.isEmpty())recent.putIfAbsent(term.toLowerCase(Locale.ROOT),term);
+  }
+  List<String> pool=new ArrayList<>(recent.values());
+  List<String> result=new ArrayList<>();
+  if(!pool.isEmpty())result.add(pool.remove(0));
+  Collections.shuffle(pool,random);
+  for(String term:pool){if(result.size()>=3)break;result.add(term);}
+  if(shorts)for(int i=0;i<result.size();i++){
+   String term=result.get(i);
+   if(!term.endsWith("쇼츠")&&!term.toLowerCase(Locale.ROOT).endsWith("shorts"))result.set(i,term+("ko".equals(locale.getLanguage())?" 쇼츠":" shorts"));
+  }
+  for(String term:terms(shorts,locale,random)){
+   if(!result.contains(term))result.add(term);
+   if(result.size()>=(shorts?5:6))break;
+  }
+  return result;
+ }
+ // Interleave topics. Previously visible items move behind new candidates,
  // but remain a fallback when a topic has few results.
  static <T> List<T> mix(List<? extends List<T>> lanes,Set<String> previous,
                         Function<T,String> key,int limit){

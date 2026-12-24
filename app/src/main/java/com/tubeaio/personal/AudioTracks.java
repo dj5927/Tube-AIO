@@ -18,10 +18,10 @@ final class AudioTracks {
   for(AudioStream a:info.getAudioStreams()){
    if(!Extractor.direct(a))continue;
    AudioStream previous=best.get(key(a));
-   if(previous==null||bitrate(a)>bitrate(previous))best.put(key(a),a);
+   if(previous==null||quality(a)>quality(previous))best.put(key(a),a);
   }
   List<AudioStream> choices=new ArrayList<>(best.values());
-  choices.sort(Comparator.comparingInt(AudioTracks::rank).thenComparing(AudioTracks::label));
+  choices.sort(Comparator.comparingInt(AudioTracks::rank).thenComparing(Comparator.comparingDouble(AudioTracks::quality).reversed()).thenComparing(AudioTracks::label));
   return choices;
  }
  static AudioStream pick(StreamInfo info,String key){
@@ -39,6 +39,12 @@ final class AudioTracks {
  static int bitrate(AudioStream a){
   if(a.getAverageBitrate()>0)return a.getAverageBitrate();
   return a.getBitrate()>0?Math.round(a.getBitrate()/1000f):0;
+ }
+ // Opus is more efficient than AAC at comparable nominal bitrates.
+ // Preserve higher-bitrate streams when the difference is substantial.
+ private static double quality(AudioStream a){
+  String codec=a.getCodec();
+  return bitrate(a)*(codec!=null&&codec.toLowerCase(Locale.ROOT).contains("opus")?1.15:1.0);
  }
  static String label(AudioStream a){
   String name=a.getAudioTrackName();

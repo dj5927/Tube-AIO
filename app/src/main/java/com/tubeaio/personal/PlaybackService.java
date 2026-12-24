@@ -34,6 +34,7 @@ public class PlaybackService extends Service {
  static final String RETURN_TO_PLAYER="com.tubeaio.personal.RETURN_TO_PLAYER";
  private static PlaybackService running;
  private static boolean appResumed;
+ private boolean resumeShortAfterHome;
  private static WeakReference<MainActivity> controls=new WeakReference<>(null);
  private static Navigation offered;
  record Navigation(String url,List<String> items,int index,int quality) {
@@ -122,7 +123,17 @@ public class PlaybackService extends Service {
 
  static void setAppResumed(boolean resumed){
   appResumed=resumed;
-  if(running!=null){if(!running.mayPlay())running.pauseOrPlay(false);running.update();}
+  if(running!=null){
+   var service=running;
+   if(!service.mayPlay()){
+    service.resumeShortAfterHome|=service.requestedPlay;
+    service.pauseOrPlay(false);
+   }else if(resumed&&service.resumeShortAfterHome){
+    service.resumeShortAfterHome=false;
+    if(service.bookmark!=null&&service.bookmark.shorts())service.pauseOrPlay(true);
+   }
+   service.update();
+  }
  }
  private boolean mayPlay(){return appResumed||bookmark==null||!bookmark.shorts();}
  private PlaybackBookmark bookmark,lastSaved;
@@ -175,7 +186,7 @@ public class PlaybackService extends Service {
  }
  static void clearPlayback(Context c){
   ++command;incomingPoint=null;incomingInfo=null;incomingIntent=null;offered=null;
-  if(running!=null){running.cancelNavigation();running.bookmark=null;running.streamInfo=null;running.activePlay=null;running.requestedPlay=false;}
+  if(running!=null){running.cancelNavigation();running.bookmark=null;running.streamInfo=null;running.activePlay=null;running.requestedPlay=false;running.resumeShortAfterHome=false;}
   if(player!=null){player.stop();player.clearMediaItems();}
   PlaybackBookmark.clear(c);
  }
@@ -202,8 +213,8 @@ public class PlaybackService extends Service {
   // Start conservatively until the first actual transfer sample; otherwise a
   // slow connection can run out of buffer before it can measure a high rung.
   var meter=new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this)
-      .setInitialBitrateEstimate(700_000L).build();
-  player=new ExoPlayer.Builder(this).setBandwidthMeter(meter).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(25000,60000,900,3200).build()).build();
+      .setInitialBitrateEstimate(1_500_000L).build();
+  player=new ExoPlayer.Builder(this).setBandwidthMeter(meter).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(18000,60000,500,1800).setPrioritizeTimeOverSizeThresholds(true).build()).build();
   player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);
   player.setHandleAudioBecomingNoisy(true);player.setWakeMode(C.WAKE_MODE_LOCAL);
   session=new MediaSession(this,"TubeAIO");

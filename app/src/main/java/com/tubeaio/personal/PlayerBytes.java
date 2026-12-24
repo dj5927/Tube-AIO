@@ -9,8 +9,8 @@ import java.io.File;
 
 @UnstableApi
 final class PlayerBytes {
- private static final long CACHE_LIMIT=32L*1024*1024;
- private static final int PREFIX=384*1024;
+ private static final long CACHE_LIMIT=128L*1024*1024;
+ private static final int PREFIX=768*1024;
  private static SimpleCache cache;
  private static volatile CacheWriter writing;
  private static long ticket;
@@ -38,11 +38,14 @@ final class PlayerBytes {
   if(w!=null)w.cancel();
  }
  static void warm(Context c,String address,long expected){
+  warmRange(c,address,0,PREFIX,expected);
+ }
+ static void warmRange(Context c,String address,long position,long length,long expected){
   if(address==null||!address.startsWith("https://"))return;
   SimpleCache s=cache(c);
-  if(s==null||s.isCached(address,0,PREFIX))return;
+  if(s==null||length<=0||s.isCached(address,position,length))return;
   CacheDataSource.Factory f=new CacheDataSource.Factory().setCache(s).setUpstreamDataSourceFactory(http()).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
-  DataSpec spec=new DataSpec.Builder().setUri(Uri.parse(address)).setPosition(0).setLength(PREFIX).build();
+  DataSpec spec=new DataSpec.Builder().setUri(Uri.parse(address)).setPosition(position).setLength(length).build();
   CacheWriter writer=new CacheWriter(f.createDataSourceForDownloading(),spec,null,null);
   synchronized(PlayerBytes.class){if(expected!=ticket)return;writing=writer;}
   try{

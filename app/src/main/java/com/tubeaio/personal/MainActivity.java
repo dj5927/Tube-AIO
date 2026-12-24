@@ -32,6 +32,10 @@ public class MainActivity extends Activity {
  private final int bg=0xff0f0f0f, panel=0xff252525, ink=0xfff8f8f8, muted=0xffaaaaaa, accent=0xffff4157;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final StreamWarmup streamWarmup=new StreamWarmup(); private final ExecutorService playbackIO=Executors.newFixedThreadPool(2), preloadIO=Executors.newSingleThreadExecutor(); private Future<?> playbackJob,preloadJob;
+ private final ExecutorService mediaWarmIO=Executors.newSingleThreadExecutor();
+ private long warmSeries=-1;
+ private String warmTarget;
+ private boolean resumeWasPlaying;
  private final ExecutorService io=Executors.newSingleThreadExecutor(), social=Executors.newSingleThreadExecutor(), images=Executors.newFixedThreadPool(3);
  private final LruCache<String,Bitmap> thumbs=new LruCache<String,Bitmap>(8192){
   @Override protected int sizeOf(String k,Bitmap v){return Math.max(1,v.getByteCount()/1024);}
@@ -685,7 +689,7 @@ public class MainActivity extends Activity {
    String term=topic;
    listSearch(term,"videos",true,false);
   },false);}
-  loadLanding(true,false,autoplayShorts);
+  loadLanding(false,false,autoplayShorts);
  }
  private boolean valid(long token){return token==request&&!isDestroyed()&&!isFinishing();}
  private void startFeed(String text){displayWatch(false);feedY=0;scroll.scrollTo(0,0);results.removeAllViews();status.setText(text);}
@@ -705,32 +709,23 @@ public class MainActivity extends Activity {
   if(mode==HOME){loadHome(token,reuse);return;}
   if(mode==MUSIC){loadMusic(token,reuse,pulled);return;}
   if(reuse&&!cachedShorts.isEmpty()){landingResult(mode,new ArrayList<>(cachedShorts));return;}
-  final List<String> terms=FeedRotation.terms(true,ContentLocale.current(),new Random());
-  io.execute(()->{
-   try{
-    List<List<InfoItem>> lanes=new ArrayList<>();
-    for(String term:terms){
-     try {lanes.add(ShortsCatalog.search(term).stream().filter(MainActivity::isShort).limit(12).collect(java.util.stream.Collectors.toList()));}
-     catch(Exception ignored){}
-    }
-    List<InfoItem> list=FeedRotation.mix(lanes,Set.of(),MainActivity::videoKey,36);
-    if(list.isEmpty()){
-      for(String id:Arrays.asList("UC_HU0h4w-EvlLhyXcDGPhpQ","UCX6OQ3DkcsbYNE6H8uQQuVA","UC2pmfLm7iq6Ov1UwYrWYkZA")){
-       try{Extractor.channelShorts(id).stream().filter(MainActivity::isShort).limit(7).forEach(list::add);}catch(Exception ignored){}
-      }
-     }
-    final List<InfoItem> candidates=distinct(list);
-    ui.post(()->{
+  final List<String> terms=interestTerms(true);
+  List<CompletableFuture<List<InfoItem>>> jobs=new ArrayList<>();
+  for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
+   try{return ShortsCatalog.search(term).stream().filter(MainActivity::isShort).limit(16).collect(java.util.stream.Collectors.toList());}
+   catch(Exception ignored){return Collections.emptyList();}
+  },discoveryIO));
+  CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
      if(!valid(token))return;
-     List<InfoItem> data=rotateLanding(mode,List.of(candidates),24);
+     List<List<InfoItem>> lanes=new ArrayList<>();
+     for(var job:jobs)if(!job.isCompletedExceptionally())lanes.add(job.getNow(Collections.emptyList()));
+     List<InfoItem> data=rotateLanding(mode,lanes,32);
      if(!data.isEmpty()){
       cachedShorts.clear();cachedShorts.addAll(data);lastLandingAt=SystemClock.elapsedRealtime();
      }
      if(cachedShorts.isEmpty()){failed(token,"목록을 불러오지 못했어.",()->loadLanding(false));return;}
      landingResult(mode,new ArrayList<>(cachedShorts));
-    });
-   }catch(Exception e){ui.post(()->failed(token,"목록을 불러오지 못했어. 인터넷 연결을 확인해 줘.",()->loadLanding(false)));}
-  });
+  }));
  }
  private static final String[] MUSIC_TERMS={"K-POP 인기 뮤직비디오","한국 발라드 뮤직비디오","재즈 연주 모음","게임 OST 공식 사운드트랙","팝송 공식 뮤직비디오"};
  private static final class MusicLane {
@@ -824,19 +819,52 @@ public class MainActivity extends Activity {
    });
   });
  }
+ private void recordInterest(String term){
+  term=FeedRotation.cleanInterest(term);
+  if(term.isEmpty())return;
+  String key="local_interests";
+  try{
+   JSONArray old=new JSONArray(getPreferences(0).getString(key,"[]")),next=new JSONArray();
+   next.put(term);
+   for(int i=0;i<old.length()&&next.length()<20;i++){
+    String prior=old.optString(i);
+    if(!prior.equalsIgnoreCase(term))next.put(prior);
+   }
+   getPreferences(0).edit().putString(key,next.toString()).apply();
+  }catch(JSONException ignored){}
+ }
+ private List<String> interestTerms(boolean shorts){
+  List<String> personal=new ArrayList<>();
+  try{
+   JSONArray saved=new JSONArray(getPreferences(0).getString("local_interests","[]"));
+   for(int i=0;i<saved.length();i++)personal.add(saved.optString(i));
+  }catch(JSONException ignored){}
+  JSONArray watched=history();
+  for(int i=0;i<Math.min(12,watched.length());i++){
+   JSONObject entry=watched.optJSONObject(i);
+   if(entry!=null)personal.add(entry.optString("name"));
+  }
+  return FeedRotation.personalTerms(shorts,ContentLocale.current(),new Random(),personal);
+ }
  private List<InfoItem> rotateLanding(int mode,List<List<InfoItem>> lanes,int count){
   String key="landing_last_ids_"+mode+"_"+ContentLocale.current().toLanguageTag();
   Set<String> previous=new HashSet<>(getPreferences(0).getStringSet(key,Collections.emptySet()));
+  JSONArray watched=history();
+  for(int i=0;i<watched.length();i++){
+   JSONObject entry=watched.optJSONObject(i);
+   if(entry!=null)previous.add(shortVideoKey(entry.optString("url")));
+  }
   List<InfoItem> ranked=FeedRotation.mix(lanes,previous,MainActivity::videoKey,count);
   if(!ranked.isEmpty()){
-   Set<String> top=videoKeys(ranked.subList(0,Math.min(12,ranked.size())));
+   Set<String> top=videoKeys(ranked);
+   if(previous.size()<80)top.addAll(previous);
    getPreferences(0).edit().putStringSet(key,top).apply();
   }
   return ranked;
  }
  private void loadHome(long token,boolean reuse){
   if(reuse&&!cachedHome.isEmpty()){showHomeList(token);return;}
-  List<String> terms=FeedRotation.terms(false,ContentLocale.current(),new Random());
+  List<String> terms=interestTerms(false);
   List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return Extractor.searchPage(term,"videos");}catch(Exception e){return null;}
@@ -1350,6 +1378,7 @@ public class MainActivity extends Activity {
   listSearch(value,"all",false,false);
  }
  private void listSearch(String term,String filter,boolean topic,boolean ignored){
+  recordInterest(term);
   browsingHype=false;browsingFollows=false;channelOpen=false;long token=++request;final int mode=tab;
   startFeed("‘"+term+"’ 검색 중…");
   if(mode==SHORTS||"shorts".equals(filter)){
@@ -2055,14 +2084,24 @@ public class MainActivity extends Activity {
   if(changedPlayback&&active!=null&&!active.url().equals(shown))mediaItemChanged(active);
   long now=SystemClock.elapsedRealtime(),away=leftAt<0?0:now-leftAt;
   leftAt=-1;
-  if(away>=60_000L&&now-lastLandingAt>=60_000L&&!watching&&settingsPage==null&&drawer==null
+  if(away>=5000L&&!watching&&settingsPage==null&&drawer==null
       &&(tab==HOME||tab==SHORTS)&&tab==landingMode&&valid(landingRequest)&&scroll.getScrollY()==0)
    loadLanding(false);
   Runnable pending=pendingPlayback;pendingPlayback=null;
   if(pending!=null){pending.run();return;}
-  if(watching&&changedPlayback&&PlaybackService.player==null&&!reconnecting)restoreFromCheckpoint();
+  if(watching&&changedPlayback&&!reconnecting){
+   var p=PlaybackService.player;
+   if(p==null||p.getMediaItemCount()==0){restoreFromCheckpoint();}
+   else if(p.getPlayerError()!=null||p.getPlaybackState()==Player.STATE_IDLE){
+    recoveries=0;recoveryFailed=false;
+    reconnect(p,true,resumeWasPlaying||PlaybackService.wantsPlay());
+   }else if(resumeWasPlaying&&shortPlayback&&p.getPlaybackState()!=Player.STATE_ENDED)p.play();
+   if(current!=null)warmNext(current,series);
+  }
  }
  @Override protected void onPause(){
+  var player=PlaybackService.player;
+  resumeWasPlaying=player!=null&&(player.getPlayWhenReady()||PlaybackService.wantsPlay());
   resumed=false;shortsAutoplayRequest=-1;hideMediaSkipHint();leftAt=SystemClock.elapsedRealtime();
   PlaybackService.setAppResumed(false);
   PlaybackService.checkpoint();
@@ -2234,29 +2273,40 @@ public class MainActivity extends Activity {
   if(shortQueue!=null&&shortIndex>=0&&shortIndex+1<shortQueue.size())to=shortQueue.get(shortIndex+1).getUrl();
   else if(!shortPlayback)to=longIndex>=0&&longIndex+1<longQueue.size()?longQueue.get(longIndex+1).url():nextRelated==null?null:nextRelated.url();
   else to=null;
-  if(to==null)return;
-  final boolean warmMedia=shortPlayback;final int qualityHint=0;final long epoch=PlayerBytes.epoch();
+  if(to==null||warmSeries==ticket&&Objects.equals(warmTarget,to))return;
+  warmSeries=ticket;warmTarget=to;
+  final boolean warmMedia=shortPlayback;
+  final int qualityHint=selected;final long epoch=PlayerBytes.epoch();
+  final String second=warmMedia&&shortQueue!=null&&shortIndex+2<shortQueue.size()?shortQueue.get(shortIndex+2).getUrl():null;
+  final boolean music=musicContext,audioOnly=playingMusic;
   ui.postDelayed(()->{
    if(isDestroyed()||ticket!=series||!watching)return;
    preloadJob=preloadIO.submit(()->{
     try{
      StreamInfo next=streamWarmup.get(to);
-     if(warmMedia)ui.postDelayed(()->{
-      var p=PlaybackService.player;
-      if(ticket!=series||!watching||isDestroyed()||p==null||!p.isPlaying()||p.getBufferedPosition()-p.getCurrentPosition()<7000)return;
-      preloadJob=preloadIO.submit(()->{
-       var v=Extractor.video(next,qualityHint);
-       if(v==null)return;
-       PlayerBytes.warm(getApplicationContext(),v.getContent(),epoch);
-       if(v.isVideoOnly()){
-        var audio=Extractor.audio(next);
-        if(audio!=null)PlayerBytes.warm(getApplicationContext(),audio.getContent(),epoch);
-       }
-      });
-     },500);
+     ui.post(()->warmMediaWhenReady(next,ticket,epoch,qualityHint,music,audioOnly,0));
+     if(second!=null&&!Thread.currentThread().isInterrupted())streamWarmup.get(second);
     }catch(Exception ignored){}
    });
-  },650);
+  },100);
+ }
+ private void warmMediaWhenReady(StreamInfo info,long ticket,long epoch,int quality,boolean music,boolean audioOnly,int attempts){
+  if(ticket!=series||!watching||!resumed||isDestroyed())return;
+  var p=PlaybackService.player;
+  if(p==null||p.getPlaybackState()!=Player.STATE_READY||
+     (p.getBufferedPosition()-p.getCurrentPosition()<2500&&p.getBufferedPosition()<p.getDuration()-200)){
+   if(attempts<18)ui.postDelayed(()->warmMediaWhenReady(info,ticket,epoch,quality,music,audioOnly,attempts+1),350);
+   return;
+  }
+  mediaWarmIO.submit(()->{
+   var source=PlaybackSelection.choose(info,music,audioOnly,null,quality);
+   if(source==null||source.liveUrl()!=null)return;
+   PlayerBytes.warm(getApplicationContext(),source.audio(),epoch);
+   PlayerBytes.warm(getApplicationContext(),source.video(),epoch);
+   var video=source.audioOnly()?null:quality==VideoModes.ADAPTIVE?VideoModes.fallback(info):Extractor.video(info,0);
+   if(video!=null&&video.getIndexStart()>=0&&video.getIndexEnd()>=video.getIndexStart()&&video.getIndexEnd()-video.getIndexStart()<256*1024)
+    PlayerBytes.warmRange(getApplicationContext(),source.video(),video.getIndexStart(),video.getIndexEnd()-video.getIndexStart()+1,epoch);
+  });
  }
  private void cancelRecovery(){
   if(recoveryJob!=null)recoveryJob.cancel(true);
@@ -2298,10 +2348,13 @@ public class MainActivity extends Activity {
   if(error!=null&&!PlaybackRecovery.transport(error)){stalledAt=0;return;}
   if(error==null&&p.getPlaybackState()!=Player.STATE_BUFFERING){stalledAt=0;return;}
   if(stalledAt==0)stalledAt=now;
-  long backoff=error==null?18000:PlaybackRecovery.status(error)==429?8000:750L<<recoveries;
+  long backoff=error==null?8500:PlaybackRecovery.status(error)==429?8000:500L<<recoveries;
   if(now-stalledAt>=backoff)reconnect(p,false);
  }
  private void reconnect(Player player,boolean manual){
+  reconnect(player,manual,null);
+ }
+ private void reconnect(Player player,boolean manual,Boolean resumeOverride){
   if(currentUrl==null||current==null||reconnecting)return;
   recoveries++;reconnecting=true;recoveryFailed=false;stalledAt=healthyAt=0;
   final long ticket=series,change=streamChange;
@@ -2319,7 +2372,7 @@ public class MainActivity extends Activity {
      if(!manual&&player.getPlayerError()==null&&player.getPlaybackState()!=Player.STATE_BUFFERING){
       watchStatus.setText("");return;
      }
-     boolean resume=player.getPlayerError()==null?player.getPlayWhenReady():PlaybackService.wantsPlay();
+     boolean resume=resumeOverride!=null?resumeOverride:player.getPlayerError()==null?player.getPlayWhenReady():PlaybackService.wantsPlay();
      current=fresh;
      startAt(Math.max(0,player.getCurrentPosition()),resume);
     });
@@ -2645,6 +2698,7 @@ public class MainActivity extends Activity {
   return url==null?null:new PlaybackBookmark(url,displayTitle(current),Math.max(0,pos),shortPlayback,musicContext,playingMusic,full,audioTrackKey);
  }
  private void remember(StreamInfo i,boolean audio){
+  recordInterest(i.getName());
   try{
    JSONArray old=history(),fresh=new JSONArray();
    JSONObject entry=new JSONObject().put("name",displayTitle(i)).put("url",currentUrl).put("by",i.getUploaderName()).put("thumb",thumb(i.getThumbnails())).put("audio",audio);
@@ -2825,5 +2879,5 @@ public class MainActivity extends Activity {
   if(!m.find())return false;
   open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }
