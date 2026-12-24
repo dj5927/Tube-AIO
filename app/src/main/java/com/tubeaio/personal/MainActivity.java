@@ -44,6 +44,11 @@ public class MainActivity extends Activity {
  };
  private final ExecutorService io=Executors.newSingleThreadExecutor(), social=Executors.newSingleThreadExecutor(), images=Executors.newFixedThreadPool(3);
  private final ExecutorService downloadIO=Executors.newSingleThreadExecutor();
+ private final ExecutorService avatarIO=Executors.newSingleThreadExecutor();
+ private final WeakHashMap<ImageView,String> missingAvatars=new WeakHashMap<>();
+ private final LruCache<String,String> avatarUrls=new LruCache<>(150);
+ private final Set<String> avatarLookups=new HashSet<>();
+ private long lastAvatarScan;
  private final LinkedHashMap<String,DownloadRow> downloadRows=new LinkedHashMap<>();
  private boolean downloadsPage,downloadQueryPending;
  private long lastDownloadRefresh;
@@ -114,6 +119,9 @@ public class MainActivity extends Activity {
   watchControls.update(PlaybackService.player,PlaybackService.live,PlaybackService.qualityLabel());
   if(shortQuality!=null&&shortTop.getVisibility()==View.VISIBLE)setIfChanged(shortQuality,PlaybackService.qualityLabel());
   if(resumed&&downloadsPage&&!watching&&tab==LIBRARY&&SystemClock.elapsedRealtime()-lastDownloadRefresh>=1000)refreshDownloads();
+  if(resumed&&settingsPage==null&&drawer==null&&searchOverlay==null&&commentSheet==null&&SystemClock.elapsedRealtime()-lastAvatarScan>=800){
+   lastAvatarScan=SystemClock.elapsedRealtime();loadVisibleAvatars();
+  }
   if(captions!=null){
    PlaybackBookmark active=PlaybackService.active();
    String shown=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
@@ -1236,7 +1244,9 @@ public class MainActivity extends Activity {
  private void followCard(LinearLayout dest,FollowFeed.Post post,List<InfoItem> reel){
   long days=Math.max(0,(System.currentTimeMillis()-post.published)/86400000L);
   String sub=post.channel+"  ·  "+(days==0?UiText.t(R.string.ui_today):days+UiText.t(R.string.ui_days_ago))+(post.shorts?UiText.t(R.string.ui_shorts_7f690):"");
-  addCard(dest,post.title,sub,post.art(),"",false,false,()->{
+  String ownerUrl="",photo="";
+  for(FollowStore.Channel ch:FollowStore.all(this))if(Objects.equals(ch.name,post.channel)){ownerUrl=ch.url();photo=ch.avatar;break;}
+  addFeedCard(dest,post.title,post.channel,sub,post.art(),photo,ownerUrl,"",()->{
    if(post.shorts)for(int i=0;i<reel.size();i++)if(sameVideo(reel.get(i).getUrl(),post.url())){open(post.url(),false,reel,i);return;}
    open(post.url(),false,null,-1);
   });
@@ -1882,13 +1892,116 @@ public class MainActivity extends Activity {
    StreamInfoItem s=video?(StreamInfoItem)item:null;
    String sub=video?(s.getUploaderName()==null?"":s.getUploaderName()):channel?UiText.t(R.string.ui_channel):UiText.t(R.string.ui_playlists);
    String duration=isLiveItem(item)?"LIVE":s!=null&&s.getDuration()>0?formatDuration(s.getDuration()):"";
-   View card=addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,()->{
+   Runnable click=()->{
     if(video){
      if(longCandidate(item))openFromLongList(dest,item.getUrl(),audio);
      else open(item.getUrl(),audio,null,-1);
     }else openCollection(item.getUrl(),item.getName(),playlist);
-   });
+   };
+   View card=video&&!audio?addFeedVideo(dest,s,duration,click):addCard(dest,item.getName(),sub,thumb(item.getThumbnails()),duration,big&&video,false,click);
    if(longCandidate(item))card.setTag(new LongEntry(item.getUrl(),audio));
+  }
+ }
+ /** Rows retain their child cards on fold/unfold, preserving pagination and playback queues. */
+ private final class VideoPair extends LinearLayout {
+  private int columns;
+  VideoPair(){super(MainActivity.this);setGravity(Gravity.TOP);setPadding(dp(7),0,dp(7),0);}
+  @Override protected void onMeasure(int w,int h){
+   int next=FeedLayout.columns(Math.round(View.MeasureSpec.getSize(w)/getResources().getDisplayMetrics().density));
+   if(next!=columns){
+    columns=next;setOrientation(next==2?HORIZONTAL:VERTICAL);setWeightSum(next==2?2f:-1f);
+    for(int i=0;i<getChildCount();i++)configure(getChildAt(i));
+   }
+   super.onMeasure(w,h);
+  }
+  private void configure(View child){
+   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(columns==2?0:-1,-2,columns==2?1:0);
+   p.leftMargin=dp(5);p.rightMargin=dp(5);child.setLayoutParams(p);
+  }
+  void append(View card){addView(card);configure(card);}
+ }
+ private View addFeedVideo(LinearLayout dest,StreamInfoItem item,String duration,Runnable click){
+  String owner=Objects.toString(item.getUploaderName(),"");
+  String detail=owner;
+  if(item.getViewCount()>=0)detail+=(detail.isEmpty()?"":" · ")+WatchSocial.compact(item.getViewCount())+UiText.t(R.string.ui_views);
+  String date=item.getTextualUploadDate();
+  if(item.getUploadDate()!=null){
+   long days=java.time.temporal.ChronoUnit.DAYS.between(item.getUploadDate().offsetDateTime().toLocalDate(),java.time.LocalDate.now());
+   if(days>=0)date=days==0?UiText.t(R.string.ui_today):days<30?days+UiText.t(R.string.ui_days_ago):days<365?(days/30)+UiText.t(R.string.ui_months_ago):(days/365)+UiText.t(R.string.ui_years_ago);
+  }
+  if(date!=null&&!date.isBlank())detail+=(detail.isEmpty()?"":" · ")+date;
+  return addFeedCard(dest,item.getName(),owner,detail,thumb(item.getThumbnails()),thumb(item.getUploaderAvatars()),item.getUploaderUrl(),duration,click);
+ }
+ private View addFeedCard(LinearLayout dest,String title,String owner,String detail,String preview,String avatarUrl,String ownerUrl,String duration,Runnable click){
+  boolean compact=dest==related;
+  LinearLayout card=compact?row():column();card.setGravity(Gravity.TOP);card.setPadding(compact?dp(4):0,dp(6),compact?dp(4):0,dp(14));
+  FrameLayout picture=new FrameLayout(this){
+   @Override protected void onMeasure(int w,int h){
+    if(View.MeasureSpec.getMode(w)!=View.MeasureSpec.UNSPECIFIED)h=View.MeasureSpec.makeMeasureSpec(FeedLayout.thumbnailHeight(View.MeasureSpec.getSize(w)),View.MeasureSpec.EXACTLY);
+    super.onMeasure(w,h);
+   }
+  };
+  picture.setBackground(shape(panel,10));picture.setClipToOutline(true);
+  ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);picture.addView(image,new FrameLayout.LayoutParams(-1,-1));
+  if(!duration.isEmpty()){
+   TextView length=label(duration,12,Color.WHITE);length.setGravity(Gravity.CENTER);length.setPadding(dp(5),0,dp(5),0);length.setBackground(shape("LIVE".equals(duration)?0xffdb2132:0xe6000000,5));
+   FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(-2,dp(21),Gravity.BOTTOM|Gravity.RIGHT);at.setMargins(0,0,dp(6),dp(6));picture.addView(length,at);
+  }
+  card.addView(picture,new LinearLayout.LayoutParams(compact?dp(136):-1,-2));
+  LinearLayout meta=row();meta.setGravity(Gravity.TOP);meta.setPadding(dp(compact?10:2),dp(compact?0:10),dp(2),0);
+  card.addView(meta,compact?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+  FrameLayout faceBox=new FrameLayout(this);faceBox.setBackground(shape(0xff343434,20));faceBox.setClipToOutline(true);
+  String initial=Objects.toString(owner,"").trim();initial=initial.isEmpty()?"?":new String(Character.toChars(initial.codePointAt(0)));
+  TextView placeholder=label(initial,15,ink);placeholder.setGravity(Gravity.CENTER);faceBox.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
+  ImageView face=new ImageView(this);face.setScaleType(ImageView.ScaleType.CENTER_CROP);faceBox.addView(face,new FrameLayout.LayoutParams(-1,-1));
+  LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(compact?28:36),dp(compact?28:36));fp.rightMargin=dp(compact?7:10);meta.addView(faceBox,fp);
+  if(avatarUrl!=null&&!avatarUrl.isBlank())loadThumbnail(face,avatarUrl);
+  else if(ownerUrl!=null&&!ownerUrl.isBlank()){
+   var profile=creatorCache.get(ownerUrl);
+   String cached=profile==null?avatarUrls.get(ownerUrl):thumb(profile.getAvatars());
+   if(cached!=null&&!cached.isBlank())loadThumbnail(face,cached);
+   else if(cached==null)missingAvatars.put(face,ownerUrl);
+  }
+  if(ownerUrl!=null&&!ownerUrl.isBlank()){faceBox.setContentDescription(owner);faceBox.setOnClickListener(v->openChannel(ownerUrl,owner));}
+  LinearLayout words=column();meta.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+  TextView name=label(title,compact?14:16,ink);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setMaxLines(compact?3:2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+  TextView datum=label(detail,12,muted);datum.setPadding(0,dp(5),0,0);datum.setMaxLines(2);datum.setEllipsize(TextUtils.TruncateAt.END);words.addView(datum);
+  card.setFocusable(true);setIconRipple(card,Color.TRANSPARENT,10);card.setOnClickListener(v->click.run());
+  // Keep related videos compact enough for the playback page, and pair other lists.
+  if(dest==related){dest.addView(card,new LinearLayout.LayoutParams(-1,-2));}
+  else{
+   View last=dest.getChildCount()==0?null:dest.getChildAt(dest.getChildCount()-1);
+   VideoPair pair=last instanceof VideoPair existing&&existing.getChildCount()<2?existing:new VideoPair();
+   if(pair.getParent()==null)dest.addView(pair,new LinearLayout.LayoutParams(-1,-2));
+   pair.append(card);
+  }
+  loadThumbnail(image,preview);return card;
+ }
+ private void loadVisibleAvatars(){
+  if(PlaybackPriority.urgent()||avatarLookups.size()>=1||missingAvatars.isEmpty())return;
+  Rect visible=new Rect();
+  for(var item:new ArrayList<>(missingAvatars.entrySet())){
+   ImageView face=item.getKey();String url=item.getValue();
+   if(face==null||!face.isAttachedToWindow()||!face.isShown()||!face.getGlobalVisibleRect(visible))continue;
+   String cached=avatarUrls.get(url);
+   if(cached!=null){missingAvatars.remove(face);if(!cached.isEmpty())loadThumbnail(face,cached);continue;}
+   if(!avatarLookups.add(url))continue;
+   avatarIO.execute(()->{
+    String photo="";
+    try{photo=thumb(getChannel(url).getAvatars());}catch(Exception ignored){}
+    final String result=photo;
+    ui.post(()->{
+     avatarLookups.remove(url);if(isDestroyed())return;
+     avatarUrls.put(url,result);
+     for(var pending:new ArrayList<>(missingAvatars.entrySet())){
+      ImageView view=pending.getKey();
+      if(view!=null&&url.equals(pending.getValue())){
+       missingAvatars.remove(view);if(view.isAttachedToWindow()&&!result.isEmpty())loadThumbnail(view,result);
+      }
+     }
+    });
+   });
+   break;
   }
  }
  private final class ShortsTiles {
@@ -2045,8 +2158,14 @@ public class MainActivity extends Activity {
    while(longQueue.size()>longIndex+1)longQueue.remove(longQueue.size()-1);
   }else clearLongQueue();
   int chosen=-1;
+  List<LongEntry> visibleEntries=new ArrayList<>();
   for(int i=0;i<list.getChildCount();i++){
-   if(!(list.getChildAt(i).getTag() instanceof LongEntry entry)||entry.audio()!=audio)continue;
+   View child=list.getChildAt(i);
+   if(child.getTag() instanceof LongEntry entry)visibleEntries.add(entry);
+   else if(child instanceof VideoPair pair)for(int j=0;j<pair.getChildCount();j++)if(pair.getChildAt(j).getTag() instanceof LongEntry entry)visibleEntries.add(entry);
+  }
+  for(LongEntry entry:visibleEntries){
+   if(entry.audio()!=audio)continue;
    if(list==related&&chosen<0&&!sameVideo(entry.url(),url))continue;
    if(!containsLong(entry.url()))longQueue.add(entry);
    if(sameVideo(entry.url(),url)){
@@ -3111,5 +3230,5 @@ public class MainActivity extends Activity {
   if(!m.find())return false;
   open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();downloadIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }

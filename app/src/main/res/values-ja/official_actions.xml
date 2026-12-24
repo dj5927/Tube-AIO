@@ -19,4 +19,6 @@
     <string name="auto_diag_submit">投稿ボタンを確認できませんでした。投稿していません。</string>
     <string name="auto_diag_result">結果未確認。再試行前に YouTube で確認してください。</string>
     <string name="auto_diag_interrupted">操作が中断されました。再試行前に YouTube で確認してください。</string>
+    <string name="auto_diag_returned">操作完了前に YouTube から戻りました。結果未確認。</string>
+    <string name="auto_diag_service">ユーザー補助サービスが中断されました。許可と YouTube を確認してください。</string>
 </resources>

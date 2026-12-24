@@ -19,4 +19,6 @@
     <string name="auto_diag_submit">无法确认评论发布按钮。未发布评论。</string>
     <string name="auto_diag_result">结果未确认。重试前请检查 YouTube。</string>
     <string name="auto_diag_interrupted">操作已中断。重试前请检查 YouTube。</string>
+    <string name="auto_diag_returned">操作完成前已离开 YouTube。结果未确认。</string>
+    <string name="auto_diag_service">无障碍服务已中断。请检查权限及 YouTube。</string>
 </resources>

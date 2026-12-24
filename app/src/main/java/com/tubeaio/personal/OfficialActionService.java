@@ -48,14 +48,14 @@ public final class OfficialActionService extends AccessibilityService {
   return true;
  }
  static void cancel(){OfficialActionService s=connected;if(s!=null&&s.request!=null){
-  lastResult=R.string.auto_diag_interrupted;
+  lastResult=s.request.reason==R.string.auto_diag_result?R.string.auto_diag_result:R.string.auto_diag_returned;
   android.util.Log.i("TubeOfficialAction","request canceled on return");
   s.clear();
  }}
  private void clear(){request=null;ui.removeCallbacks(tick);}
  @Override protected void onServiceConnected(){connected=this;}
- @Override public void onInterrupt(){if(request!=null){lastResult=R.string.auto_diag_interrupted;android.util.Log.i("TubeOfficialAction","service interrupted");}clear();}
- @Override public void onDestroy(){if(request!=null)lastResult=R.string.auto_diag_interrupted;clear();if(connected==this)connected=null;super.onDestroy();}
+ @Override public void onInterrupt(){if(request!=null){lastResult=request.reason==R.string.auto_diag_result?R.string.auto_diag_result:R.string.auto_diag_service;android.util.Log.i("TubeOfficialAction","service interrupted");}clear();}
+ @Override public void onDestroy(){if(request!=null)lastResult=request.reason==R.string.auto_diag_result?R.string.auto_diag_result:R.string.auto_diag_service;clear();if(connected==this)connected=null;super.onDestroy();}
  @Override public void onAccessibilityEvent(AccessibilityEvent e){
   if(request==null||e==null||!YOUTUBE.contentEquals(Objects.toString(e.getPackageName(),"")))return;
   // Keep the polling deadline independent of the stream of window events.
@@ -73,7 +73,12 @@ public final class OfficialActionService extends AccessibilityService {
    AccessibilityNodeInfo active=getRootInActiveWindow();
    if(active!=null&&!YOUTUBE.contentEquals(Objects.toString(active.getPackageName(),""))){
     if(r.awaySince==0)r.awaySince=now;
-    if(now-r.awaySince>=1800){finish(R.string.auto_diag_interrupted,false);return;}
+    // Notification and keyboard overlays may temporarily own focus. Never
+    // operate behind them; wait within the original request deadline.
+    String pkg=Objects.toString(active.getPackageName(),"");
+    if(!"com.android.systemui".equals(pkg)&&now-r.awaySince>=1800){
+     finish(r.reason==R.string.auto_diag_result?R.string.auto_diag_result:R.string.auto_diag_returned,false);return;
+    }
    }
   }
   if(request==r)ui.postDelayed(this,150);

@@ -19,4 +19,6 @@
     <string name="auto_diag_submit">Could not confirm the comment submit button. No comment submitted.</string>
     <string name="auto_diag_result">Result not confirmed. Check YouTube before retrying.</string>
     <string name="auto_diag_interrupted">The YouTube action was interrupted. Check YouTube before retrying.</string>
+    <string name="auto_diag_returned">Returned from YouTube before the action completed. No result confirmed.</string>
+    <string name="auto_diag_service">Accessibility service was interrupted. Check its permission and YouTube.</string>
 </resources>
