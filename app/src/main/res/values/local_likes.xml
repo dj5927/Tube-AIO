@@ -1,0 +1,8 @@
+<resources>
+ <string name="local_likes_title">Liked videos</string>
+ <string name="local_likes_empty">No liked videos yet</string>
+ <string name="local_like">Like in Tube AIO</string>
+ <string name="local_unlike">Remove local like</string>
+ <string name="local_liked">Saved to liked videos</string>
+ <string name="local_unliked">Removed from liked videos</string>
+</resources>

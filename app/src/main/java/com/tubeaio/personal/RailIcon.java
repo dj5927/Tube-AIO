@@ -6,15 +6,17 @@ import android.graphics.drawable.Drawable;
 final class RailIcon extends Drawable {
  static final int HEART=0, COMMENT=1, MORE=2, SHARE=3;
  private final int kind;
+ private final int color;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
- RailIcon(int kind){this.kind=kind;}
+ RailIcon(int kind){this(kind,Color.WHITE);}
+ RailIcon(int kind,int color){this.kind=kind;this.color=color;}
  @Override public void draw(Canvas canvas){
   Rect b=getBounds();int save=canvas.save();
   canvas.translate(b.left,b.top);canvas.scale(b.width()/24f,b.height()/24f);
   paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
   paint.setColor(0x76000000);paint.setStrokeWidth(kind==COMMENT||kind==SHARE?3.6f:1.7f);
   canvas.save();canvas.translate(.14f,.7f);drawShape(canvas);canvas.restore();
-  paint.setColor(Color.WHITE);paint.setStrokeWidth(1.8f);drawShape(canvas);
+  paint.setColor(color);paint.setStrokeWidth(1.8f);drawShape(canvas);
   canvas.restoreToCount(save);
  }
  private void drawShape(Canvas canvas){

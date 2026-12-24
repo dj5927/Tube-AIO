@@ -1,0 +1,8 @@
+<resources>
+ <string name="local_likes_title">高評価した動画</string>
+ <string name="local_likes_empty">高評価した動画はありません</string>
+ <string name="local_like">Tube AIO で高評価</string>
+ <string name="local_unlike">高評価を取り消す</string>
+ <string name="local_liked">高評価した動画に保存しました</string>
+ <string name="local_unliked">高評価を取り消しました</string>
+</resources>

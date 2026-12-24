@@ -1,0 +1,8 @@
+<resources>
+ <string name="local_likes_title">喜欢的视频</string>
+ <string name="local_likes_empty">暂无喜欢的视频</string>
+ <string name="local_like">在 Tube AIO 中点赞</string>
+ <string name="local_unlike">取消本地点赞</string>
+ <string name="local_liked">已保存到喜欢的视频</string>
+ <string name="local_unliked">已取消本地点赞</string>
+</resources>

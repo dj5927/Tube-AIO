@@ -129,7 +129,7 @@ final class WatchSocial {
   }
   return match==null?"":match.getUrl();
  }
- static View comments(Activity activity,FrameLayout host,Executor jobs,String url,int height,Runnable close,java.util.function.BiConsumer<ImageView,String> photos,Runnable compose){
+ static View comments(Activity activity,FrameLayout host,Executor jobs,String url,int height,Runnable close,java.util.function.BiConsumer<ImageView,String> photos){
   LinearLayout root=stack(activity);
   root.setBackground(PanelUi.sheet(activity));root.setClipToOutline(true);root.setElevation(dp(activity,14));
   root.setClickable(true);
@@ -152,8 +152,6 @@ final class WatchSocial {
   });
   TextView state=text(activity,UiText.t(R.string.ui_loading_comments),14,0xffbdbdbd);
   root.addView(state);
-  Button write=PanelUi.chip(activity);write.setText(UiText.t(R.string.handoff_comment));write.setVisibility(View.GONE);
-  write.setOnClickListener(v->compose.run());root.addView(write,new LinearLayout.LayoutParams(-1,-2));
   Switch autoTranslate=new Switch(activity);
   autoTranslate.setText(UiText.t(R.string.ui_auto_translate)+" · "+CommentTranslation.targetName(activity));
   autoTranslate.setTextColor(Color.WHITE);
@@ -182,7 +180,6 @@ final class WatchSocial {
        if(!active())return;
        source=data;
        if(data.isCommentsDisabled()){state.setText(UiText.t(R.string.ui_comments_are_disabled_for_this_video));return;}
-       write.setVisibility(View.VISIBLE);
        int n=data.getCommentsCount();
        state.setText(n>=0?UiText.t(R.string.ui_comments)+count(n)+UiText.t(R.string.ui_items_712bf):data.getRelatedItems().isEmpty()?UiText.t(R.string.ui_no_comments_to_display):UiText.t(R.string.ui_public_comments));
        append(data.getRelatedItems(),data.getNextPage(),rows,true);

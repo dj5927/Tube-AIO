@@ -7,11 +7,4 @@
     <string name="hdr_tracks">提供 HDR トラック</string>
     <string name="hdr_usable">端末対応 HDR トラック</string>
     <string name="hdr_max">元の最大解像度</string>
-    <string name="handoff_like">YouTube で高評価</string>
-    <string name="handoff_comment">コメントを書く</string>
-    <string name="handoff_comment_hint">下書きをコピーします。YouTube で貼り付けて投稿してください。</string>
-    <string name="handoff_copy_open">コピーして YouTube を開く</string>
-    <string name="handoff_like_hint">YouTube で高評価を押して戻ってください。</string>
-    <string name="handoff_paste_hint">YouTube で貼り付けて投稿し、戻ってください。</string>
-    <string name="handoff_unavailable">公式 YouTube アプリを開けません。</string>
 </resources>

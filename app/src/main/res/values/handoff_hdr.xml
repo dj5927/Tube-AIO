@@ -7,11 +7,4 @@
     <string name="hdr_tracks">HDR streams provided</string>
     <string name="hdr_usable">HDR streams supported by device</string>
     <string name="hdr_max">Highest source resolution</string>
-    <string name="handoff_like">Like on YouTube</string>
-    <string name="handoff_comment">Write comment</string>
-    <string name="handoff_comment_hint">Your draft will be copied to the clipboard. Paste and submit it in YouTube.</string>
-    <string name="handoff_copy_open">Copy and open YouTube</string>
-    <string name="handoff_like_hint">Tap Like in YouTube, then return with Back.</string>
-    <string name="handoff_paste_hint">Paste and post the comment in YouTube, then return with Back.</string>
-    <string name="handoff_unavailable">Official YouTube app is unavailable.</string>
 </resources>

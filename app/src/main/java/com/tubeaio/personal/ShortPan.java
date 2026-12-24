@@ -40,6 +40,10 @@ final class ShortPan {
  }
  private int dp(int n){return Math.round(n*host.getResources().getDisplayMetrics().density);}
  boolean isSettling(){return settling;}
+ void showInitial(java.util.function.BiConsumer<ImageView,TextView> bind){
+  cover.hide();cover.art.setImageDrawable(null);bind.accept(cover.art,cover.label);
+  cover.box.setVisibility(View.VISIBLE);cover.box.bringToFront();controls.bringToFront();
+ }
  void begin(int delta){
   if(settling)return;
   direction=delta;

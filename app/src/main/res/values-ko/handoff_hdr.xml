@@ -7,11 +7,4 @@
     <string name="hdr_tracks">제공 HDR 트랙</string>
     <string name="hdr_usable">기기 지원 HDR 트랙</string>
     <string name="hdr_max">원본 최대 해상도</string>
-    <string name="handoff_like">YouTube에서 좋아요</string>
-    <string name="handoff_comment">댓글 작성</string>
-    <string name="handoff_comment_hint">작성한 댓글을 복사합니다. YouTube에서 붙여넣고 등록하세요.</string>
-    <string name="handoff_copy_open">복사하고 YouTube 열기</string>
-    <string name="handoff_like_hint">YouTube에서 좋아요를 누르고 뒤로 가기로 돌아오세요.</string>
-    <string name="handoff_paste_hint">YouTube에서 댓글을 붙여넣고 등록한 뒤 돌아오세요.</string>
-    <string name="handoff_unavailable">공식 YouTube 앱을 열 수 없어요.</string>
 </resources>

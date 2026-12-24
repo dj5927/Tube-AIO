@@ -1,0 +1,8 @@
+<resources>
+ <string name="local_likes_title">좋아요한 영상</string>
+ <string name="local_likes_empty">좋아요한 영상이 아직 없어요</string>
+ <string name="local_like">Tube AIO에서 좋아요</string>
+ <string name="local_unlike">좋아요 취소</string>
+ <string name="local_liked">좋아요한 영상에 저장했어요</string>
+ <string name="local_unliked">좋아요를 취소했어요</string>
+</resources>
