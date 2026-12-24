@@ -150,6 +150,13 @@ final class WatchSocial {
   });
   TextView state=text(activity,"댓글 불러오는 중…",14,0xffbdbdbd);
   root.addView(state);
+  Switch autoTranslate=new Switch(activity);
+  autoTranslate.setText("한국어 자동 번역");
+  autoTranslate.setTextColor(Color.WHITE);
+  autoTranslate.setTextSize(14);
+  autoTranslate.setPadding(0,dp(activity,5),0,dp(activity,5));
+  root.addView(autoTranslate,new LinearLayout.LayoutParams(-1,-2));
+  CommentTranslationPanel translation=new CommentTranslationPanel(activity,root,autoTranslate);
   ScrollView scroll=new ScrollView(activity);
   root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout rows=stack(activity);scroll.addView(rows);
@@ -207,7 +214,12 @@ final class WatchSocial {
      LinearLayout line=stack(activity);item.addView(line,new LinearLayout.LayoutParams(0,-2,1));
      String timestamp=entry.getTextualUploadDate();
      TextView by=text(activity,author+(timestamp==null||timestamp.isEmpty()?"":"  ·  "+timestamp),13,0xffbdbdbd);
-     line.addView(by);line.addView(text(activity,plain(entry.getCommentText()),15,Color.WHITE));
+     line.addView(by);
+     String original=plain(entry.getCommentText());
+     TextView content=text(activity,original,15,Color.WHITE);line.addView(content);
+     TextView translate=text(activity,"한국어 번역",12,0xffa9cbff);
+     translate.setPadding(0,dp(activity,5),0,dp(activity,5));line.addView(translate);
+     translation.add(content,translate,original);
      LinearLayout actions=new LinearLayout(activity);actions.setGravity(Gravity.CENTER_VERTICAL);
      String likes=entry.getLikeCount()>=0?"♡  "+count(entry.getLikeCount()):"";
      if(entry.isHeartedByUploader())likes+=(likes.isEmpty()?"":"  ·  ")+"크리에이터 하트";

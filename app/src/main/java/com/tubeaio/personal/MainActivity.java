@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
  private TextView status,now,watchStatus,byline,stats,fullTitle,fullChannel,fullLikes,musicQuality;
  private Button watchFollow,shortFollow; private String playingFollowId; private boolean followFeedDirty; private MiniPlayer mini; private FrameLayout mainContent; private ImageView creatorAvatar,shortAvatar; private final LruCache<String,org.schabi.newpipe.extractor.channel.ChannelInfo> creatorCache=new LruCache<>(12); private boolean channelOpen; private String channelShortOwner; private final LruCache<String,Long> subscriberCache=new LruCache<>(24);
  private EditText query;
+ private SearchOverlay searchOverlay;
  private View settingsPage;
  private boolean shortRepeat,shortEndPending;
  private static final String[] SHORT_END={"자동 반복 재생","자동으로 다음 영상"};
@@ -156,10 +157,7 @@ public class MainActivity extends Activity {
   header.addView(topIcon(NavIcon.MENU,"둘러보기",this::explore),new LinearLayout.LayoutParams(dp(48),dp(48)));
   TextView brand=label("Tube AIO",22,ink);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(dp(5),0,0,0);
   brand.setGravity(Gravity.CENTER_VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(0,dp(52),1));
-  header.addView(topIcon(NavIcon.SEARCH,"검색",()->{
-   if(watching)displayWatch(false);if(tab==LIBRARY)selectTab(HOME);
-   query.requestFocus();getSystemService(InputMethodManager.class).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);
-  }),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  header.addView(topIcon(NavIcon.SEARCH,"검색",this::openSearch),new LinearLayout.LayoutParams(dp(48),dp(48)));
   header.addView(topIcon(NavIcon.FOLLOWS,"구독 영상 모아보기",this::openFollows),new LinearLayout.LayoutParams(dp(48),dp(48)));
   root.addView(header);
   searchBar=row();searchBar.setPadding(dp(12),0,dp(12),dp(3));
@@ -168,6 +166,7 @@ public class MainActivity extends Activity {
   query.setHint("YouTube 검색");query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
   query.setBackground(shape(panel,20));query.setPadding(dp(15),0,dp(15),0);
   searchBar.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));button(searchBar,"이동",this::submitSearch,false);
+  query.setFocusable(false);query.setCursorVisible(false);query.setOnClickListener(v->openSearch());
   query.setOnEditorActionListener((v,a,e)->{if(a==EditorInfo.IME_ACTION_SEARCH||(e!=null&&e.getKeyCode()==KeyEvent.KEYCODE_ENTER&&e.getAction()==KeyEvent.ACTION_UP)){submitSearch();return true;}return false;});
   root.addView(searchBar);
 
@@ -198,7 +197,7 @@ public class MainActivity extends Activity {
   view.setUseController(false);view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
   view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
   videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
-  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback);
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch);
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
@@ -372,7 +371,7 @@ public class MainActivity extends Activity {
   if(wasWatching&&results.getChildCount()==0)selectTab(HOME);else displayWatch(false);
   mini.setVisibility(View.GONE);
  }
- private void hideKeyboard(){getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
+ private void hideKeyboard(){if(searchOverlay!=null)return;getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
  private void displayWatch(boolean yes){
   if(yes&&!watching)feedY=scroll.getScrollY();
   watching=yes;
@@ -445,12 +444,7 @@ public class MainActivity extends Activity {
   TextView name=label("Shorts",21,ink);name.setTypeface(null,Typeface.BOLD);
   name.setPadding(dp(7),0,0,0);
   shortTop.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-  shortAction(NavIcon.SEARCH,"검색",()->{
-  pauseAndShowList();
-  if(tab==LIBRARY||channelOpen||browsingLive||browsingHype||browsingFollows)selectTab(HOME);
-  query.requestFocus();
-  query.post(()->{if(!watching&&query.hasFocus())getSystemService(InputMethodManager.class).showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);});
-  });
+  shortAction(NavIcon.SEARCH,"검색",this::openSearch);
   shortAction(NavIcon.MORE,"동영상 옵션",this::showVideoOptions);
   shortSignal=new FrameLayout(this);
   shortSignal.setBackground(shape(0xa6000000,32));shortSignal.setForegroundGravity(Gravity.FILL);
@@ -597,7 +591,7 @@ public class MainActivity extends Activity {
   PanelUi.menu(this,"영상 옵션",labels.toArray(new String[0]),-1,n->actions.get(n).run(),this::restorePlaybackBars);
  }
  private boolean unobstructedFullscreen(){
-  return watching&&full&&!isInPictureInPictureMode()&&settingsPage==null&&commentSheet==null;
+  return watching&&full&&!isInPictureInPictureMode()&&settingsPage==null&&commentSheet==null&&searchOverlay==null;
  }
  private boolean hideNavigation(){return unobstructedFullscreen()&&!shortPlayback&&!musicContext;}
  private void restorePlaybackBars(){
@@ -1259,6 +1253,12 @@ public class MainActivity extends Activity {
   settingsSection(body,"뮤직");
   settingsRow(body,"음질","자동 최고 · 재생 화면에 현재 음질 표시",null);
   settingsSection(body,"데이터");
+  final TextView[] translation={null};
+  translation[0]=settingsRow(body,"댓글 자동 번역",CommentTranslation.enabled(this)?"켜짐 · Nano 우선 / ML Kit 대체":"꺼짐",()->{
+   boolean next=!CommentTranslation.enabled(this);
+   CommentTranslation.setEnabled(this,next);
+   translation[0].setText(next?"켜짐 · Nano 우선 / ML Kit 대체":"꺼짐");
+  });
   settingsRow(body,"시청 기록 지우기","다운로드한 파일은 그대로 유지",()->PanelUi.show(this,
    new AlertDialog.Builder(this).setTitle("시청 기록 지우기").setMessage("이 앱의 시청 기록만 지울까?")
     .setNegativeButton("취소",null).setPositiveButton("지우기",(d,w)->{
@@ -1370,12 +1370,32 @@ public class MainActivity extends Activity {
  }
  private static boolean isShort(InfoItem item){return item instanceof StreamInfoItem&&(((StreamInfoItem)item).isShortFormContent()||(item.getUrl()!=null&&item.getUrl().contains("/shorts/")));}
  private void submitSearch(){
+  if(query.getText().toString().trim().isEmpty()){openSearch();return;}
   String value=query.getText().toString().trim();
   if(value.isEmpty())return;
   hideKeyboard();
   if(value.startsWith("https://")){open(value,tab==MUSIC,null,-1);return;}
   if(browsingLive){openLive(value);return;}
   listSearch(value,"all",false,false);
+ }
+ private void openSearch(){
+  if(searchOverlay!=null||isInPictureInPictureMode())return;
+  boolean shorts=watching&&shortPlayback||tab==SHORTS;
+  boolean music=!shorts&&(watching?musicContext:tab==MUSIC);
+  String hint=shorts?"쇼츠 검색":music?"음악 검색":"YouTube 검색";
+  String initial=watching?"":query.getText().toString();
+  searchOverlay=new SearchOverlay(this,initial,hint,term->{
+   closeSearch();
+   if(watching||tab==LIBRARY){tab=shorts?SHORTS:music?MUSIC:HOME;refreshNav();}
+   query.setText(term);submitSearch();
+  },this::closeSearch);
+  scene.addView(searchOverlay,new FrameLayout.LayoutParams(-1,-1));
+  restorePlaybackBars();searchOverlay.focus();
+ }
+ private void closeSearch(){
+  if(searchOverlay==null)return;
+  SearchOverlay old=searchOverlay;searchOverlay=null;old.dispose();scene.removeView(old);
+  restorePlaybackBars();
  }
  private void listSearch(String term,String filter,boolean topic,boolean ignored){
   recordInterest(term);
@@ -2508,6 +2528,7 @@ public class MainActivity extends Activity {
   return feedPull.ownsGesture();
  }
  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+  if(searchOverlay!=null)return super.dispatchTouchEvent(e);
   markPagingSwipe(e);
   if(handleFeedPull(e))return true;
   if(settingsPage!=null)return super.dispatchTouchEvent(e);
@@ -2855,6 +2876,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onPictureInPictureModeChanged(boolean in,Configuration c){super.onPictureInPictureModeChanged(in,c);displayWatch(true);}
  @Override public void onBackPressed(){
+  if(searchOverlay!=null){closeSearch();return;}
   if(settingsPage!=null){closeSettings();return;}
   if(closeComments(true))return;
   if(drawer!=null){closeDrawer();return;}
@@ -2879,5 +2901,5 @@ public class MainActivity extends Activity {
   if(!m.find())return false;
   open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);io.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();super.onDestroy();}
 }
