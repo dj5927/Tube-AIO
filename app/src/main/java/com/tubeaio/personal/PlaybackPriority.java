@@ -10,11 +10,19 @@ final class PlaybackPriority {
   boolean changed=needsData&&!urgent;urgent=needsData;
   if(changed)PlayerBytes.cancel();
  }
- static void beforeDownloadRead()throws java.io.InterruptedIOException{
-  if(!urgent)return;
-  // Limit contention while the current video is short of data. Bound every
-  // wait so a transfer is not held indefinitely and can respond to cancellation.
-  try{for(int i=0;i<5&&urgent;i++)Thread.sleep(200);}
-  catch(InterruptedException e){Thread.currentThread().interrupt();throw new java.io.InterruptedIOException();}
+ /** Throttle actual transferred bytes, not the number of socket reads. */
+ static final class DownloadPacer {
+  private long bytes,started;
+  void received(int count)throws java.io.InterruptedIOException{
+   if(!urgent){bytes=0;started=0;return;}
+   long now=android.os.SystemClock.elapsedRealtime();
+   if(started==0){started=now;bytes=0;}
+   bytes+=count;
+   long delay=bytes*1000/524288-(now-started);
+   try{
+    while(delay>0&&urgent){long wait=Math.min(100,delay);Thread.sleep(wait);delay-=wait;}
+   }catch(InterruptedException e){Thread.currentThread().interrupt();throw new java.io.InterruptedIOException();}
+   if(now-started>2000||!urgent){bytes=0;started=0;}
+  }
  }
 }

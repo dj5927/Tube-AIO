@@ -41,6 +41,7 @@ public final class DownloadService extends Service {
    case DownloadJobs.QUEUED -> R.string.dl_waiting;
    case DownloadJobs.VIDEO -> R.string.dl_video;
    case DownloadJobs.AUDIO -> R.string.dl_audio;
+   case DownloadJobs.PAIR -> R.string.dl_pair;
    case DownloadJobs.MUX -> R.string.dl_merging;
    case DownloadJobs.SAVING -> R.string.dl_saving;
    case DownloadJobs.FALLBACK -> R.string.dl_fallback;

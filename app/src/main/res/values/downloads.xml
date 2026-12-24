@@ -9,4 +9,8 @@
     <string name="dl_fallback">Downloading combined video</string>
     <string name="dl_paused">Paused · waiting for network</string>
     <string name="dl_started_background">Download started in background. See Library → Downloads.</string>
+    <string name="dl_pair">Downloading video and audio</string>
+    <string name="dl_quality">Download quality</string>
+    <string name="dl_recommended">Recommended</string>
+    <string name="dl_approx">Approx.</string>
 </resources>

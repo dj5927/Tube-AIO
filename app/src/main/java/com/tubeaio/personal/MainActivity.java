@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
  private static String[] shortEndLabels(){return new String[]{UiText.t(R.string.ui_repeat_automatically),UiText.t(R.string.ui_automatically_play_next)};}
  private FrameLayout scene,videoFrame,fullOverlay; private View commentSheet; private int sheetHeight; private Button shortComments; private TextView longComments,likePill,commentCount,commentPreview; private ImageView commentPreviewAvatar; private Future<?> commentCountJob; private final ExecutorService counts=Executors.newSingleThreadExecutor(); private LinearLayout shortTop; private FrameLayout shortSignal; private ShortScrubber shortProgress;
  private PlayerView view; private WatchControls watchControls; private CaptionController captions;
- private int tab=HOME,selected,shortIndex=-1,feedY;
+ private int tab=HOME,selected,shortIndex=-1,feedY,qualityOverride=-1;
  private boolean watching,full,shortPlayback,playingMusic,musicContext,changedPlayback; private Button audioSwitch, watchDownload;
  private long request=0, series=0;
  private String currentUrl;
@@ -105,7 +105,8 @@ public class MainActivity extends Activity {
  }
  private final Runnable monitor=new Runnable(){public void run(){
   setObservedPlayer(PlaybackService.player);
-  watchControls.update(PlaybackService.player,PlaybackService.live,PlaybackService.height);
+  watchControls.update(PlaybackService.player,PlaybackService.live,PlaybackService.qualityLabel());
+  if(shortQuality!=null&&shortTop.getVisibility()==View.VISIBLE)setIfChanged(shortQuality,PlaybackService.qualityLabel());
   if(resumed&&downloadsPage&&!watching&&tab==LIBRARY&&SystemClock.elapsedRealtime()-lastDownloadRefresh>=1000)refreshDownloads();
   if(captions!=null){
    PlaybackBookmark active=PlaybackService.active();
@@ -210,7 +211,7 @@ public class MainActivity extends Activity {
   view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
   videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
   captions=new CaptionController(this,videoFrame);
-  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch,this::showCaptions);
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch,this::showCaptions,this::showVideoQuality);
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
@@ -282,7 +283,7 @@ public class MainActivity extends Activity {
  private Button button(LinearLayout parent,String text,Runnable r,boolean equal){
   Button b=new Button(this);b.setText(text);b.setTextColor(ink);b.setTextSize(14);b.setAllCaps(false);
   b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(11),0,dp(11),0);
-  b.setBackground(shape(equal?0xff161616:panel, equal?0:18));b.setOnClickListener(v->r.run());
+  b.setStateListAnimator(null);setIconRipple(b,equal?0xff161616:panel,equal?0:12);b.setOnClickListener(v->r.run());
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(equal?0:-2,dp(equal?55:38),equal?1:0);
   if(!equal)lp.setMargins(dp(4),dp(3),dp(4),dp(3));parent.addView(b,lp);return b;
  }
@@ -303,7 +304,7 @@ public class MainActivity extends Activity {
   b.setGravity(Gravity.CENTER);b.setTextSize(13);b.setTextColor(ink);b.setSingleLine(true);
   b.setPadding(dp(12),0,dp(12),0);b.setCompoundDrawablePadding(dp(6));
   NavIcon icon=new NavIcon(kind,ink);icon.setBounds(0,0,dp(18),dp(18));b.setCompoundDrawables(icon,null,null,null);
-  b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));setIconRipple(b,0xff27262c,23);
+  b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));setIconRipple(b,0xff292929,21);
  }
  private Button watchAction(LinearLayout bar,String title,int kind,Runnable action){
   Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);
@@ -311,7 +312,7 @@ public class MainActivity extends Activity {
   b.setOnClickListener(v->action.run());bar.addView(b,pillSize());return b;
  }
  private void makeCommentCard(){
-  LinearLayout card=column();card.setPadding(dp(13),dp(10),dp(13),dp(10));setIconRipple(card,0xff222126,15);
+  LinearLayout card=column();card.setPadding(dp(13),dp(10),dp(13),dp(10));setIconRipple(card,0xff222222,15);
   card.setFocusable(true);card.setOnClickListener(v->showComments());watchTools.addView(card,new LinearLayout.LayoutParams(-1,-2));
   LinearLayout top=row();card.addView(top);longComments=label(UiText.t(R.string.ui_comments_3ae2d),15,ink);longComments.setTypeface(null,Typeface.BOLD);top.addView(longComments);
   commentCount=label("",13,muted);commentCount.setPadding(dp(7),0,0,0);top.addView(commentCount,new LinearLayout.LayoutParams(0,-2,1));
@@ -448,6 +449,7 @@ public class MainActivity extends Activity {
  }
  private final Runnable fadeShortSignal=()->shortSignal.animate().alpha(0).setDuration(180)
      .withEndAction(()->shortSignal.setVisibility(View.INVISIBLE)).start();
+ private TextView shortQuality;
  private void makeShortTop(){
   shortTop=row();shortTop.setPadding(dp(4),0,dp(4),0);
   shortTop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xcf000000,0x26000000}));
@@ -457,6 +459,8 @@ public class MainActivity extends Activity {
   TextView name=label("Shorts",21,ink);name.setTypeface(null,Typeface.BOLD);
   name.setPadding(dp(7),0,0,0);
   shortTop.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+  shortQuality=label("",11,ink);shortQuality.setSingleLine(true);shortQuality.setOnClickListener(v->showVideoQuality());
+  shortTop.addView(shortQuality,new LinearLayout.LayoutParams(-2,-2));
   shortAction(NavIcon.SEARCH,UiText.t(R.string.ui_search),this::openSearch);
   shortAction(NavIcon.CAPTIONS,UiText.t(R.string.cc_title),this::showCaptions);
   shortAction(NavIcon.MORE,UiText.t(R.string.ui_video_options_3d6a9),this::showVideoOptions);
@@ -596,6 +600,7 @@ public class MainActivity extends Activity {
   List<String> labels=new ArrayList<>();
   List<Runnable> actions=new ArrayList<>();
   labels.add(UiText.t(R.string.ui_download));actions.add(this::download);
+  if(!isLive(current)){labels.add(UiText.t(R.string.playback_quality));actions.add(this::showVideoQuality);}
   labels.add(UiText.t(R.string.cc_title));actions.add(this::showCaptions);
   if(!isLive(current)&&AudioTracks.choices(current).size()>1){
    labels.add(UiText.t(R.string.ui_audio_tracks));actions.add(this::showAudioOptions);
@@ -607,6 +612,21 @@ public class MainActivity extends Activity {
  }
  private void showCaptions(){
   if(captions!=null)captions.showOptions(this::restorePlaybackBars);
+ }
+ private void showVideoQuality(){
+  if(current==null||isLive(current)||playingMusic)return;
+  List<String> labels=new ArrayList<>(Arrays.asList(VideoModes.labels()));
+  List<Integer> values=new ArrayList<>(Arrays.asList(VideoModes.HIGHEST,VideoModes.ADAPTIVE));
+  for(var entry:VideoModes.available(current).descendingMap().entrySet()){
+   int h=entry.getKey();values.add(h);
+   labels.add((h==2160?"2160p · 4K":h==4320?"4320p · 8K":h+"p")+(VideoCapabilities.hdrHint(entry.getValue())?" HDR":""));
+  }
+  long ticket=series;int check=values.indexOf(qualityOverride<0?selected:qualityOverride);
+  PanelUi.menu(this,UiText.t(R.string.playback_quality),labels.toArray(new String[0]),check,n->{
+   if(ticket!=series||current==null||!watching)return;
+   int next=values.get(n);if(next==(qualityOverride<0?selected:qualityOverride))return;
+   qualityOverride=next;startCurrent(true);
+  },this::restorePlaybackBars);
  }
  private boolean unobstructedFullscreen(){
   return watching&&full&&!isInPictureInPictureMode()&&settingsPage==null&&commentSheet==null&&searchOverlay==null;
@@ -1014,7 +1034,7 @@ public class MainActivity extends Activity {
   cover.setBackgroundColor(0x92000000);cover.setElevation(dp(18));cover.setOnClickListener(v->closeDrawer());
   int width=Math.min(312,getResources().getConfiguration().screenWidthDp*80/100);
   LinearLayout panelView=column();panelView.setOnClickListener(v->{});
-  GradientDrawable backdrop=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff201f26,0xff17171c});
+  GradientDrawable backdrop=new GradientDrawable();backdrop.setColor(0xff1b1b1b);
   float radius=dp(23);backdrop.setCornerRadii(new float[]{0,0,radius,radius,radius,radius,0,0});
   panelView.setBackground(backdrop);panelView.setClipToOutline(true);
   cover.addView(panelView,new FrameLayout.LayoutParams(dp(width),-1,Gravity.START));
@@ -1041,7 +1061,7 @@ public class MainActivity extends Activity {
   drawerGroup(links,UiText.t(R.string.ui_library));
   drawerLink(links,NavIcon.HISTORY,UiText.t(R.string.ui_watch_history),false,()->selectTab(LIBRARY));
   drawerLink(links,NavIcon.DOWNLOAD,UiText.t(R.string.ui_download),false,()->{selectTab(LIBRARY);library(true);});
-  View divider=new View(this);divider.setBackgroundColor(0xff37343e);
+  View divider=new View(this);divider.setBackgroundColor(0xff333333);
   panelView.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
   LinearLayout footer=row();footer.setPadding(dp(4),dp(5),0,0);panelView.addView(footer);
   footer.addView(topIcon(NavIcon.SETTINGS,UiText.t(R.string.ui_settings),()->{closeDrawer();openSettings();}),
@@ -1050,16 +1070,16 @@ public class MainActivity extends Activity {
   panelView.setTranslationX(-dp(width));panelView.animate().translationX(0).setDuration(190).start();
  }
  private void drawerGroup(LinearLayout links,String name){
-  TextView caption=label(name,12,0xffbcb7c7);caption.setTypeface(null,Typeface.BOLD);
+  TextView caption=label(name,12,0xffbdbdbd);caption.setTypeface(null,Typeface.BOLD);
   caption.setPadding(dp(11),dp(10),0,dp(4));links.addView(caption);
  }
  private void drawerLink(LinearLayout links,int icon,String name,boolean active,Runnable action){
-  int tone=active?0xffffa3b5:ink;TextView link=label(name,15,tone);link.setGravity(Gravity.CENTER_VERTICAL);
+  int tone=ink;TextView link=label(name,15,tone);link.setGravity(Gravity.CENTER_VERTICAL);
   NavIcon glyph=new NavIcon(icon,tone);glyph.setBounds(0,0,dp(21),dp(21));
   link.setCompoundDrawables(glyph,null,null,null);link.setCompoundDrawablePadding(dp(13));
   link.setPadding(dp(11),0,dp(9),0);link.setSingleLine();link.setEllipsize(TextUtils.TruncateAt.END);
   if(active)link.setTypeface(null,Typeface.BOLD);
-  setIconRipple(link,active?0xff3a2c36:Color.TRANSPARENT,14);link.setSelected(active);
+  setIconRipple(link,active?0xff383838:Color.TRANSPARENT,12);link.setSelected(active);
   links.addView(link,new LinearLayout.LayoutParams(-1,dp(48)));link.setFocusable(true);
   link.setOnClickListener(v->{closeDrawer();action.run();});
  }
@@ -1251,7 +1271,7 @@ public class MainActivity extends Activity {
   video[0]=settingsRow(playback,NavIcon.FILM,UiText.t(R.string.ui_default_video_quality),VideoModes.labels()[selected],()->{
    PanelUi.menu(this,UiText.t(R.string.ui_default_video_quality),VideoModes.labels(),selected,next->{
     if(next==selected)return;
-    selected=next;getPreferences(0).edit().putInt("video_quality_mode",next).apply();
+    selected=next;qualityOverride=-1;getPreferences(0).edit().putInt("video_quality_mode",next).apply();
     video[0].setText(VideoModes.labels()[next]);
     if(watching&&current!=null&&!playingMusic&&!isLive(current))startCurrent(true);
    },null);
@@ -1874,8 +1894,8 @@ public class MainActivity extends Activity {
   return list.get(list.size()-1).getUrl();
  }
  private View addCard(LinearLayout dest,String title,String subtitle,String preview,String duration,boolean wide,boolean portrait,Runnable click){
-  LinearLayout card=wide?column():row();card.setPadding(wide?0:dp(12),dp(wide?2:8),wide?0:dp(12),dp(wide?12:8));
-  FrameLayout picture=new FrameLayout(this);picture.setBackground(shape(panel,wide?0:8));picture.setClipToOutline(!wide);
+  LinearLayout card=wide?column():row();card.setPadding(dp(12),dp(wide?6:8),dp(12),dp(wide?14:8));
+  FrameLayout picture=new FrameLayout(this);picture.setBackground(shape(panel,12));picture.setClipToOutline(true);
   ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
   picture.addView(image,new FrameLayout.LayoutParams(-1,-1));
   if(!duration.isEmpty()){TextView length=label(duration,12,ink);length.setGravity(Gravity.CENTER);
@@ -1883,11 +1903,11 @@ public class MainActivity extends Activity {
    FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(-2,dp(21),Gravity.BOTTOM|Gravity.RIGHT);at.setMargins(0,0,dp(6),dp(6));picture.addView(length,at);
   }
   int w=getResources().getConfiguration().screenWidthDp;
-  card.addView(picture,new LinearLayout.LayoutParams(wide?-1:dp(portrait?86:138),dp(wide?Math.min(275,w*9/16):portrait?132:78)));
-  LinearLayout words=column();words.setPadding(dp(12),dp(7),dp(12),0);card.addView(words,wide?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
-  TextView name=label(title,15,ink);name.setMaxLines(wide?2:3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
+  card.addView(picture,new LinearLayout.LayoutParams(wide?-1:dp(portrait?86:138),dp(wide?Math.min(275,Math.max(1,w-24)*9/16):portrait?132:78)));
+  LinearLayout words=column();words.setPadding(dp(wide?2:12),dp(wide?9:4),dp(wide?2:6),0);card.addView(words,wide?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+  TextView name=label(title,wide?16:15,ink);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setMaxLines(wide?2:3);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);
   TextView detail=label(subtitle,13,muted);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);words.addView(detail);
-  card.setFocusable(true);card.setOnClickListener(v->click.run());dest.addView(card);
+  card.setFocusable(true);setIconRipple(card,Color.TRANSPARENT,12);card.setOnClickListener(v->click.run());dest.addView(card);
   loadThumbnail(image,preview);return card;
  }
  private void loadThumbnail(ImageView view,String url){
@@ -2050,7 +2070,7 @@ public class MainActivity extends Activity {
   commentPreviewAvatar.setVisibility(View.GONE);
   shortComments.setText("—");shortComments.setContentDescription(UiText.t(R.string.ui_view_comments));longComments.setText(UiText.t(R.string.ui_comments_3ae2d));
   ++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
-  pendingPlayback=null;restoring=resume;cancelRecovery();
+  pendingPlayback=null;restoring=resume;cancelRecovery();qualityOverride=-1;
   boolean attached=resume!=null&&resume.matches(PlaybackService.active());
   StreamInfo attachedInfo=attached?PlaybackService.activeInfo(resume):null;
   if(resume==null)PlaybackService.clearPlayback(this);
@@ -2745,7 +2765,7 @@ public class MainActivity extends Activity {
    ++streamChange;
    String publicUrl=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
    String owner=localizedCreator!=null?localizedCreator:current.getUploaderName();
-   var source=PlaybackSelection.choose(current,musicContext,playingMusic,audioTrackKey,selected);
+   var source=PlaybackSelection.choose(current,musicContext,playingMusic,audioTrackKey,qualityOverride<0?selected:qualityOverride);
   PlaybackService.artist=owner==null?"":owner;
   PlaybackService.artwork=thumb(current.getThumbnails());
   if(isLive(current)){
@@ -2937,26 +2957,20 @@ public class MainActivity extends Activity {
   if(current==null){watchStatus.setText(UiText.t(R.string.ui_you_can_save_once_the_video_is_ready));return;}
   if(isLive(current)){watchStatus.setText(UiText.t(R.string.ui_live_streams_cannot_be_downloaded_while_broadcasting));return;}
   final StreamInfo info=current;final boolean music=playingMusic;final String title=displayTitle(info);
-  final AudioStream audio=AudioTracks.pick(info,audioTrackKey);
-  final VideoStream combined=music?null:VideoDownload.combined(info);
-  final VideoStream video=music?null:VideoDownload.mp4Video(info);
-  final AudioStream aac=music?null:VideoDownload.m4a(info,audioTrackKey);
-  final boolean join=video!=null&&aac!=null&&(combined==null||Extractor.height(video)>Extractor.height(combined)||audioTrackKey!=null);
-  if((music&&audio==null)||(!music&&!join&&combined==null)){
+  DownloadChoices.Choice audio=music?DownloadChoices.forAudio(info,audioTrackKey):null;
+  List<DownloadChoices.Choice> choices=music?(audio==null?List.of():List.of(audio)):DownloadChoices.forVideo(info,audioTrackKey);
+  if(choices.isEmpty()){
    watchStatus.setText(UiText.t(R.string.ui_no_format_found_that_can_be_saved_with_audio));return;
   }
-  PanelUi.show(this,new AlertDialog.Builder(this).setTitle(music?UiText.t(R.string.ui_download_audio):UiText.t(R.string.ui_download_video))
-   .setMessage(UiText.t(R.string.ui_only_download_content_you_have_permission_to_save)+(!music?UiText.t(R.string.ui_nsave_video_and_audio_together_in_one_file):""))
-   .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_download),(d,w)->{
+  DownloadSheet.show(this,title,choices,DownloadChoices.recommended(choices),choice->{
     try{
-     if(music)enqueue(audio,title,"-audio");
-     else if(join){
-      DownloadService.enqueue(this,title,video.getContent(),aac.getContent(),combined==null?null:combined.getContent(),downloadName(title,"-with-audio","mp4"));
-     }else enqueue(combined,title,"");
+     if(choice.joined()){
+      DownloadService.enqueue(this,title,choice.video().getContent(),choice.audio().getContent(),null,downloadName(title,"-"+choice.height()+"p-with-audio","mp4"));
+     }else enqueue(choice.direct(),title,music?"-audio":"-"+choice.height()+"p");
      watchStatus.setText(UiText.t(R.string.dl_started_background));
      Toast.makeText(this,UiText.t(R.string.dl_started_background),Toast.LENGTH_SHORT).show();
     }catch(Exception e){watchStatus.setText(UiText.t(R.string.ui_couldn_t_start_download));}
-   }).setOnDismissListener(d->restorePlaybackBars()));
+   },this::restorePlaybackBars);
  }
  private String downloadName(String title,String suffix,String ext){
   String safe=title.replaceAll("[^\\p{L}\\p{N} ._-]","_");if(safe.length()>80)safe=safe.substring(0,80);

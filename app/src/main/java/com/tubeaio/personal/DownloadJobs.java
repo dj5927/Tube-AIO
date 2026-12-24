@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Small persistent ledger for combined video downloads. Never stores signed URLs. */
 final class DownloadJobs {
- static final String QUEUED="queued", VIDEO="video", AUDIO="audio", MUX="mux", SAVING="saving", FALLBACK="fallback", FAILED="failed";
+ static final String QUEUED="queued", VIDEO="video", AUDIO="audio", PAIR="pair", MUX="mux", SAVING="saving", FALLBACK="fallback", FAILED="failed";
  private static final String SESSION=UUID.randomUUID().toString();
  record Job(String id,String title,String filename,String phase,long bytes,long total,long created){}
  private DownloadJobs(){}

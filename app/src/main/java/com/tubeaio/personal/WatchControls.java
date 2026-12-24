@@ -19,7 +19,7 @@ final class WatchControls {
  private Player player;
  private boolean enabled,dragging,large,wasPlaying;
  private final Runnable hide=()->{if(!dragging&&player!=null&&player.getPlayWhenReady())setVisible(false);};
- WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry,Runnable search,Runnable captions){
+ WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry,Runnable search,Runnable captions,Runnable quality){
   this.retry=retry;
   Context c=host.getContext();layer=new FrameLayout(c);
   host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
@@ -32,7 +32,7 @@ final class WatchControls {
   bar.addView(action(c,NavIcon.CAPTIONS,UiText.t(R.string.cc_title),captions),new LinearLayout.LayoutParams(dp(45),dp(43)));
   audio=action(c,NavIcon.AUDIO,UiText.t(R.string.ui_audio_tracks),selectAudio);
   audio.setVisibility(View.GONE);bar.addView(audio,new LinearLayout.LayoutParams(dp(45),dp(43)));
-  resolution=label(c,13);bar.addView(resolution);
+  resolution=label(c,13);resolution.setGravity(Gravity.CENTER);resolution.setMinWidth(dp(48));resolution.setContentDescription(UiText.t(R.string.playback_quality));resolution.setOnClickListener(v->quality.run());bar.addView(resolution,new LinearLayout.LayoutParams(-2,dp(43)));
   layer.addView(bar,new FrameLayout.LayoutParams(-1,dp(43),Gravity.TOP));
 
   play=action(c,NavIcon.PLAY,UiText.t(R.string.ui_playback),this::togglePlayback);
@@ -128,10 +128,10 @@ final class WatchControls {
   else if(player.getPlayWhenReady())player.pause();else player.play();
   show();
  }
- void update(Player p,boolean live,int pixels){
+ void update(Player p,boolean live,String quality){
   player=p;
   if(!enabled)return;
-  resolution.setText(live?UiText.t(R.string.ui_live_f59c8):pixels>0?pixels+"p":"");
+  if(!android.text.TextUtils.equals(resolution.getText(),quality))resolution.setText(quality);
   boolean playing=p!=null&&p.getPlayerError()==null&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED;
   if(playing&&!wasPlaying&&visible()){layer.removeCallbacks(hide);layer.postDelayed(hide,2600);}
   wasPlaying=playing;
@@ -139,9 +139,12 @@ final class WatchControls {
   String desc=playing?UiText.t(R.string.ui_pause):UiText.t(R.string.ui_playback);
   if(!desc.contentEquals(play.getContentDescription()))icon(play,playing?NavIcon.PAUSE:NavIcon.PLAY,desc);
   if(!playing&&p!=null&&!visible())setVisible(true);
+  if(!visible())return;
   boolean seekable=p!=null&&p.getDuration()>0&&p.isCurrentMediaItemSeekable();
   seek.setEnabled(seekable);
-  if(!dragging){elapsed.setText(time(p==null?0:p.getCurrentPosition()));duration.setText(seekable?time(p.getDuration()):"");
+  if(!dragging){String e=time(p==null?0:p.getCurrentPosition()),d=seekable?time(p.getDuration()):"";
+   if(!android.text.TextUtils.equals(elapsed.getText(),e))elapsed.setText(e);
+   if(!android.text.TextUtils.equals(duration.getText(),d))duration.setText(d);
    seek.setProgress(seekable?(int)Math.min(1000,p.getCurrentPosition()*1000/p.getDuration()):0);
    seek.setSecondaryProgress(seekable?(int)Math.min(1000,p.getBufferedPosition()*1000/p.getDuration()):0);
   }

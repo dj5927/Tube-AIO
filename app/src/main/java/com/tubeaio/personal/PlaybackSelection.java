@@ -14,7 +14,7 @@ record PlaybackSelection(String liveUrl,String video,String audio,int height,int
   var a=AudioTracks.pick(info,track);
   if(music&&a!=null&&Extractor.qualities(info).isEmpty())audioOnly=true;
   boolean adaptive=!audioOnly&&quality==VideoModes.ADAPTIVE;
-  var v=audioOnly?null:(adaptive?VideoModes.fallback(info):Extractor.video(info,0));
+  var v=audioOnly?null:(adaptive?VideoModes.fallback(info):quality>1?VideoModes.fixed(info,quality):VideoModes.highest(info));
   if(audioOnly?a==null:v==null)return null;
   String ladder=adaptive&&a!=null?VideoModes.manifest(info):null;
   String dash=ladder!=null?ladder:v!=null&&v.isVideoOnly()?VideoModes.segmented(info,v):null;

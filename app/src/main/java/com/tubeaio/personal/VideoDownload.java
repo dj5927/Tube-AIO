@@ -13,6 +13,7 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.*;
 import org.schabi.newpipe.extractor.stream.*;
 
+@androidx.media3.common.util.UnstableApi
 final class VideoDownload {
  private static final long MAX_BYTES=8L*1024*1024*1024;
  interface Progress {void update(String phase,long bytes,long total);}
@@ -39,8 +40,7 @@ final class VideoDownload {
      try{
       File a=File.createTempFile("tube-audio-",".m4a",app.getCacheDir());
       try{
-       fetch(video,v,DownloadJobs.VIDEO,progress);
-       fetch(audio,a,DownloadJobs.AUDIO,progress);
+       fetchPair(app,video,v,audio,a,progress);
        progress.update(DownloadJobs.MUX,0,-1);
        mux(v,a,tmp);android.util.Log.d("TubeDownload","MP4 audio and video joined");
       }
@@ -48,7 +48,7 @@ final class VideoDownload {
      }finally{v.delete();}
     }catch(Exception e){
      if(fallback==null||Thread.currentThread().isInterrupted())throw e;
-     fetch(fallback,tmp,DownloadJobs.FALLBACK,progress);validate(tmp);android.util.Log.d("TubeDownload","Saved combined source after "+e.getClass().getSimpleName());
+     fetch(app,fallback,tmp,DownloadJobs.FALLBACK,progress);validate(tmp);android.util.Log.d("TubeDownload","Saved combined source after "+e.getClass().getSimpleName());
     }
     checkInterrupted();
     publish(app,tmp,name,progress);
@@ -57,20 +57,52 @@ final class VideoDownload {
  private static void checkInterrupted()throws InterruptedIOException{
   if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
  }
- private static void fetch(String url,File target,String phase,Progress progress)throws IOException{
+ private static void fetchPair(Context app,String video,File v,String audio,File a,Progress progress)throws Exception{
+  ExecutorService pair=Executors.newFixedThreadPool(2);
+  CompletionService<Void> completed=new ExecutorCompletionService<>(pair);
+  long[] bytes={0,0},totals={-1,-1};
+  Object guard=new Object();
+  Progress[] callbacks=new Progress[2];
+  for(int i=0;i<2;i++){
+   final int index=i;
+   callbacks[i]=(phase,received,total)->{
+    synchronized(guard){
+     bytes[index]=received;totals[index]=total;
+     progress.update(DownloadJobs.PAIR,bytes[0]+bytes[1],totals[0]>0&&totals[1]>0?totals[0]+totals[1]:-1);
+    }
+   };
+  }
+  try{
+   completed.submit(()->{fetch(app,video,v,DownloadJobs.VIDEO,callbacks[0]);return null;});
+   completed.submit(()->{fetch(app,audio,a,DownloadJobs.AUDIO,callbacks[1]);return null;});
+   completed.take().get();completed.take().get();
+  }finally{
+   pair.shutdownNow();
+   // Network reads have finite timeouts. Do not remove temporary files while a worker still owns them.
+   boolean interrupted=Thread.interrupted();
+   try{while(!pair.isTerminated())try{pair.awaitTermination(1,TimeUnit.SECONDS);}catch(InterruptedException e){interrupted=true;}}
+   finally{if(interrupted)Thread.currentThread().interrupt();}
+  }
+ }
+ private static void fetch(Context app,String url,File target,String phase,Progress progress)throws IOException{
   checkInterrupted();
   progress.update(phase,0,-1);
-  HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
-  c.setConnectTimeout(12000);c.setReadTimeout(25000);c.setRequestProperty("User-Agent","Mozilla/5.0");
+  if(url==null||!"https".equalsIgnoreCase(new URL(url).getProtocol()))throw new IOException("HTTPS required");
+  androidx.media3.datasource.HttpDataSource source=PlayerBytes.http(app).createDataSource();
+  long started=android.os.SystemClock.elapsedRealtime();
   try{
-   if(c.getResponseCode()!=200||c.getContentLengthLong()>MAX_BYTES)throw new IOException("Invalid video response");
-   try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(target)){
-    byte[] buf=new byte[131072];int n;long bytes=0,total=c.getContentLengthLong();
+   long total=source.open(new androidx.media3.datasource.DataSpec.Builder().setUri(Uri.parse(url)).build());
+   if(source.getResponseCode()!=200||total>MAX_BYTES)throw new IOException("Invalid video response");
+   try(OutputStream out=new BufferedOutputStream(new FileOutputStream(target),262144)){
+    byte[] buf=new byte[262144];int n;long bytes=0;
+    PlaybackPriority.DownloadPacer pacer=new PlaybackPriority.DownloadPacer();
     progress.update(phase,0,total);
-    while(true){checkInterrupted();PlaybackPriority.beforeDownloadRead();n=in.read(buf);if(n==-1)break;bytes+=n;if(bytes>MAX_BYTES)throw new IOException("File too big");out.write(buf,0,n);progress.update(phase,bytes,total);}
-    if(bytes==0||(c.getContentLengthLong()>0&&c.getContentLengthLong()!=bytes))throw new IOException("Incomplete download");
+    while(true){checkInterrupted();n=source.read(buf,0,buf.length);if(n==-1)break;if(n==0)continue;bytes+=n;if(bytes>MAX_BYTES)throw new IOException("File too big");out.write(buf,0,n);pacer.received(n);progress.update(phase,bytes,total);}
+    if(bytes==0||(total>0&&total!=bytes))throw new IOException("Incomplete download");
+    progress.update(phase,bytes,bytes);
+    android.util.Log.d("TubeDownload","transfer "+phase+" bytes="+bytes+" elapsed="+(android.os.SystemClock.elapsedRealtime()-started)+"ms");
    }
-  }finally{c.disconnect();}
+  }finally{source.close();}
  }
  private static int track(MediaExtractor e,String prefix)throws IOException{
   for(int i=0;i<e.getTrackCount();i++){

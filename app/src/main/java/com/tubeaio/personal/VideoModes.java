@@ -7,33 +7,80 @@ final class VideoModes {
  static final int HIGHEST=0, ADAPTIVE=1;
  static String[] labels(){return new String[]{UiText.t(R.string.ui_auto_best),UiText.t(R.string.ui_adaptive_quality)};}
  private VideoModes(){}
+ static TreeMap<Integer,VideoStream> available(StreamInfo info){
+  TreeMap<Integer,VideoStream> result=new TreeMap<>();
+  List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());
+  boolean audio=Extractor.audio(info)!=null;
+  Comparator<VideoStream> rank=Comparator.comparingInt((VideoStream v)->VideoCapabilities.hdrHint(v)?1:0)
+      .thenComparingInt(VideoStream::getFps).thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)
+      .thenComparingInt(VideoStream::getBitrate);
+  for(VideoStream v:all){
+   int h=Extractor.height(v);
+   if(h<=0||!Extractor.direct(v)||(v.isVideoOnly()&&!audio)||!VideoCapabilities.supported(v))continue;
+   result.merge(h,v,(a,b)->rank.compare(a,b)>=0?a:b);
+  }
+  return result;
+ }
+ static VideoStream fixed(StreamInfo info,int height){
+  var choices=available(info);var entry=choices.floorEntry(height);
+  if(entry==null)entry=choices.firstEntry();
+  return entry==null?highest(info):entry.getValue();
+ }
+ static VideoStream highest(StreamInfo info){
+  List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());
+  boolean audio=Extractor.audio(info)!=null;
+  return all.stream().filter(Extractor::direct).filter(v->Extractor.height(v)>0&&(!v.isVideoOnly()||audio))
+      .filter(VideoCapabilities::supported)
+      .max(Comparator.comparingInt(Extractor::height).thenComparingInt(v->VideoCapabilities.hdrHint(v)?1:0)
+      .thenComparingInt(VideoStream::getFps).thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)
+      .thenComparingInt(VideoStream::getBitrate)).orElseGet(()->Extractor.video(info,0));
+ }
  static VideoStream fallback(StreamInfo info){
-  SortedSet<Integer> q=Extractor.qualities(info);
-  int at=0;
-  for(int n:q){if(n<=480)at=n;else break;}
-  return Extractor.video(info,at==0&&!q.isEmpty()?q.first():at);
+  TreeMap<Integer,VideoStream> rungs=ladder(info);
+  if(rungs.size()>=2){var entry=rungs.floorEntry(480);return entry==null?rungs.firstEntry().getValue():entry.getValue();}
+  List<VideoStream> all=new ArrayList<>();all.addAll(info.getVideoStreams());all.addAll(info.getVideoOnlyStreams());
+  boolean audio=Extractor.audio(info)!=null;
+  return all.stream().filter(Extractor::direct).filter(v->Extractor.height(v)>0&&Extractor.height(v)<=480&&(!v.isVideoOnly()||audio))
+      .filter(VideoCapabilities::supported).max(Comparator.comparingInt(Extractor::height)
+      .thenComparingInt(v->"avc".equals(VideoCapabilities.codecFamily(v))?1:0)).orElseGet(()->highest(info));
  }
  // A DASH adaptation set must contain switch-compatible, indexed video tracks.
  // Audio is kept separately, so a video rendition change does not downgrade it.
- static String manifest(StreamInfo info){
-  if(info.getDuration()<=0)return null;
-  TreeMap<Integer,VideoStream> rungs=new TreeMap<>();
+ private static TreeMap<Integer,VideoStream> ladder(StreamInfo info){
+  Map<String,TreeMap<Integer,VideoStream>> groups=new LinkedHashMap<>();
   for(VideoStream v:info.getVideoOnlyStreams()){
-   if(!Extractor.direct(v)||v.getCodec()==null||!v.getCodec().startsWith("avc1.")||
+   String family=VideoCapabilities.codecFamily(v);
+   if(!Extractor.direct(v)||family.isEmpty()||v.getFormat()==null||!VideoCapabilities.supported(v)||
        v.getWidth()<=0||v.getHeight()<=0||v.getBitrate()<=0||
        v.getInitStart()<0||v.getInitEnd()<v.getInitStart()||
        v.getIndexStart()<0||v.getIndexEnd()<=v.getIndexStart())continue;
+   String suffix=v.getFormat().getSuffix();
+   if(!"mp4".equals(suffix)&&!"webm".equals(suffix))continue;
+   String key=family+"|"+suffix+"|"+VideoCapabilities.hdrHint(v);
+   TreeMap<Integer,VideoStream> rungs=groups.computeIfAbsent(key,k->new TreeMap<>());
    int h=Extractor.height(v);VideoStream previous=rungs.get(h);
    if(previous==null||v.getBitrate()<previous.getBitrate())rungs.put(h,v);
   }
+  TreeMap<Integer,VideoStream> best=new TreeMap<>();long score=-1;
+  for(var entry:groups.entrySet()){
+   var group=entry.getValue();if(group.size()<2)continue;
+   long rank=group.lastKey()*100L+(entry.getKey().endsWith("|true")?50:0)+(entry.getKey().startsWith("avc|")?20:0)+Math.min(19,group.size());
+   if(rank>score){score=rank;best=group;}
+  }
+  return best;
+ }
+ static String manifest(StreamInfo info){
+  if(info.getDuration()<=0)return null;
+  TreeMap<Integer,VideoStream> rungs=ladder(info);
   if(rungs.size()<2)return null;
+  String mime="webm".equals(rungs.firstEntry().getValue().getFormat().getSuffix())?"video/webm":"video/mp4";
   long duration=info.getDuration()*1000;
   var top=rungs.lastEntry().getValue().getItagItem();
   if(top!=null&&top.getApproxDurationMs()>0&&Math.abs(top.getApproxDurationMs()-duration)<2500)
    duration=top.getApproxDurationMs();
   StringBuilder xml=new StringBuilder(4096);
   xml.append("<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011\" minBufferTime=\"PT1.5S\" mediaPresentationDuration=\"PT")
-    .append(duration/1000.0).append("S\"><Period start=\"PT0S\"><AdaptationSet mimeType=\"video/mp4\" contentType=\"video\" segmentAlignment=\"true\" startWithSAP=\"1\">");
+    .append(duration/1000.0).append("S\"><Period start=\"PT0S\"><AdaptationSet mimeType=\"").append(mime).append("\" contentType=\"video\" segmentAlignment=\"true\" startWithSAP=\"1\">");
   for(VideoStream v:rungs.values()){
    xml.append("<Representation id=\"").append(v.getItag()).append("\" bandwidth=\"").append(v.getBitrate())
     .append("\" codecs=\"").append(escape(v.getCodec())).append("\" width=\"").append(v.getWidth())

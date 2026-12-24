@@ -9,4 +9,8 @@
     <string name="dl_fallback">통합 영상 다운로드 중</string>
     <string name="dl_paused">일시정지 · 네트워크 대기 중</string>
     <string name="dl_started_background">백그라운드 다운로드를 시작했어요. 보관함 → 다운로드에서 확인하세요.</string>
+    <string name="dl_pair">영상·음성 다운로드 중</string>
+    <string name="dl_quality">다운로드 화질</string>
+    <string name="dl_recommended">추천</string>
+    <string name="dl_approx">약</string>
 </resources>

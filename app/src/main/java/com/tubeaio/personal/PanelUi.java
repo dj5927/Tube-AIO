@@ -26,13 +26,13 @@ final class PanelUi {
   float r=dp(c,26);d.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});return d;
  }
  private static RippleDrawable touch(Context c,int color,int radius){
-  return new RippleDrawable(ColorStateList.valueOf(0x28fdf2ff),round(c,color,radius),round(c,Color.WHITE,radius));
+  return new RippleDrawable(ColorStateList.valueOf(0x28ffffff),round(c,color,radius),round(c,Color.WHITE,radius));
  }
  static ImageButton close(Context c,String description,Runnable click){
   ImageButton close=new ImageButton(c);close.setContentDescription(description);
   close.setImageDrawable(new NavIcon(NavIcon.CLOSE,TEXT));close.setScaleType(ImageView.ScaleType.FIT_CENTER);
   close.setPadding(dp(c,14),dp(c,14),dp(c,14),dp(c,14));
-  close.setBackground(touch(c,0xff312f38,24));
+  close.setBackground(touch(c,0xff303030,24));
   close.setLayoutParams(new LinearLayout.LayoutParams(dp(c,48),dp(c,48)));
   close.setOnClickListener(v->click.run());return close;
  }
@@ -41,7 +41,7 @@ final class PanelUi {
   b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
   b.setMinHeight(dp(c,48));b.setMinimumHeight(dp(c,48));b.setMinimumWidth(0);b.setMinWidth(0);
   b.setPadding(dp(c,16),0,dp(c,16),0);
-  b.setBackground(touch(c,0xff2c2936,24));b.setStateListAnimator(null);
+  b.setBackground(touch(c,0xff2a2a2a,18));b.setStateListAnimator(null);
   LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(-2,-2);q.topMargin=dp(c,5);
   b.setLayoutParams(q);return b;
  }
@@ -59,7 +59,7 @@ final class PanelUi {
   for(int i=0;i<choices.length;i++){
    int index=i;boolean chosen=i==checked;
    TextView row=new TextView(c);row.setText(choices[i]+(chosen?"  ✓":""));row.setSelected(chosen);row.setTextSize(15);
-   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(c,50));row.setTextColor(chosen?MUTED:TEXT);
+   row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(c,50));row.setTextColor(TEXT);
    row.setPadding(dp(c,14),dp(c,8),dp(c,14),dp(c,8));
    row.setBackground(touch(c,chosen?0xff363636:Color.TRANSPARENT,10));row.setFocusable(true);
    row.setOnClickListener(v->{d.dismiss();select.accept(index);});rows.addView(row,new LinearLayout.LayoutParams(-1,-2));
@@ -83,9 +83,9 @@ final class PanelUi {
   if(w!=null){w.setBackgroundDrawable(card(c));w.setLayout(dialogWidth(c),-2);w.setDimAmount(.55f);}
   for(int key:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
    Button b=d.getButton(key);if(b==null)continue;
-   b.setTextColor(key==AlertDialog.BUTTON_POSITIVE?0xffff9fae:TEXT);b.setAllCaps(false);
+   b.setTextColor(key==AlertDialog.BUTTON_POSITIVE?0xff111111:TEXT);b.setAllCaps(false);
    b.setPadding(dp(c,12),0,dp(c,12),0);b.setMinHeight(dp(c,48));
-   b.setBackground(touch(c,key==AlertDialog.BUTTON_POSITIVE?0xff3d2631:0xff302e38,24));b.setStateListAnimator(null);
+   b.setBackground(touch(c,key==AlertDialog.BUTTON_POSITIVE?0xffeeeeee:0xff303030,24));b.setStateListAnimator(null);
   }
  }
 }

@@ -30,6 +30,12 @@ public class PlaybackService extends Service {
  static ExoPlayer player;
  static String title="",artist="",artwork="";
  static int height=0; static boolean live=false; static boolean musicMode=false;
+ private static boolean hdrTrack;
+ static String qualityLabel(){
+  if(live)return UiText.t(R.string.ui_live_f59c8);
+  if(height<=0)return "";
+  return (height==2160?"4K":height==4320?"8K":height+"p")+(hdrTrack?" HDR":"");
+ }
  static final String CHANNEL="playback";
  static final String RETURN_TO_PLAYER="com.tubeaio.personal.RETURN_TO_PLAYER";
  private static PlaybackService running;
@@ -185,6 +191,7 @@ public class PlaybackService extends Service {
   if(force||now-checkpointAt>=5000){PlaybackBookmark.save(this,b);checkpointAt=now;lastSaved=b;}
  }
  static void clearPlayback(Context c){
+  hdrTrack=false;height=0;
   ++command;incomingPoint=null;incomingInfo=null;incomingIntent=null;offered=null;
   if(running!=null){running.cancelNavigation();running.bookmark=null;running.streamInfo=null;running.activePlay=null;running.requestedPlay=false;running.resumeShortAfterHome=false;}
   if(player!=null){player.stop();player.clearMediaItems();}
@@ -250,6 +257,12 @@ public class PlaybackService extends Service {
    if(playing&&openingAt>0){android.util.Log.d("TubeTiming","playing after "+(SystemClock.elapsedRealtime()-openingAt)+"ms");openingAt=0;}
   }});
   player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener(){
+   @Override public void onVideoInputFormatChanged(EventTime time,Format format,androidx.media3.exoplayer.DecoderReuseEvaluation reuse){
+    hdrTrack=format.colorInfo!=null&&ColorInfo.isTransferHdr(format.colorInfo);
+    if(format.width>0&&format.height>0)height=Math.min(format.width,format.height);
+    android.util.Log.d("TubeQuality","video format "+qualityLabel()+" codec="+format.codecs);
+    update();
+   }
    @Override public void onLoadError(EventTime time,LoadEventInfo event,MediaLoadData data,java.io.IOException error,boolean canceled){
     android.util.Log.w("TubeBuffer","load track="+data.trackType+" "+error.getClass().getSimpleName()
         +" http="+PlaybackRecovery.status(error)+" at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms canceled="+canceled);
@@ -263,7 +276,7 @@ public class PlaybackService extends Service {
      android.util.Log.d("TubeBuffer","rebuffer at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms");
    }
    @Override public void onVideoSizeChanged(VideoSize size){
-    if(!dashActive||size.width<=0||size.height<=0)return;
+    if(size.width<=0||size.height<=0)return;
     height=Math.min(size.width,size.height);
     if(adaptiveActive)android.util.Log.d("TubeQuality","adaptive rendition "+height+"p");
    }
@@ -328,7 +341,7 @@ public class PlaybackService extends Service {
   MediaSource source=null;
   String dash=fallback?null:i.getStringExtra("dash");
   dashActive=false;segmentedActive=false;adaptiveActive=false;
-  height=i.getIntExtra("height",0);
+  height=i.getIntExtra("height",0);hdrTrack=false;
   if(dash!=null&&video!=null){
    try{
     Uri uri=Uri.parse(video);
