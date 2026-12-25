@@ -54,3 +54,7 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 ### BananaUI 소유자 supervisor 후보
 
 `native/lower_owner.hpp`는 실제 소유자 로컬 정책(런타임 적격·게임 실행·상단 lease·단일 화면·터치·절전 해제·F 메뉴/modal/companion 미열림)을 모두 확인하고, 직접 버튼 입력이 있을 때만 child 실행한다. 명시적 fd 3/4 복제 후 5번 이상 닫기, 깨끗한 env, root에서 고정 /usr/bin/setpriv로 지정 비root UID/GID/clear-groups/no-new-privs 후 실행, private 0700 home/runtime 검증. close/sleep/F 메뉴 시 즉시 하단 표시·입력을 비활성화하고 mapping 폐기, child 종료 확인; 지연 시 자신의 미회수 child만 종료한다. Linux 실제 exec mock worker로 fd/env 격리·터치·메뉴/절전 종료·새 세션을 시험해 통과했다. ARM64 CI에서 root→비root 및 비root→비root 실행 시험 추가. 실제 WPE runtime wrapper와 RGDS 계정/경로/오디오/하단 UI의 연결은 아직 하지 않았다.
+
+### 두 음원 PCM broker의 실연결 시험
+
+`native/audio_broker.hpp`는 각각 private seqpacket endpoint에서 받은 48kHz stereo S16LE PCM(240 frames, 5ms 단위, generation 포함)만 input으로 취급한다. 소스 구분은 sender가 임의 지정할 수 없는 endpoint이며 gain 설정은 owner만 한다. 헤더 크기·generation·packet 길이 검사, bounded nonblocking drain, ring overflow와 missing-source silence. `native/alsa_sink.hpp`는 단일 ALSA output handle을 열고 48kHz stereo S16LE 50ms 조건, partial write/underrun 복구/제한된 대기만 제공한다. 실제 route 선택은 bananad와 기존 speaker EQ/Bluetooth 정책 확인 뒤에만 적용한다. Linux numeric IPC 시험에서 100/0, 0/100, 100/100, 별도 50/25와 오류/underrun 통과. ARM64에서는 ALSA `null` sink에 실제 PCM API write와 소스별 숫자 검사까지 실행하도록 CI 추가(소리 생성·재생·녹음 없음). 기존 emulator/GStreamer의 PCM을 각각 이 endpoint로 보내는 ALSA client plugin과 하드웨어 clock/backpressure/route-change 시험은 아직 필요하다. 시험 성공을 실제 게임과 YouTube 동시 출력 성공으로 해석하지 않는다.

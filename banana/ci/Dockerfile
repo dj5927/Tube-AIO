@@ -4,7 +4,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates file build-essential pkg-config python3 libsdl2-dev libwpewebkit-2.0-dev \
     libwpebackend-fdo-1.0-dev libwayland-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg \
-    libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core dbus-daemon util-linux \
+    libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core dbus-daemon util-linux libasound2-dev \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /work
 COPY banana/ /work/banana/
@@ -29,5 +29,6 @@ RUN ffmpeg -hide_banner -loglevel error -f lavfi -i 'color=c=red:s=160x120:r=12:
 RUN useradd --create-home --uid 1000 tubeqa
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/lower_owner_test.cpp -o /tmp/tube-lower-owner-test \
  && /tmp/tube-lower-owner-test
+RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror -DTUBE_ALSA_NULL banana/tests/audio_broker_test.cpp -lasound -o /tmp/tube-audio-broker-test
 USER 1000:1000
-RUN /tmp/tube-lower-owner-test
+RUN /tmp/tube-lower-owner-test && /tmp/tube-audio-broker-test
