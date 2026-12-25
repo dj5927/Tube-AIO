@@ -50,3 +50,7 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 ### 하단 터치 전송과 프로세스 경계
 
 `native/lower_ipc.hpp`는 owner가 새 크기 고정 memfd를 만들고 private UNIX seqpacket으로 generation/좌표/누름·이동·뗌만 전달한다. 비동기 전송 실패 시 눌림 해제 안전을 위해 owner가 세션을 종료할 수 있다. Linux 테스트에서 잘못된 generation, 좌표, 명령 및 변조된 길이 거부, resize seal, nonblocking 확인. 새 네이티브 `--rgds-lower-offscreen GENERATION`는 비root/sandbox 유지 조건과 정확한 owner fd 3/4만 받으며 다른 상속 fd를 닫고, 고정 localhost 하단 WPE만 렌더한다. SDL 창/DRM/input 직접 접근 없이 owner에게 프레임을 전달한다. 실제 WPE synthetic 640×480 배경이 owner의 touch down/up으로 바뀌는지 ARM64 CI로 검증한다. 아직 BananaUI에서 이 worker를 실행하는 supervisor, 게임 상태별 권한 검사, F 메뉴·절전·종료 복구 연결 미적용; 이 소스는 물리 기기 지원 또는 펌웨어 배포의 증거가 아니다.
+
+### BananaUI 소유자 supervisor 후보
+
+`native/lower_owner.hpp`는 실제 소유자 로컬 정책(런타임 적격·게임 실행·상단 lease·단일 화면·터치·절전 해제·F 메뉴/modal/companion 미열림)을 모두 확인하고, 직접 버튼 입력이 있을 때만 child 실행한다. 명시적 fd 3/4 복제 후 5번 이상 닫기, 깨끗한 env, root에서 고정 /usr/bin/setpriv로 지정 비root UID/GID/clear-groups/no-new-privs 후 실행, private 0700 home/runtime 검증. close/sleep/F 메뉴 시 즉시 하단 표시·입력을 비활성화하고 mapping 폐기, child 종료 확인; 지연 시 자신의 미회수 child만 종료한다. Linux 실제 exec mock worker로 fd/env 격리·터치·메뉴/절전 종료·새 세션을 시험해 통과했다. ARM64 CI에서 root→비root 및 비root→비root 실행 시험 추가. 실제 WPE runtime wrapper와 RGDS 계정/경로/오디오/하단 UI의 연결은 아직 하지 않았다.
