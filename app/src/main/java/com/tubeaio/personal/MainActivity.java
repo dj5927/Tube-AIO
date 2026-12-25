@@ -3323,7 +3323,7 @@ public class MainActivity extends Activity {
     try{
      StreamInfo next=streamWarmup.get(to);
      if(warmMedia)ui.post(()->warmMediaWhenReady(next,ticket,epoch,qualityHint,music,audioOnly,0));
-     if(second!=null&&!Thread.currentThread().isInterrupted())streamWarmup.get(second);
+     if(second!=null&&!PlaybackPriority.urgent()&&!Thread.currentThread().isInterrupted())streamWarmup.get(second);
     }catch(Exception ignored){}
    });
   },100);
@@ -3331,7 +3331,7 @@ public class MainActivity extends Activity {
  private void warmMediaWhenReady(StreamInfo info,long ticket,long epoch,int quality,boolean music,boolean audioOnly,int attempts){
   if(ticket!=series||!watching||!shortPlayback||!resumed||isDestroyed())return;
   var p=PlaybackService.player;
-  if(p==null||PlaybackPriority.urgent()||!PlaybackStability.mayPrefetch(p.getPlaybackState()==Player.STATE_READY,p.isPlaying(),p.getTotalBufferedDuration(),p.getDuration()-p.getCurrentPosition())){
+  if(p==null||PlaybackPriority.urgent()||!PlaybackStability.mayPrefetch(p.getPlaybackState()==Player.STATE_READY,p.isPlaying(),p.getTotalBufferedDuration(),p.getDuration()-p.getCurrentPosition(),p.getPlaybackParameters().speed)){
    if(attempts<40)ui.postDelayed(()->warmMediaWhenReady(info,ticket,epoch,quality,music,audioOnly,attempts+1),500);
    return;
   }

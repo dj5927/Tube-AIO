@@ -541,9 +541,12 @@ public class PlaybackService extends Service {
  }
  private void update(){
   if(player==null||session==null)return;
-  PlaybackPriority.update(player.getPlayWhenReady()&&player.getPlayerError()==null&&
-    (player.getPlaybackState()==Player.STATE_BUFFERING||player.getPlaybackState()==Player.STATE_READY&&player.getTotalBufferedDuration()<8000&&
-    (player.getDuration()<=0||player.getBufferedPosition()<player.getDuration()-200)));
+  long remaining=player.getDuration()>0?Math.max(0,player.getDuration()-player.getCurrentPosition()):-1;
+  boolean wasUrgent=PlaybackPriority.urgent();
+  boolean urgent=PlaybackStability.needsPriority(player.getPlaybackState()==Player.STATE_READY,player.getPlaybackState()==Player.STATE_BUFFERING,
+    player.getPlayWhenReady()&&player.getPlayerError()==null,player.getTotalBufferedDuration(),remaining,player.getPlaybackParameters().speed,wasUrgent);
+  PlaybackPriority.update(urgent);
+  if(wasUrgent!=urgent)diagnostic("BUFFER_PRIORITY active="+urgent+" real_buffer_ms="+PlaybackStability.realBuffer(player.getTotalBufferedDuration(),player.getPlaybackParameters().speed));
   session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,Math.max(0,player.getDuration())).build());
   session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP|(canSkip(-1)?PlaybackState.ACTION_SKIP_TO_PREVIOUS:0)|(canSkip(1)?PlaybackState.ACTION_SKIP_TO_NEXT:0))
    .setState(player.isPlaying()?PlaybackState.STATE_PLAYING:requestedPlay&&(recoveryJob!=null||!recoveryFailed&&player.getPlaybackState()==Player.STATE_BUFFERING)?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,player.getCurrentPosition(),player.isPlaying()?player.getPlaybackParameters().speed:0f).build());

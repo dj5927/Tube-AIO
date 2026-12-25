@@ -1,0 +1,5 @@
+Tube AIO 1.0.14 / code70
+APK bytes: 77843009
+SHA256: C709E98EDCDAEF86F3838D29366FD944D13497853280A5CD1B13CD2BC1303C40
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+assembleDebug / lintDebug / PlaybackStabilitySmoke / emulator upgrade PASS. Playback priority below 10 seconds effective reserve, hysteresis release at 18 seconds or fully buffered tail. Speed-aware next Shorts media prefetch; skip second metadata prefetch during urgent playback. BUFFER_PRIORITY diagnostics. Runtime playback performance, long-duration stability and physical device unverified. No second player or access-refusal workaround added. C archive used due prior R I/O error.
