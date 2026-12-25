@@ -39,6 +39,8 @@ public:
         if(frames>n)missing_.fetch_add(static_cast<uint32_t>(std::min(frames-n,size_t(UINT32_MAX))),std::memory_order_relaxed);
         return n;
     }
+    // Consumer only; call after producer is disconnected/quiescent.
+    void discard(){read_.store(write_.load(std::memory_order_acquire),std::memory_order_release);}
     uint32_t consumed()const{return read_.load(std::memory_order_acquire);}
     uint32_t dropped()const{return dropped_.load(std::memory_order_relaxed);}
     uint32_t missing()const{return missing_.load(std::memory_order_relaxed);}
@@ -70,6 +72,7 @@ public:
         while(frames){auto n=std::min(frames,PeriodFrames);game_.pull(g_.data(),n);video_.pull(v_.data(),n);
             mixer_.mix(g_.data(),v_.data(),out,n,2);frames-=n;out+=n*2;}
     }
+    void discardVideo(){video_.discard();}
     uint32_t gameConsumed()const{return game_.consumed();} uint32_t videoConsumed()const{return video_.consumed();}
     uint32_t gameDropped()const{return game_.dropped();} uint32_t videoDropped()const{return video_.dropped();}
     uint32_t gameMissing()const{return game_.missing();} uint32_t videoMissing()const{return video_.missing();}

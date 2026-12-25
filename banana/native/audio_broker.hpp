@@ -23,13 +23,17 @@ enum class AudioReceive { none,packet,closed,invalid,full };
 class AudioBroker {
     MixBus<4096,audioPeriod> bus_;
     int game_=-1,video_=-1;
-    std::uint64_t generation_=0;
+    std::uint64_t generation_=0,videoGeneration_=0;
     std::uint32_t gameBefore_=0,videoBefore_=0;
     std::uint64_t gameCommitted_=0,videoCommitted_=0;
     std::uint32_t pendingGame_=0,pendingVideo_=0;
     bool pending_=false;
 public:
-    AudioBroker(int gameFd,int videoFd,std::uint64_t generation):game_(gameFd),video_(videoFd),generation_(generation){}
+    AudioBroker(int gameFd,int videoFd,std::uint64_t generation):game_(gameFd),video_(videoFd),generation_(generation),videoGeneration_(generation){}
+    // Broker output thread only. Endpoints are owned/closed by the supervisor.
+    bool attachGame(int fd){if(game_>=0||fd<0)return false;game_=fd;return true;}
+    bool attachVideo(int fd,std::uint64_t gen){if(pending_||video_>=0||fd<0||!gen)return false;bus_.discardVideo();video_=fd;videoGeneration_=gen;videoCommitted_=0;return true;}
+    bool detachVideo(){if(pending_)return false;video_=-1;videoGeneration_=0;bus_.discardVideo();videoCommitted_=0;bus_.setGains({100,0});return true;}
     bool policyGain(int gamePercent,int videoPercent){if(gamePercent<0||gamePercent>100||videoPercent<0||videoPercent>100)return false;bus_.setGains({gamePercent,videoPercent});return true;}
     // Source identity is the separate private owner-supplied endpoint, not a
     // field controllable by the producer. No client may set the gain pair.
@@ -39,7 +43,8 @@ public:
         auto n=recv(fd,&p,sizeof(p),MSG_DONTWAIT|MSG_TRUNC);
         if(n<0)return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR?AudioReceive::none:AudioReceive::closed;
         if(n==0)return AudioReceive::closed;
-        if(n<static_cast<ssize_t>(pcmHeader)||p.generation!=generation_||!generation_||p.reserved||!p.frames||p.frames>audioPeriod||
+        auto gen=source==AudioSource::game?generation_:videoGeneration_;
+        if(n<static_cast<ssize_t>(pcmHeader)||p.generation!=gen||!gen||p.reserved||!p.frames||p.frames>audioPeriod||
             static_cast<std::size_t>(n)!=pcmHeader+p.frames*2*sizeof(std::int16_t))return AudioReceive::invalid;
         auto count=source==AudioSource::game?bus_.writeGame(p.samples.data(),p.frames):bus_.writeVideo(p.samples.data(),p.frames);
         return count==p.frames?AudioReceive::packet:AudioReceive::full;
@@ -74,7 +79,7 @@ public:
     // contains the total. Peer closed or malformed input is an owner failure.
     bool credit(AudioSource source){
         int fd=source==AudioSource::game?game_:video_;
-        PcmCredit c{generation_,source==AudioSource::game?gameCommitted_:videoCommitted_};
+        PcmCredit c{source==AudioSource::game?generation_:videoGeneration_,source==AudioSource::game?gameCommitted_:videoCommitted_};
         auto n=send(fd,&c,sizeof(c),MSG_DONTWAIT|MSG_NOSIGNAL);
         return n==sizeof(c)||(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR));
     }
