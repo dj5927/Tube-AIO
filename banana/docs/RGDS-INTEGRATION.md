@@ -42,3 +42,7 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 - Google [IFrame 이벤트](https://developers.google.com/youtube/iframe_api_reference#onError)와 [앱 식별 요구사항](https://developers.google.com/youtube/terms/required-minimum-functionality)에 맞춰 준비/재생/버퍼링/오류(153 식별, 5 HTML5 재생, 101/150 외부 재생 제한 등)를 각각 표기하고 숫자 이벤트만 로그에 남긴다. 준비 완료는 실제 재생 성공이 아니다. 실제 localhost origin 및 표준 referrer 정책을 유지하며 다른 사이트인 것처럼 위장하지 않는다.
 - 하단 640×480에서 플레이어 영역 최소 200×200, 별도 상태 줄, 앱 컨트롤과 겹치지 않도록 한다. 모의 이벤트 테스트는 온라인 영상 없이 실행한다.
 - 실제 RG DS WPE 런타임/샌드박스 활성 후 1) 무음 자체 제작 로컬 영상의 움직이는 프레임/시간 진행, 2) 소유자가 재생 테스트를 허락한 일반 테스트 영상의 공식 iframe 직접 재생, 3) 준비 및 실제 PLAYING 이벤트, 프레임 변화, 시간 진행, 오류 코드, 4) 하단 단독 및 독립 상단 모드 각각 실측. 오류 153이면 공식 문서에 따른 앱 식별 절차 검토. 로컬 영상 성공과 온라인 성공은 별도 기록한다. 테스트 전 실제 소유 영상 재생/코덱/하드웨어 증명 없음.
+
+### 하단 화면 IPC 실제 프로토타입
+
+`native/frame_mailbox.hpp`: 640×480 XRGB/ARGB32 하단 전용 3-slot shared mapping (3,686,656 bytes), lock-free SPSC slot ownership으로 찢어진 프레임 방지, 소비자가 밀리면 오래된 미사용 프레임 대신 최신 프레임, 입력·DRM·경로·네트워크 공유 없음. UI가 세션 generation을 승인하고 종료 때 무효화; 실제 UI는 별도 신뢰된 로컬 소유 상태로 F 메뉴/절전/양 화면 게임을 검사하며 마지막 유효 프레임도 즉시 폐기해야 한다. 브라우저 자식의 shared memory 값을 권한 근거로 사용하지 않는다. 새 child마다 fresh mapping, producer가 죽으면 슬롯 재사용하지 않고 mapping 폐기. Linux 실제 fork/MAP_SHARED의 200개 프레임 데이터 일관성과 newest/close 검증 통과. ARM64 WPE가 실제 640×480 HTML 프레임을 별도 자식에서 공유하고 simulated UI owner가 소비하는 CI도 별도 추가(수행 결과 확인 필요). 기존 BananaUI 코드나 펌웨어를 자동 변경하지 않았으며, 실기 화면 소유·터치 전환·게임 입력 통합은 이후 작업이다.

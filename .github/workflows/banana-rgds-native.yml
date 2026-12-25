@@ -41,6 +41,16 @@ jobs:
             --env LIBGL_ALWAYS_SOFTWARE=1 --env WEBKIT_DISABLE_DMABUF_RENDERER=1 \
             tube-rgds-qa:local sh -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"; exec /work/banana/native/tube-rgds-wpe --self-test-video'
 
+      - name: WPE lower-only shared-frame IPC (no DRM, offline)
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 256 --shm-size 256m \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=256m \
+            --tmpfs /home/tubeqa:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=128m \
+            --env HOME=/home/tubeqa --env XDG_RUNTIME_DIR=/tmp/tubeqa-runtime \
+            --env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+            --env LIBGL_ALWAYS_SOFTWARE=1 --env WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            tube-rgds-qa:local sh -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"; exec /work/banana/native/tube-rgds-wpe --self-test-lower-mailbox'
       - name: Preserve compiled host and ABI evidence only
         run: |
           mkdir -p qa-host
