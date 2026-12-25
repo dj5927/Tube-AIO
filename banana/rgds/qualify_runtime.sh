@@ -77,13 +77,62 @@ if [[ -f "$out/legal-info/.warnings" ]]; then cp "$out/legal-info/.warnings" "$w
 # Hash actual notices, do not publish source archives or target binaries.
 (cd "$out/legal-info"; find licenses host-licenses -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/legal-notices.sha256"
 offline make "${args[@]}" -j1 "${roots[@]}" 2>&1 | tee "$work/build.log"
+# Save bounded, text-only evidence before later layout checks.
+grep -E '>>> wpewebkit 2\.50\.5 (Configuring|Building|Installing)' "$work/build.log" > "$work/evidence/wpe-build-stages.txt" || :
+"$out/host/bin/ccache" -s > "$work/evidence/ccache-statistics.txt" || :
 # No target-finalize: it would build unrelated firmware.
 # Checkpoint the exact SDK/source notices before attempting any app link, so
 # a final compiler/ABI gate can be fixed without recompiling WPE.
-cp "$out/build/wpewebkit-2.50.5/buildroot-build/CMakeCache.txt" "$work/evidence/wpe-CMakeCache.txt"
+# Ask the pinned Buildroot CMake infrastructure for its actual package
+# directory. WPE 2.50.5 uses the default in-source build (no buildroot-build).
+# Retain concrete compile/install stamps and cache origin; never pick an
+# unrelated CMakeCache.txt by searching the build tree.
+offline make "${args[@]}" -s --no-print-directory printvars \
+    VARS='WPEWEBKIT_VERSION WPEWEBKIT_DIR WPEWEBKIT_BUILDDIR WPEWEBKIT_SUPPORTS_IN_SOURCE_BUILD' \
+    > "$work/evidence/wpe-build-variables.txt"
+python3 - "$out" "$work/evidence/wpe-build-variables.txt" "$work/evidence/wpe-CMakeCache.txt" <<'PY'
+import pathlib, re, shutil, sys
+out, metadata, evidence = map(pathlib.Path, sys.argv[1:])
+keys = {'WPEWEBKIT_VERSION','WPEWEBKIT_DIR','WPEWEBKIT_BUILDDIR','WPEWEBKIT_SUPPORTS_IN_SOURCE_BUILD'}
+values = {}
+for line in metadata.read_text().splitlines():
+    key, sep, value = line.partition('=')
+    if sep and key in keys:
+        if key in values:
+            raise SystemExit('duplicate WPE build metadata: '+key)
+        values[key] = value
+if values.keys() != keys or values['WPEWEBKIT_VERSION'] != '2.50.5':
+    raise SystemExit('missing or unexpected WPE build metadata')
+source = out.resolve(strict=True)/'build'/'wpewebkit-2.50.5'
+support = values['WPEWEBKIT_SUPPORTS_IN_SOURCE_BUILD']
+if support not in ('YES','NO'):
+    raise SystemExit('unexpected WPE CMake directory policy')
+build = source if support == 'YES' else source/'buildroot-build'
+for key, expected in [('WPEWEBKIT_DIR',source),('WPEWEBKIT_BUILDDIR',build)]:
+    actual = pathlib.Path(values[key])
+    if not actual.is_absolute() or actual.resolve(strict=True) != expected or not actual.is_dir() or actual.is_symlink():
+        raise SystemExit('unexpected '+key)
+for name in ('.stamp_built','.stamp_staging_installed','.stamp_target_installed'):
+    stamp = source/name
+    if not stamp.is_file() or stamp.is_symlink():
+        raise SystemExit('missing WPE compile/install stamp: '+name)
+cache = build/'CMakeCache.txt'
+if cache.is_symlink() or not cache.is_file() or not cache.stat().st_size:
+    raise SystemExit('actual WPE CMake cache missing: '+str(cache))
+origin = {}
+for line in cache.read_text().splitlines():
+    match = re.fullmatch(r'(CMAKE_HOME_DIRECTORY|CMAKE_CACHEFILE_DIR):INTERNAL=(.*)',line)
+    if match:
+        if match[1] in origin:
+            raise SystemExit('duplicate CMake cache origin')
+        origin[match[1]] = pathlib.Path(match[2]).resolve(strict=True)
+if origin != {'CMAKE_HOME_DIRECTORY':source,'CMAKE_CACHEFILE_DIR':build}:
+    raise SystemExit('WPE CMake cache origin mismatch')
+shutil.copyfile(cache,evidence)
+print('RGDS_WPE_CACHE_AND_INSTALL_STAMPS',support,cache)
+PY
 python3 "$repo/banana/rgds/verify_wpe_layout.py" --cache "$work/evidence/wpe-CMakeCache.txt" --target "$out/target" > "$work/evidence/wpe-layout.json"
 (cd "$out/target"; find usr/lib usr/libexec run/banana/tube-runtime -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/target-library-file-sha256.txt"
-"$out/host/bin/ccache" -s > "$work/evidence/ccache-statistics.txt" || :
 printf 'RGDS_WPE_LAYOUT_VERIFIED\n' > "$work/evidence/staged-runtime-ready.txt"
 # Same pinned path for cache reuse, source-backed and not a release asset.
 tar --zstd -cf "$checkpoint/sdk.tar.zst.partial" -C "$work" metadata/runtime/host metadata/runtime/target metadata/runtime/staging metadata/runtime/legal-info evidence
