@@ -37,6 +37,16 @@ args=(-C "$work/buildroot" O="$out" BR2_EXTERNAL="$work/rgds-source/buildroot" B
 roots=(wpewebkit sdl2 bubblewrap xdg-dbus-proxy gst1-plugins-base gst1-plugins-good gst1-plugins-bad gst1-libav)
 source_targets=();legal_targets=()
 for r in "${roots[@]}"; do source_targets+=("$r-all-source"); legal_targets+=("$r-all-legal-info"); done
+# The pinned zlib 1.3.2 xz was retired from zlib.net (observed HTTP 404).
+# The maintainer's v1.3.2 release publishes the identical SHA256; never change
+# dependency versions or disable Buildroot's force-hash verification.
+mkdir -p "$dl/libzlib"
+zlib_archive="$dl/libzlib/zlib-1.3.2.tar.xz"
+curl --fail --location --retry 2 --connect-timeout 15 --max-time 180 \
+  https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz \
+  -o "$zlib_archive.part"
+printf '%s  %s\n' d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3 "$zlib_archive.part" | sha256sum -c -
+mv "$zlib_archive.part" "$zlib_archive"
 make "${args[@]}" -j2 "${source_targets[@]}"
 python3 "$repo/banana/rgds/archive_plan.py" --metadata "$work/metadata" --buildroot "$work/buildroot" --external "$work/rgds-source/buildroot" --dl "$dl" > "$work/evidence/source-verified.json"
 uid=$(id -u);gid=$(id -g);original_ns=$(readlink /proc/self/ns/net)

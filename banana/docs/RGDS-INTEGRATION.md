@@ -30,3 +30,9 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 - Buildroot 2026.02.3 (679b9ead)의 RGDS 정확 소스(68c50cf)에서 실제 defconfig/show-info: baseline 170 packages, minimal sandbox support 174 (bubblewrap, libcap, xdg-dbus-proxy, host-gperf), WPE multimedia sandbox runtime 209 packages (39 추가, 기존 제거 없음), WPE 2.50.5, bubblewrap 0.11.2, xdg-dbus-proxy 0.1.7. 다운로드/패키지 compile 없이 실제 옵션 활성화 확인. 런타임 덩치가 커 immutable RGDS 시스템 파티션에 전부 추가하지 않고 SD 앱 번들 목표. 실제 빌드/라이선스/ABI 및 사이즈 별도 확인. `rgds/prepare_runtime.py`는 같은 정확한 metadata 결과를 깨끗한 output으로 재현하며 소스나 firmware partition은 수정하지 않는다.
 
 `banana-rgds-runtime.yml`은 119개 타깃 의존성 closure의 실제 93개 고정 source archive(SHA256 92개 및 SHA512 bzip2 1개)를 검증하고, exact RGDS/Buildroot 소스에서 실제 선택된 WPE/SDL2/GStreamer/bubblewrap/xdg proxy 패키지만 빌드한다. 각 대상의 recursive legal-info 및 notice hash 제출 후 네트워크가 없는 unprivileged 빌드로 제한한다. `target-finalize`나 커널·펌웨어 이미지를 만들지 않는다. 표준 러너 free >=24GiB 조건, 실패하면 오류를 숨기지 않는다. 증거만 업로드하고 실제 배포 권리 리뷰 전 라이브러리 묶음 공개 금지.
+
+### 최소 펌웨어 지원 시험 패치 (소스 검토 전용)
+
+`rgds/rgds-sandbox-support-review.patch`는 정확한 RGDS 기준 커밋에 적용 가능한 별도 제안이다. 실제 Buildroot 선택 결과 170 → 175개, 추가 `bubblewrap`, `host-gperf`, `libcap`, `libcap-ng`, `xdg-dbus-proxy`, 삭제 0개. `setpriv` 활성화 및 실제 `printvars`에서 `-Drequire_userns=true -Dsupport_setuid=false`, `/usr/bin/bwrap` mode 0755 확인. 기존 firmware branch/OTA에는 적용하지 않았다. 커널 빌드·보안 검토·실제 비root 앱 권한 및 실행 검증 후에만 채택한다. 커널 user namespaces 활성화 자체의 공격 표면도 따로 검토한다. 런타임 WPE는 여전히 SD 전용 후보이다.
+
+런타임 qualification 51718625584는 Buildroot의 zlib.net `zlib-1.3.2.tar.xz` URL에서 HTTP 404로 중단되었다. 유지보수자 [정식 v1.3.2 릴리스 자산](https://github.com/madler/zlib/releases/expanded_assets/v1.3.2)의 SHA256이 Buildroot 고정값 `d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3`과 일치함을 확인했다. 해당 자산만 선취득하며 파일을 해시 검증한 뒤 기존 Buildroot 검증을 그대로 재실행한다. 의존성 버전, 해시, 소스 계획은 바꾸지 않았다.

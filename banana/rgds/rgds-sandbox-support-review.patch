@@ -1,0 +1,54 @@
+diff --git a/buildroot/configs/banana_rgds_defconfig b/buildroot/configs/banana_rgds_defconfig
+index 52d0d08..8f60bec 100644
+--- a/buildroot/configs/banana_rgds_defconfig
++++ b/buildroot/configs/banana_rgds_defconfig
+@@ -37,7 +37,7 @@ BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
+ BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="https://github.com/gregkh/linux/archive/refs/tags/v7.2.7.tar.gz"
+ BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
+ BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-rocknix.config"
+-BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-banana.fragment"
++BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-banana.fragment $(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-tube-sandbox.fragment"
+ BR2_LINUX_KERNEL_DTS_SUPPORT=y
+ BR2_LINUX_KERNEL_INTREE_DTS_NAME="rockchip/rk3568-anbernic-rg-ds rockchip/rk3568-anbernic-rg-ds-plus"
+ BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+@@ -153,3 +153,8 @@ BR2_PACKAGE_OPENAL=y
+ BR2_PACKAGE_LIBVORBIS=y
+ BR2_PACKAGE_LIBTHEORA=y
+ BR2_PACKAGE_MPG123=y
++
++# Tube-AIO optional SD application sandbox support (RG DS trial source only).
++BR2_PACKAGE_BUBBLEWRAP=y
++BR2_PACKAGE_XDG_DBUS_PROXY=y
++BR2_PACKAGE_UTIL_LINUX_SETPRIV=y
+diff --git a/buildroot/external.mk b/buildroot/external.mk
+index a98a76b..4c79819 100644
+--- a/buildroot/external.mk
++++ b/buildroot/external.mk
+@@ -63,3 +63,10 @@ endif
+ ifeq ($(BR2_PACKAGE_BLUEZ_ALSA),y)
+ BLUEZ_ALSA_CONF_OPTS += --enable-faststream
+ endif
++
++# Tube-AIO: user namespace sandbox, never setuid bubblewrap. The RG DS trial
++# kernel fragment enables user namespaces; runtime users must not fall back to root.
++ifeq ($(BR2_PACKAGE_BUBBLEWRAP),y)
++BUBBLEWRAP_CONF_OPTS := $(filter-out -Drequire_userns=% -Dsupport_setuid=%,$(BUBBLEWRAP_CONF_OPTS)) -Drequire_userns=true -Dsupport_setuid=false
++BUBBLEWRAP_PERMISSIONS := /usr/bin/bwrap f 0755 0 0 - - - - -
++endif
+diff --git a/buildroot/board/rgds/linux-tube-sandbox.fragment b/buildroot/board/rgds/linux-tube-sandbox.fragment
+new file mode 100644
+index 0000000..f89127b
+--- /dev/null
++++ b/buildroot/board/rgds/linux-tube-sandbox.fragment
+@@ -0,0 +1,11 @@
++# Source-only RG DS candidate. Append to the existing board's kernel fragments;
++# do not alter the base ROCKNIX config or auto-deploy a firmware/OTA.
++# WPE bubblewrap subprocess sandbox needs namespaces, including user namespace.
++CONFIG_NAMESPACES=y
++CONFIG_USER_NS=y
++CONFIG_UTS_NS=y
++CONFIG_IPC_NS=y
++CONFIG_PID_NS=y
++CONFIG_NET_NS=y
++CONFIG_SECCOMP=y
++CONFIG_SECCOMP_FILTER=y
