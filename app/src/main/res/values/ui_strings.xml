@@ -362,4 +362,9 @@
     <string name="ui_official_player" formatted="false">"Official player"</string>
     <string name="playback_speed">Playback speed</string>
     <string name="related_videos">Related videos</string>
+    <string name="recommend_consent_title">Personalized recommendations</string>
+    <string name="recommend_consent_detail">Allow this app to use its own search history, viewing time and likes to improve recommendations? Interest keywords may be sent to the media search service. Other apps and device search history are not accessed. You can change this in Settings. Recent watch history is used to avoid duplicates even when disabled.</string>
+    <string name="recommend_yes">Allow</string>
+    <string name="recommend_no">Do not allow</string>
+    <string name="recommend_settings_detail">Use in-app activity for recommendations</string>
 </resources>

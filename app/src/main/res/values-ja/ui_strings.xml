@@ -362,4 +362,9 @@
     <string name="ui_official_player" formatted="false">"公式プレーヤー"</string>
     <string name="playback_speed">再生速度</string>
     <string name="related_videos">関連動画</string>
+    <string name="recommend_consent_title">パーソナライズ推薦</string>
+    <string name="recommend_consent_detail">アプリ内の検索履歴、視聴時間、いいねを推薦に利用しますか？関心のキーワードは動画検索サービスに送信される場合があります。他のアプリの履歴にはアクセスしません。設定で変更できます。重複防止には最近の視聴履歴を利用します。</string>
+    <string name="recommend_yes">同意する</string>
+    <string name="recommend_no">同意しない</string>
+    <string name="recommend_settings_detail">アプリ内の活動を推薦に利用</string>
 </resources>

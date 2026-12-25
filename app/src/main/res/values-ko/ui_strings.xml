@@ -362,4 +362,9 @@
     <string name="ui_official_player" formatted="false">"공식 플레이어"</string>
     <string name="playback_speed">재생 속도</string>
     <string name="related_videos">연관 영상</string>
+    <string name="recommend_consent_title">맞춤 추천</string>
+    <string name="recommend_consent_detail">앱 내부 검색 기록, 실제 시청 시간, 좋아요를 추천 개선에 활용할까요? 관심 키워드는 영상 검색 서비스에 전달될 수 있습니다. 다른 앱이나 휴대폰 검색 기록에는 접근하지 않습니다. 설정에서 변경할 수 있으며, 미동의 시에도 최근 시청 기록은 중복 방지에 사용됩니다.</string>
+    <string name="recommend_yes">동의</string>
+    <string name="recommend_no">동의 안 함</string>
+    <string name="recommend_settings_detail">앱 내부 활동을 추천에 활용</string>
 </resources>

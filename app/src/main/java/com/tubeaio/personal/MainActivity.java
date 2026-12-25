@@ -66,7 +66,12 @@ public class MainActivity extends Activity {
  private CompletableFuture<List<InfoItem>> publicPopular;
  private long popularRequestedAt;
  private long profileSeries=-1,profilePlayed,profileTick;
- private boolean profileRecorded;
+ private int profileWeight,recommendationRevision;
+ private volatile int recommendationEpoch;
+ private final int[] landingRevision=new int[3];
+ private final long[] landingFetchedAt=new long[3];
+ private final Set<String> sessionPlayed=new HashSet<>();
+ private AlertDialog recommendationConsentDialog;
  private long lastLandingAt,landingRequest=-1,leftAt=-1;
  private int landingMode=-1;
  private android.app.Dialog officialPlayer;
@@ -303,6 +308,7 @@ public class MainActivity extends Activity {
   ui.post(monitor);
   boolean returning=PlaybackService.RETURN_TO_PLAYER.equals(getIntent().getAction());
   if(state==null&&!returning&&handleIntent(getIntent()))return;
+  if(!InterestProfile.decided(getPreferences(0)))LandingSnapshot.clear(this);
   cachedHome.addAll(LandingSnapshot.read(this,HOME));
   cachedShorts.addAll(LandingSnapshot.read(this,SHORTS));
   musicCache.addAll(LandingSnapshot.read(this,MUSIC));
@@ -449,7 +455,7 @@ public class MainActivity extends Activity {
  private void seedLanding(int mode,List<? extends InfoItem> candidates){
   if(isDestroyed()||!landingLoading[mode]||!landingItems(mode).isEmpty())return;
   List<InfoItem> list=landingItems(mode);
-  Set<String> seen=new HashSet<>();
+  Set<String> seen=mode==MUSIC?new HashSet<>():recentPlayedIds();
   for(InfoItem item:candidates)if(seen.add(videoKey(item))){list.add(item);if(list.size()>=16)break;}
   if(list.isEmpty())return;
   landingSeeded[mode]=true;LandingSnapshot.save(this,mode,list);
@@ -460,6 +466,7 @@ public class MainActivity extends Activity {
   if(isDestroyed())return;
   landingLoading[mode]=false;
   List<InfoItem> list=landingItems(mode);
+  if(mode!=MUSIC){Set<String> excluded=recentPlayedIds();list.removeIf(x->excluded.contains(videoKey(x)));fresh=new ArrayList<>(fresh);fresh.removeIf(x->excluded.contains(videoKey(x)));}
   if(!fresh.isEmpty()){
    if(!landingSeeded[mode])list.clear();
    Set<String> seen=videoKeys(list);
@@ -931,6 +938,7 @@ public class MainActivity extends Activity {
     .put("by",Objects.toString(current.getUploaderName(),"")).put("thumb",thumb(current.getThumbnails()))
     .put("audio",musicContext).put("short",shortPlayback).put("duration",current.getDuration());
    boolean liked=LocalLikes.toggle(this,id,entry);updateLocalLike();
+   if(liked&&InterestProfile.enabled(getPreferences(0))){InterestProfile.note(getPreferences(0),InterestProfile.WATCH,Arrays.asList(displayTitle(current),current.getUploaderName()),3);recommendationRevision++;}
    if(likedLibrary&&tab==LIBRARY)likedLibraryDirty=true;
    Toast.makeText(this,UiText.t(liked?R.string.local_liked:R.string.local_unliked),Toast.LENGTH_SHORT).show();
   }catch(JSONException ignored){}
@@ -1140,9 +1148,10 @@ public class MainActivity extends Activity {
    landingScroll[mode]=0;
    if(mode==HOME){followHomeReady=false;followHomeLoading=false;followHomeGeneration++;}
   }
+  if(mode!=MUSIC){Set<String> seen=recentPlayedIds();landingItems(mode).removeIf(item->seen.contains(videoKey(item)));}
   if(!landingItems(mode).isEmpty()){
    presentLanding(mode);
-   if(reuse)return;
+   if(reuse&&(mode==MUSIC||(!autoplayShorts&&landingRevision[mode]==recommendationRevision&&SystemClock.elapsedRealtime()-landingFetchedAt[mode]<60000)))return;
   }else{
    startFeed("");landingPlaceholder(mode);
   }
@@ -1150,19 +1159,21 @@ public class MainActivity extends Activity {
  }
  private void fetchLanding(int mode,boolean pulled){
   if(landingLoading[mode])return;
-  landingLoading[mode]=true;landingSeeded[mode]=false;
+  landingLoading[mode]=true;landingSeeded[mode]=false;landingFetchedAt[mode]=SystemClock.elapsedRealtime();landingRevision[mode]=recommendationRevision;
+  final int epoch=recommendationEpoch;
   if(mode==HOME){loadHome(0,false);return;}
   if(mode==MUSIC){loadMusic(0,false,pulled);return;}
   final List<String> terms=interestTerms(true);
   var popular=popularLane();
   List<CompletableFuture<List<InfoItem>>> jobs=new ArrayList<>();
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
+   if(epoch!=recommendationEpoch)return Collections.emptyList();
    try{return ShortsCatalog.search(term).stream().filter(MainActivity::isShort).limit(16).collect(java.util.stream.Collectors.toList());}
    catch(Exception ignored){return Collections.emptyList();}
   },discoveryIO));
-  for(var job:jobs)job.thenAccept(items->ui.post(()->seedLanding(SHORTS,items)));
+  for(var job:jobs)job.thenAccept(items->ui.post(()->{if(epoch==recommendationEpoch)seedLanding(SHORTS,items);}));
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
-     if(isDestroyed())return;
+     if(isDestroyed()||epoch!=recommendationEpoch)return;
      List<List<InfoItem>> lanes=new ArrayList<>();
      for(var job:jobs)if(!job.isCompletedExceptionally())lanes.add(job.getNow(Collections.emptyList()));
      List<InfoItem> publicHits=popular.getNow(Collections.emptyList()).stream().filter(MainActivity::isShort).collect(java.util.stream.Collectors.toList());
@@ -1198,11 +1209,12 @@ public class MainActivity extends Activity {
  }
  private void loadMusic(long ticket,boolean reuse,boolean pulled){
   if(reuse&&!musicCache.isEmpty()){showMusic();return;}
+  final int epoch=recommendationEpoch;
   List<CompletableFuture<MusicLane>> jobs=new ArrayList<>();
   var prefs=getPreferences(0);
   List<String> artists=InterestProfile.ranked(prefs,InterestProfile.MUSIC_ARTIST),tracks=InterestProfile.ranked(prefs,InterestProfile.MUSIC_TRACK);
   JSONArray old=history();
-  for(int i=0;i<Math.min(20,old.length());i++){
+  for(int i=0;InterestProfile.enabled(prefs)&&i<Math.min(20,old.length());i++){
    JSONObject entry=old.optJSONObject(i);if(entry!=null&&entry.optBoolean("audio")&&!MusicSearchRank.likelyNonMusic(entry.optString("name"))){
     artists.add(entry.optString("by").replaceFirst("(?i)\\s*-\\s*topic$",""));tracks.add(entry.optString("name"));
    }
@@ -1214,8 +1226,10 @@ public class MainActivity extends Activity {
   List<String> terms=FeedRotation.musicTerms(ContentLocale.current(),new Random(),artists,tracks,InterestProfile.ranked(prefs,InterestProfile.MUSIC_GENRE),InterestProfile.ranked(prefs,InterestProfile.MUSIC_SEARCH),discovery);
   android.util.Log.d("TubeFeed","music recommendation lanes="+terms.size()+" personalized="+(!artists.isEmpty()||!tracks.isEmpty()||!InterestProfile.ranked(prefs,InterestProfile.MUSIC_SEARCH).isEmpty()));
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
+   if(epoch!=recommendationEpoch)return null;
    MusicLane lane=musicLane(term,"music_songs");
    if(lane!=null&&lane.items.stream().filter(MainActivity::musicRecommendation).count()>=8)return lane;
+   if(epoch!=recommendationEpoch)return null;
    MusicLane alt=musicLane(musicQuery(term),"videos");
    if(alt==null||alt.items.stream().noneMatch(MainActivity::musicRecommendation))return lane;
    if(lane!=null){
@@ -1223,9 +1237,9 @@ public class MainActivity extends Activity {
    }
    return alt;
   },discoveryIO));
-  for(var job:jobs)job.thenAccept(lane->{if(lane!=null)ui.post(()->seedLanding(MUSIC,lane.items.stream().filter(MainActivity::musicRecommendation).collect(java.util.stream.Collectors.toList())));});
+  for(var job:jobs)job.thenAccept(lane->{if(lane!=null)ui.post(()->{if(epoch==recommendationEpoch)seedLanding(MUSIC,lane.items.stream().filter(MainActivity::musicRecommendation).collect(java.util.stream.Collectors.toList()));});});
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
-   if(isDestroyed())return;
+   if(isDestroyed()||epoch!=recommendationEpoch)return;
    if(error!=null){finishLanding(MUSIC,Collections.emptyList());return;}
    List<List<InfoItem>> lanes=new ArrayList<>();
    ArrayDeque<MusicLane> nextPages=new ArrayDeque<>();boolean general=false;
@@ -1263,11 +1277,13 @@ public class MainActivity extends Activity {
    MusicLane lane=musicPages.peekFirst();
    if(lane==null){tail.remove();return;}
    var page=lane.next;
+   final int epoch=recommendationEpoch;
    discoveryIO.execute(()->{
+    if(epoch!=recommendationEpoch)return;
     try{
      var data=Extractor.more(lane.term,lane.filter,page);
      ui.post(()->{
-      if(!tail.alive()||tab!=MUSIC||musicPages.peekFirst()!=lane)return;
+      if(epoch!=recommendationEpoch||!tail.alive()||tab!=MUSIC||musicPages.peekFirst()!=lane)return;
       tail.remove();musicPages.removeFirst();
       if(nextDistinct(page,data.getNextPage())){lane.next=data.getNextPage();musicPages.addLast(lane);}
       Set<String> seen=videoKeys(musicCache);
@@ -1279,7 +1295,28 @@ public class MainActivity extends Activity {
    });
   });
  }
+ private void maybeRecommendationConsent(){
+  if(isFinishing()||isDestroyed()||!resumed||InterestProfile.decided(getPreferences(0))||recommendationConsentDialog!=null)return;
+  recommendationConsentDialog=new AlertDialog.Builder(this).setTitle(UiText.t(R.string.recommend_consent_title)).setMessage(UiText.t(R.string.recommend_consent_detail))
+    .setNegativeButton(UiText.t(R.string.recommend_no),(d,w)->setRecommendationConsent(false))
+    .setPositiveButton(UiText.t(R.string.recommend_yes),(d,w)->setRecommendationConsent(true)).setCancelable(false).create();
+  recommendationConsentDialog.setOnDismissListener(d->recommendationConsentDialog=null);recommendationConsentDialog.show();
+ }
+ private void setRecommendationConsent(boolean on){
+  InterestProfile.setEnabled(getPreferences(0),on);recommendationRevision++;recommendationEpoch++;
+  Arrays.fill(landingLoading,false);Arrays.fill(landingFetchedAt,0);cachedHome.clear();cachedShorts.clear();musicCache.clear();homeUnshown.clear();homePages.clear();musicPages.clear();LandingSnapshot.clear(this);
+  shortMoreFlow=null;shortRetryFlow=null;
+  if(!watching&&settingsPage==null&&tab>=HOME&&tab<=MUSIC&&activeLanding(tab))loadLanding(false);
+ }
+ private Set<String> recentPlayedIds(){Set<String> ids=InterestProfile.recentIds(getPreferences(0));ids.addAll(sessionPlayed);return ids;}
+ private void rememberRecommendedId(String url){String id=FeedRotation.publicId(url);if(id.isEmpty())return;sessionPlayed.add(id);InterestProfile.rememberId(getPreferences(0),id);}
+ private List<InfoItem> recommendRelated(StreamInfo info){
+  Set<String> seen=recentPlayedIds();seen.add(FeedRotation.publicId(info.getUrl()));
+  return FeedRotation.unseen(List.of(distinct(info.getRelatedItems())),seen,Collections.emptySet(),MainActivity::videoKey,60);
+ }
  private void recordInterest(String term){
+  if(!InterestProfile.enabled(getPreferences(0)))return;
+  recommendationRevision++;
   term=FeedRotation.cleanInterest(term);
   if(term.isEmpty())return;
   if(tab==MUSIC){InterestProfile.note(getPreferences(0),InterestProfile.MUSIC_SEARCH,Collections.singletonList(term));return;}
@@ -1296,6 +1333,7 @@ public class MainActivity extends Activity {
   }catch(JSONException ignored){}
  }
  private List<String> interestTerms(boolean shorts){
+  if(!InterestProfile.enabled(getPreferences(0)))return FeedRotation.blendedTerms(shorts,ContentLocale.current(),new Random(),List.of(),List.of(),List.of());
   List<String> searched=InterestProfile.ranked(getPreferences(0),InterestProfile.SEARCH);
   List<String> personal=InterestProfile.ranked(getPreferences(0),InterestProfile.WATCH);
   List<String> follows=new ArrayList<>();for(var c:FollowStore.all(this))follows.add(c.name);
@@ -1303,25 +1341,20 @@ public class MainActivity extends Activity {
    JSONArray saved=new JSONArray(getPreferences(0).getString("local_interests","[]"));
    if(searched.isEmpty())for(int i=0;i<saved.length();i++)searched.add(saved.optString(i));
   }catch(JSONException ignored){}
-  JSONArray watched=history();
-  for(int i=0;i<Math.min(12,watched.length());i++){
-   JSONObject entry=watched.optJSONObject(i);
-   if(entry!=null)personal.add(entry.optString("name"));
-  }
-  return FeedRotation.blendedTerms(shorts,ContentLocale.current(),new Random(),personal,searched,follows);
+    return FeedRotation.blendedTerms(shorts,ContentLocale.current(),new Random(),personal,searched,follows);
  }
  private void observeInterest(){
   long now=SystemClock.elapsedRealtime();
-  if(profileSeries!=series){profileSeries=series;profilePlayed=0;profileRecorded=false;profileTick=now;}
+  if(profileSeries!=series){profileSeries=series;profilePlayed=0;profileWeight=0;profileTick=now;}
   long dt=Math.min(1000,Math.max(0,now-profileTick));profileTick=now;
-  if(profileRecorded||!resumed||!watching||musicContext||!changedPlayback||current==null||!PlaybackService.player.isPlaying())return;
+  if(!InterestProfile.enabled(getPreferences(0))||!resumed||!watching||musicContext||!changedPlayback||current==null||PlaybackService.player==null||!PlaybackService.player.isPlaying())return;
   var point=PlaybackService.active();
   if(point==null||!sameVideo(point.url(),currentUrl))return;
-  profilePlayed+=dt;if(profilePlayed<5000)return;profileRecorded=true;
+  profilePlayed+=dt;int weight=FeedRotation.watchWeight(profilePlayed,current.getDuration()*1000L,shortPlayback);if(weight<=profileWeight)return;int delta=weight-profileWeight;profileWeight=weight;recommendationRevision++;
   List<String> topics=new ArrayList<>();
   topics.add(displayTitle(current));topics.add(current.getUploaderName());
   if(current.getTags()!=null){int count=0;for(String tag:current.getTags()){if(FeedRotation.cleanInterest(tag).length()<3)continue;topics.add(tag);if(++count>=3)break;}}
-  InterestProfile.note(getPreferences(0),InterestProfile.WATCH,topics);
+  InterestProfile.note(getPreferences(0),InterestProfile.WATCH,topics,delta);
  }
  private CompletableFuture<List<InfoItem>> popularLane(){
   long now=SystemClock.elapsedRealtime();
@@ -1355,7 +1388,7 @@ public class MainActivity extends Activity {
    JSONObject entry=watched.optJSONObject(i);
    if(entry!=null)previous.add(shortVideoKey(entry.optString("url")));
   }
-  List<InfoItem> ranked=FeedRotation.mix(lanes,previous,MainActivity::videoKey,count);
+  List<InfoItem> ranked=mode==MUSIC?FeedRotation.mix(lanes,previous,MainActivity::videoKey,count):FeedRotation.unseen(lanes,recentPlayedIds(),previous,MainActivity::videoKey,count);
   // When the public candidate pool repeats, vary the repeated tail without
   // displacing genuinely unseen items.
   int boundary=0;while(boundary<ranked.size()&&!previous.contains(videoKey(ranked.get(boundary))))boundary++;
@@ -1369,15 +1402,17 @@ public class MainActivity extends Activity {
  }
  private void loadHome(long token,boolean reuse){
   if(reuse&&!cachedHome.isEmpty()){showHomeList(token);return;}
+  final int epoch=recommendationEpoch;
   List<String> terms=interestTerms(false);
   var popular=popularLane();
   List<CompletableFuture<org.schabi.newpipe.extractor.search.SearchInfo>> jobs=new ArrayList<>();
   for(String term:terms)jobs.add(CompletableFuture.supplyAsync(()->{
+   if(epoch!=recommendationEpoch)return null;
    try{return Extractor.searchPage(term,"videos");}catch(Exception e){return null;}
   },discoveryIO));
-  for(var job:jobs)job.thenAccept(data->{if(data!=null)ui.post(()->seedLanding(HOME,data.getRelatedItems().stream().filter(item->item instanceof StreamInfoItem&&!isShort(item)).collect(java.util.stream.Collectors.toList())));});
+  for(var job:jobs)job.thenAccept(data->{if(data!=null)ui.post(()->{if(epoch==recommendationEpoch)seedLanding(HOME,data.getRelatedItems().stream().filter(item->item instanceof StreamInfoItem&&!isShort(item)).collect(java.util.stream.Collectors.toList()));});});
   CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).whenComplete((v,error)->ui.post(()->{
-   if(isDestroyed())return;
+   if(isDestroyed()||epoch!=recommendationEpoch)return;
    if(error!=null){finishLanding(HOME,Collections.emptyList());return;}
    List<List<InfoItem>> lanes=new ArrayList<>();
    var pages=new LinkedHashMap<String,org.schabi.newpipe.extractor.Page>();
@@ -1397,7 +1432,7 @@ public class MainActivity extends Activity {
    List<InfoItem> fresh=rotateLanding(HOME,lanes,28);
    if(!fresh.isEmpty()){
     // Keep first-page results not chosen for the visible batch before paging.
-    List<InfoItem> rest=FeedRotation.mix(lanes,videoKeys(fresh),MainActivity::videoKey,196);
+    List<InfoItem> rest=FeedRotation.unseen(lanes,recentPlayedIds(),videoKeys(fresh),MainActivity::videoKey,196);
     Set<String> shown=videoKeys(fresh);if(landingSeeded[HOME])shown.addAll(videoKeys(cachedHome));rest.removeIf(item->shown.contains(videoKey(item)));
     homeUnshown.clear();homeUnshown.addAll(rest);
     homePages.clear();homePages.putAll(pages);lastLandingAt=SystemClock.elapsedRealtime();
@@ -1419,7 +1454,7 @@ public class MainActivity extends Activity {
     int end=Math.min(24,homeUnshown.size());
     List<InfoItem> batch=new ArrayList<>(homeUnshown.subList(0,end));
     homeUnshown.subList(0,end).clear();
-    cachedHome.addAll(batch);LandingSnapshot.save(this,HOME,cachedHome);render(results,batch,null,false,true);appendHomePages(0);
+    Set<String> excluded=recentPlayedIds();batch.removeIf(x->excluded.contains(videoKey(x)));cachedHome.addAll(batch);LandingSnapshot.save(this,HOME,cachedHome);render(results,batch,null,false,true);appendHomePages(0);
    });
    return;
   }
@@ -1427,14 +1462,16 @@ public class MainActivity extends Activity {
   new AutoTail(results,scroll,tail->{
    if(homePages.isEmpty()){tail.remove();return;}
    String term=homePages.keySet().iterator().next();var page=homePages.get(term);
+   final int epoch=recommendationEpoch;
    discoveryIO.execute(()->{
+    if(epoch!=recommendationEpoch)return;
     try{
      var data=Extractor.more(term,"videos",page);
      ui.post(()->{
-      if(!tail.alive())return;
+      if(epoch!=recommendationEpoch||!tail.alive()||!homePages.containsKey(term))return;
       tail.remove();homePages.remove(term);
       if(nextDistinct(page,data.getNextPage()))homePages.put(term,data.getNextPage());
-      Set<String> already=videoKeys(cachedHome);
+      Set<String> already=videoKeys(cachedHome);already.addAll(recentPlayedIds());
       List<InfoItem> extra=new ArrayList<>();
       for(InfoItem item:data.getItems())if(item instanceof StreamInfoItem&&!isShort(item)&&already.add(videoKey(item)))extra.add(item);
       cachedHome.addAll(extra);LandingSnapshot.save(this,HOME,cachedHome);render(results,extra,null,false,true);appendHomePages(extra.isEmpty()?blanks+1:0);
@@ -1846,10 +1883,11 @@ public class MainActivity extends Activity {
   settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_translation_language),CommentTranslation.targetName(this)+" · "+UiText.t(R.string.ui_follow_system_language),null);
   settingsToggle(language,NavIcon.QUEUE,UiText.t(R.string.ui_auto_translate_comments),"Gemini Nano / ML Kit",CommentTranslation.enabled(this),on->CommentTranslation.setEnabled(this,on));
   LinearLayout data=settingsSection(body,UiText.t(R.string.ui_data));
+  settingsToggle(data,NavIcon.HISTORY,UiText.t(R.string.recommend_consent_title),UiText.t(R.string.recommend_settings_detail),InterestProfile.enabled(getPreferences(0)),this::setRecommendationConsent);
   settingsRow(data,NavIcon.HISTORY,UiText.t(R.string.ui_clear_watch_history),UiText.t(R.string.ui_downloaded_files_are_kept),()->PanelUi.show(this,
    new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_clear_watch_history)).setMessage(UiText.t(R.string.ui_clear_only_this_app_s_watch_history))
     .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_clear),(d,w)->{
-     getPreferences(0).edit().remove("history").remove(InterestProfile.WATCH).remove(InterestProfile.MUSIC_ARTIST).remove(InterestProfile.MUSIC_TRACK).remove(InterestProfile.MUSIC_GENRE).apply();
+     sessionPlayed.clear();getPreferences(0).edit().remove("history").remove(InterestProfile.RECENT).remove(InterestProfile.WATCH).remove(InterestProfile.MUSIC_ARTIST).remove(InterestProfile.MUSIC_TRACK).remove(InterestProfile.MUSIC_GENRE).apply();
      if(!watching&&tab==LIBRARY)library(false);
      Toast.makeText(this,UiText.t(R.string.ui_watch_history_cleared),Toast.LENGTH_SHORT).show();
     })));
@@ -2884,7 +2922,7 @@ public class MainActivity extends Activity {
  private void bindLongQueue(StreamInfo info,String url){
   if(shortPlayback){clearLongQueue();return;}
   if(longIndex<0){longQueue.add(new LongEntry(url,musicContext));longIndex=0;}
-  for(InfoItem candidate:info.getRelatedItems()){
+  for(InfoItem candidate:musicContext?info.getRelatedItems():recommendRelated(info)){
    if(longCandidate(candidate)&&!containsLong(candidate.getUrl())&&(!musicContext||!MusicSearchRank.likelyNonMusic(candidate.getName()))){
     nextRelated=new LongEntry(candidate.getUrl(),musicContext);break;
    }
@@ -3021,7 +3059,7 @@ public class MainActivity extends Activity {
      }
      if(shortQueue==null&&!info.getRelatedItems().isEmpty()){
       TextView sub=label(UiText.t(R.string.ui_up_next),17,ink);sub.setPadding(0,dp(14),0,dp(4));related.addView(sub);
-      renderRelated(related,distinct(info.getRelatedItems()),0,musicContext);
+      renderRelated(related,musicContext?distinct(info.getRelatedItems()):recommendRelated(info),0,musicContext);
      }
     });
    }catch(Exception e){ui.post(()->{if(validPlayback(openSeries)){
@@ -3049,6 +3087,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onResume(){
   super.onResume();resumed=true;
+  ui.postDelayed(this::maybeRecommendationConsent,Math.max(350,startupDeadline-SystemClock.elapsedRealtime()+350));
   FollowJob.schedule(this); updateAlertBell();
   VideoCapabilities.updateDisplay(this);
   PlaybackService.setAppResumed(true);
@@ -3152,20 +3191,26 @@ public class MainActivity extends Activity {
   long now=SystemClock.elapsedRealtime();
   if(list!=shortRetryFlow){shortRetryFlow=list;shortMoreRetryAt=0;shortMoreSeed=null;shortMoreEmpty=0;}
   if(!Objects.equals(url,shortMoreSeed)){shortMoreSeed=url;shortMoreEmpty=0;}
-  if(now<shortMoreRetryAt||(!force&&shortMoreEmpty>=2))return;
+  if(now<shortMoreRetryAt)return;
   shortMoreFlow=list;
   final String term=query.getText().toString().trim();
-  Set<String> seen=new HashSet<>();for(InfoItem row:list)seen.add(shortVideoKey(row.getUrl()));
+  Set<String> seen=recentPlayedIds();seen.addAll(videoKeys(list));
+  final int epoch=recommendationEpoch;
   final List<InfoItem> initial=new ArrayList<>(related);
+  LinkedHashSet<String> hints=new LinkedHashSet<>();
+  List<String> contextual=ShortSuggestions.terms(term,title,author,url);if(!contextual.isEmpty())hints.add(contextual.get(0));
+  hints.addAll(interestTerms(true));hints.addAll(contextual);
+  final List<String> lanesToFetch=new ArrayList<>(hints);
   discoveryIO.submit(()->{
-   ArrayList<InfoItem> more=new ArrayList<>();
-   collectNewShorts(initial,seen,more);
-   if(more.size()<8)for(String hint:ShortSuggestions.terms(term,title,author,url)){
-    try{collectNewShorts(ShortsCatalog.search(hint),seen,more);}catch(Exception ignored){}
-    if(more.size()>=8)break;
+   List<List<InfoItem>> lanes=new ArrayList<>();lanes.add(initial.stream().filter(MainActivity::isShort).collect(java.util.stream.Collectors.toList()));
+   int fetched=0;for(String hint:lanesToFetch){
+    if(epoch!=recommendationEpoch)return;
+    try{lanes.add(ShortsCatalog.search(hint).stream().filter(MainActivity::isShort).collect(java.util.stream.Collectors.toList()));}catch(Exception ignored){}
+    if(++fetched>=4)break;
    }
+   List<InfoItem> more=FeedRotation.unseen(lanes,seen,Collections.emptySet(),MainActivity::videoKey,14);
    ui.post(()->{
-    if(shortMoreFlow!=list)return;
+    if(epoch!=recommendationEpoch||shortMoreFlow!=list)return;
     shortMoreFlow=null;
     if(isDestroyed())return;
     ShortsTiles tiles=tilesForQueue(list);
@@ -3174,6 +3219,7 @@ public class MainActivity extends Activity {
      shortMoreRetryAt=SystemClock.elapsedRealtime()+(more.isEmpty()?17000:2600);
      if(more.isEmpty()&&Objects.equals(shortMoreSeed,url))shortMoreEmpty++;else shortMoreEmpty=0;
     }
+    Set<String> excluded=recentPlayedIds();excluded.addAll(videoKeys(list));more.removeIf(x->excluded.contains(videoKey(x)));
     if(more.isEmpty())return;
     int before=list.size();
     for(InfoItem item:more){
@@ -3214,14 +3260,15 @@ public class MainActivity extends Activity {
  private void loadSharedShortQueue(StreamInfo info,long ticket){
   final String url=currentUrl;
   final List<InfoItem> fallback=new ArrayList<>(cachedShorts);
+  final Set<String> seen=recentPlayedIds();
   discoveryIO.submit(()->{
    List<InfoItem> candidates=new ArrayList<>();
    try{
     String channelUrl=info.getUploaderUrl();
     if(channelUrl!=null&&!channelUrl.isEmpty())candidates.addAll(Extractor.channelShorts(getChannel(channelUrl).getId()));
    }catch(Exception ignored){}
-   if(candidates.isEmpty())candidates.addAll(fallback);
-   candidates.removeIf(it->!isShort(it)||sameVideo(it.getUrl(),url));
+   candidates.addAll(fallback);
+   candidates.removeIf(it->!isShort(it)||sameVideo(it.getUrl(),url)||seen.contains(videoKey(it)));
    StreamInfoItem first=new StreamInfoItem(0,url,info.getName(),StreamType.VIDEO_STREAM);
    first.setShortFormContent(true);
    candidates.add(0,first);
@@ -3445,7 +3492,7 @@ public class MainActivity extends Activity {
  }
 
  // Temporary hold speed belongs to the current touch, not the saved preference.
- private TextView speedHint,relatedHandle;
+ private TextView speedHint;
  private FrameLayout relatedLayer;
  private View relatedScrim;
  private LinearLayout relatedSheet;
@@ -3473,16 +3520,11 @@ public class MainActivity extends Activity {
   speedHint.setElevation(dp(10));speedHint.setVisibility(View.GONE);
   FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);sp.topMargin=dp(58);
   videoFrame.addView(speedHint,sp);
-  relatedHandle=label("⌃",22,Color.WHITE);relatedHandle.setGravity(Gravity.CENTER);
-  relatedHandle.setContentDescription(UiText.t(R.string.related_videos));relatedHandle.setBackground(shape(0x80232323,16));
-  relatedHandle.setOnClickListener(v->{if(relatedAllowed()){prepareRelated();settleRelated(true);}});
-  relatedHandle.setElevation(dp(7));relatedHandle.setVisibility(View.GONE);
-  videoFrame.addView(relatedHandle,new FrameLayout.LayoutParams(dp(76),dp(28),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
   relatedLayer=new FrameLayout(this);relatedLayer.setElevation(dp(9));relatedLayer.setVisibility(View.GONE);
   videoFrame.addView(relatedLayer,new FrameLayout.LayoutParams(-1,-1));
-  relatedScrim=new View(this);relatedScrim.setBackgroundColor(0x99000000);relatedScrim.setOnClickListener(v->settleRelated(false));
+  relatedScrim=new View(this);relatedScrim.setBackgroundColor(0xbb000000);relatedScrim.setOnClickListener(v->settleRelated(false));
   relatedLayer.addView(relatedScrim,new FrameLayout.LayoutParams(-1,-1));
-  relatedSheet=column();relatedSheet.setBackgroundColor(0xed1b1b1b);relatedSheet.setClickable(true);
+  relatedSheet=column();relatedSheet.setBackgroundColor(0xf51b1b1b);relatedSheet.setClickable(true);
   relatedLayer.addView(relatedSheet,new FrameLayout.LayoutParams(-1,dp(200),Gravity.BOTTOM));
  }
  private void showSpeedMenu(){
@@ -3528,7 +3570,7 @@ public class MainActivity extends Activity {
    if(shortPlayback){
     Rect b=new Rect();videoFrame.getGlobalVisibleRect(b);
     if(y<b.top+dp(58)||y>b.bottom-dp(142)||x>b.right-dp(72))return false;
-   }else if(watchControls.hitsControls(x,y)||inside(relatedHandle,x,y))return false;
+   }else if(watchControls.hitsControls(x,y))return false;
    holdX=x;holdY=y;holdSeries=series;holdDown=MotionEvent.obtain(e);
    ui.postDelayed(fireSpeedHold,400);return false;
   }
@@ -3547,29 +3589,20 @@ public class MainActivity extends Activity {
     &&searchOverlay==null&&drawer==null&&settingsPage==null&&!isInPictureInPictureMode();
  }
  private void updateRelatedHandle(){
-  if(relatedHandle==null)return;
+  if(relatedLayer==null)return;
   if(relatedShown&&!relatedAllowed())resetRelatedPanel();
   if(heldPlayer!=null&&(!speedHoldAllowed()||!heldPlayer.getPlayWhenReady()))restoreHoldSpeed();
-  boolean show=relatedAllowed()&&!relatedShown;
-  int visibility=show?View.VISIBLE:View.GONE;
-  if(relatedHandle.getVisibility()!=visibility)relatedHandle.setVisibility(visibility);
-  if(show){
-   FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)relatedHandle.getLayoutParams();
-   int bottom=watchControls.visible()?dp(46):dp(3);
-   if(p.bottomMargin!=bottom){p.bottomMargin=bottom;relatedHandle.setLayoutParams(p);}
-  }
  }
  private void resetRelatedPanel(){
   ++relatedAnimation;relatedShown=false;relatedCandidate=false;relatedDragging=false;
   if(relatedSheet!=null){relatedSheet.animate().cancel();relatedSheet.setTranslationY(0);}
   if(relatedScrim!=null)relatedScrim.animate().cancel();
   if(relatedLayer!=null)relatedLayer.setVisibility(View.GONE);
-  if(relatedHandle!=null)relatedHandle.setVisibility(View.GONE);
  }
  private void prepareRelated(){
   if(relatedShown||!relatedAllowed())return;
   cancelSpeedHold();watchControls.hideForGesture();
-  relatedShown=true;relatedHandle.setVisibility(View.GONE);
+  relatedShown=true;
   relatedHeight=Math.min(dp(310),Math.max(dp(145),Math.round(videoFrame.getHeight()*.60f)));
   relatedSheet.getLayoutParams().height=relatedHeight;relatedSheet.requestLayout();
   relatedSheet.removeAllViews();
@@ -3584,7 +3617,7 @@ public class MainActivity extends Activity {
   int cardHeight=Math.max(dp(55),Math.min(dp(140),relatedHeight-dp(98)));
   int cardWidth=Math.round(cardHeight*16f/9f);
   int added=0;
-  for(InfoItem item:distinct(current.getRelatedItems())){
+  for(InfoItem item:recommendRelated(current)){
    if(!longCandidate(item)||sameVideo(item.getUrl(),currentUrl))continue;
    StreamInfoItem s=(StreamInfoItem)item;
    LinearLayout card=column();card.setPadding(0,0,0,0);
@@ -3632,8 +3665,10 @@ public class MainActivity extends Activity {
    if(relatedShown)relatedCandidate=inside(relatedSheet,x,y);
    else {
     Rect b=new Rect();
-    relatedCandidate=inside(relatedHandle,x,y)||(!watchControls.visible()&&videoFrame.getGlobalVisibleRect(b)
-      &&b.contains((int)x,(int)y)&&y>=b.bottom-dp(84));
+    // Keep the swipe area above the seek bar when playback controls are visible.
+    int bottomInset=watchControls.visible()?dp(46):0;
+    relatedCandidate=videoFrame.getGlobalVisibleRect(b)&&b.contains((int)x,(int)y)
+      &&y>=b.bottom-bottomInset-dp(84)&&y<b.bottom-bottomInset;
    }
    relatedX=x;relatedY=y;return false;
   }
@@ -3862,6 +3897,7 @@ public class MainActivity extends Activity {
   return url==null?null:new PlaybackBookmark(url,displayTitle(current),Math.max(0,pos),shortPlayback,musicContext,playingMusic,full,audioTrackKey);
  }
  private void remember(StreamInfo i,boolean audio){
+  if(!audio)rememberRecommendedId(currentUrl);
   try{
    JSONArray old=history(),fresh=new JSONArray();
    JSONObject entry=new JSONObject().put("name",displayTitle(i)).put("url",currentUrl).put("by",i.getUploaderName()).put("thumb",thumb(i.getThumbnails())).put("audio",audio);

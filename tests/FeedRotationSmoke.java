@@ -27,7 +27,12 @@ public final class FeedRotationSmoke {
    check(blend.contains(shortForm?"popular shorts":"popular videos this week"),"popularity lane");
    check(blend.size()==(shortForm?5:6),"bounded blended lanes");
   }
-  System.out.println("PASS personal topics, Shorts terms, unique lanes, unseen-first ranking");
+  var unseen=FeedRotation.unseen(lanes,Set.of("seen"),Set.of("a"),s->s,10); check(unseen.size()==3&&new HashSet<>(unseen).equals(Set.of("a","b","c"))&&unseen.get(2).equals("a"),"watched never reinserted, fresh before prior recommendations");
+  check(FeedRotation.watchWeight(2000,60000,true)==0,"quick skip");
+  check(FeedRotation.watchWeight(30000,60000,true)>FeedRotation.watchWeight(5000,60000,true),"longer viewing weight");
+  check(FeedRotation.watchWeight(48000,60000,true)>FeedRotation.watchWeight(30000,60000,true),"completion weight");
+  check(FeedRotation.publicId("https://www.youtube.com/shorts/aqz-KE-bpKQ").equals("aqz-KE-bpKQ"),"canonical ID");
+  System.out.println("PASS weighted interests and strict watched exclusion");
   var music=FeedRotation.musicTerms(Locale.ENGLISH,new Random(4),List.of("Orange Caramel"),List.of("Lipstick"),List.of("K-pop"),List.of("IU"),List.of("latest music","jazz","classical","OST","indie","rock"));
   check(music.containsAll(List.of("Orange Caramel","Lipstick","K pop","IU","latest music"))&&music.size()==6,"music personalization");
  }

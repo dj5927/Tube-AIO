@@ -1,0 +1,5 @@
+Tube AIO 1.0.10 / code66
+APK bytes: 78745632
+SHA256: F521B30FDCB795B4A84F992E01A7E8DC084ED81957341F2C04E81A014AFA21D4
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Final assembleDebug / lintDebug / emulator upgrade / consent prompt and allow persistence / FeedRotationSmoke PASS. Earlier same-version UI-only build: fullscreen arrow absent and swipe open/close PASS. Final end-to-end recommendation quality, opt-out interaction, long-duration playback and physical Fold7 not verified. R archive I/O error; verified C copy used.

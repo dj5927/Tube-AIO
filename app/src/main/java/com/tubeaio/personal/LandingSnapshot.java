@@ -19,6 +19,7 @@ final class LandingSnapshot {
  private static List<Image> photo(String url){
   return url.isBlank()?Collections.emptyList():Collections.singletonList(new Image(url,180,320,Image.ResolutionLevel.MEDIUM));
  }
+ static void clear(Context c){c.getSharedPreferences("landing_snapshot",0).edit().clear().apply();}
  static void save(Context c,int mode,List<InfoItem> items){
   JSONArray data=new JSONArray();
   for(InfoItem item:items){
@@ -32,7 +33,7 @@ final class LandingSnapshot {
     data.put(o);if(data.length()>=LIMIT)break;
    }catch(Exception ignored){}
   }
-  if(data.length()>0)c.getSharedPreferences("landing_snapshot",0).edit().putString(key(mode),data.toString()).apply();
+  c.getSharedPreferences("landing_snapshot",0).edit().putString(key(mode),data.toString()).apply();
  }
  static List<InfoItem> read(Context c,int mode){
   List<InfoItem> out=new ArrayList<>();

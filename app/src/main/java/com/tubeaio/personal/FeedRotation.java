@@ -63,7 +63,7 @@ final class FeedRotation {
   addLane(selected,watched,shorts,locale,random,true);
   addLane(selected,searched,shorts,locale,random,true);
   addLane(selected,followed,shorts,locale,random,false);
-  if(!shorts){List<String> extra=new ArrayList<>(watched);if(extra.size()>1)extra.remove(0);addLane(selected,extra,shorts,locale,random,false);}
+  if(!shorts||watched.size()>1){List<String> extra=new ArrayList<>(watched);if(extra.size()>1)extra.remove(0);addLane(selected,extra,shorts,locale,random,false);}
   String anchor=switch(locale.getLanguage()){case "ko"->shorts?KSHORT[0]:KR[0];case "ja"->shorts?JSHORT[0]:JA[0];case "zh"->shorts?ZSHORT[0]:ZH[0];default->shorts?ESHORT[0]:EN[0];};
   selected.add(anchor);
   for(String topic:terms(shorts,locale,random)){
@@ -90,8 +90,23 @@ final class FeedRotation {
   for(String term:rest){if(result.size()>=6)break;result.add(term);}
   return new ArrayList<>(result);
  }
- // Interleave topics. Previously visible items move behind new candidates,
- // but remain a fallback when a topic has few results.
+ static String publicId(String url){
+  if(url==null)return "";
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?:[?&]v=|/shorts/|youtu\\.be/)([A-Za-z0-9_-]{11})(?:[^A-Za-z0-9_-]|$)").matcher(url);
+  return m.find()?m.group(1):"";
+ }
+ static int watchWeight(long played,long duration,boolean shorts){
+  if(played<5000)return 0;
+  int w=1;for(long milestone:new long[]{15000,30000,60000,120000,300000})if(played>=milestone)w++;
+  if(shorts&&duration>0&&played>=duration*.8)w+=2;
+  return Math.min(8,w);
+ }
+ static <T> List<T> unseen(List<? extends List<T>> lanes,Set<String> excluded,Set<String> previous,Function<T,String> key,int limit){
+  List<List<T>> filtered=new ArrayList<>();
+  for(var lane:lanes){List<T> list=new ArrayList<>();for(T item:lane)if(!excluded.contains(key.apply(item)))list.add(item);filtered.add(list);}
+  return mix(filtered,previous,key,limit);
+ }
+ // Previously visible but unwatched items may be used if fresh candidates run out.
  static <T> List<T> mix(List<? extends List<T>> lanes,Set<String> previous,
                         Function<T,String> key,int limit){
   List<T> fresh=new ArrayList<>(),repeat=new ArrayList<>();

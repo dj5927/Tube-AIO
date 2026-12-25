@@ -362,4 +362,9 @@
     <string name="ui_official_player" formatted="false">"官方播放器"</string>
     <string name="playback_speed">播放速度</string>
     <string name="related_videos">相关视频</string>
+    <string name="recommend_consent_title">个性化推荐</string>
+    <string name="recommend_consent_detail">是否允许使用本应用内的搜索记录、观看时间和点赞来改善推荐？兴趣关键词可能发送到视频搜索服务。不访问其他应用或设备的搜索历史。可在设置中更改。即使关闭，仍使用近期观看记录避免重复。</string>
+    <string name="recommend_yes">同意</string>
+    <string name="recommend_no">不同意</string>
+    <string name="recommend_settings_detail">使用应用内活动改善推荐</string>
 </resources>
