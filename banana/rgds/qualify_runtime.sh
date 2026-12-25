@@ -133,9 +133,19 @@ print('RGDS_WPE_CACHE_AND_INSTALL_STAMPS',support,cache)
 PY
 python3 "$repo/banana/rgds/verify_wpe_layout.py" --cache "$work/evidence/wpe-CMakeCache.txt" --target "$out/target" > "$work/evidence/wpe-layout.json"
 (cd "$out/target"; find usr/lib usr/libexec run/banana/tube-runtime -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/target-library-file-sha256.txt"
+# Target-only package installs leave BASE_DIR/staging absent. The pinned
+# Buildroot STAGING_DIR is HOST_DIR/GNU_TARGET_NAME/sysroot; validate both
+# actual make variables and compiler-reported sysroot before checkpointing.
+offline make "${args[@]}" -s --no-print-directory printvars \
+    VARS='HOST_DIR STAGING_DIR STAGING_SUBDIR GNU_TARGET_NAME TARGET_DIR' \
+    > "$work/evidence/sdk-build-variables.txt"
+python3 "$repo/banana/rgds/sdk_checkpoint.py" record --out "$out" \
+    --variables "$work/evidence/sdk-build-variables.txt" --receipt "$work/evidence/sdk-layout.json"
 printf 'RGDS_WPE_LAYOUT_VERIFIED\n' > "$work/evidence/staged-runtime-ready.txt"
-# Same pinned path for cache reuse, source-backed and not a release asset.
-tar --zstd -cf "$checkpoint/sdk.tar.zst.partial" -C "$work" metadata/runtime/host metadata/runtime/target metadata/runtime/staging metadata/runtime/legal-info evidence
+# The real sysroot is already contained in host; never archive the absent
+# staging-finalize compatibility link, or any unrelated Buildroot output.
+tar --zstd -cf "$checkpoint/sdk.tar.zst.partial" -C "$work" metadata/runtime/host metadata/runtime/target metadata/runtime/legal-info evidence
+python3 "$repo/banana/rgds/sdk_checkpoint.py" archive "$checkpoint/sdk.tar.zst.partial"
 mv "$checkpoint/sdk.tar.zst.partial" "$checkpoint/sdk.tar.zst"
 (cd "$checkpoint";sha256sum sdk.tar.zst > sdk.tar.zst.sha256)
 echo 'PASS RGDS relocated WPE target-only build and checkpoint; app ABI validation still pending.'
