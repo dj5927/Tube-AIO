@@ -30,5 +30,7 @@ RUN useradd --create-home --uid 1000 tubeqa
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/lower_owner_test.cpp -o /tmp/tube-lower-owner-test \
  && /tmp/tube-lower-owner-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror -DTUBE_ALSA_NULL banana/tests/audio_broker_test.cpp -lasound -o /tmp/tube-audio-broker-test
+RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror -DTUBE_ALSA_NULL banana/tests/audio_credit_test.cpp -lasound -o /tmp/tube-audio-credit-test \
+ && g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/alsa_client_test.cpp -lasound -o /tmp/tube-alsa-client-test
 USER 1000:1000
-RUN /tmp/tube-lower-owner-test && /tmp/tube-audio-broker-test
+RUN /tmp/tube-lower-owner-test && /tmp/tube-audio-broker-test && /tmp/tube-audio-credit-test && /tmp/tube-alsa-client-test

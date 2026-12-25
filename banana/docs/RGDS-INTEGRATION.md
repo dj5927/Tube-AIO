@@ -58,3 +58,7 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 ### 두 음원 PCM broker의 실연결 시험
 
 `native/audio_broker.hpp`는 각각 private seqpacket endpoint에서 받은 48kHz stereo S16LE PCM(240 frames, 5ms 단위, generation 포함)만 input으로 취급한다. 소스 구분은 sender가 임의 지정할 수 없는 endpoint이며 gain 설정은 owner만 한다. 헤더 크기·generation·packet 길이 검사, bounded nonblocking drain, ring overflow와 missing-source silence. `native/alsa_sink.hpp`는 단일 ALSA output handle을 열고 48kHz stereo S16LE 50ms 조건, partial write/underrun 복구/제한된 대기만 제공한다. 실제 route 선택은 bananad와 기존 speaker EQ/Bluetooth 정책 확인 뒤에만 적용한다. Linux numeric IPC 시험에서 100/0, 0/100, 100/100, 별도 50/25와 오류/underrun 통과. ARM64에서는 ALSA `null` sink에 실제 PCM API write와 소스별 숫자 검사까지 실행하도록 CI 추가(소리 생성·재생·녹음 없음). 기존 emulator/GStreamer의 PCM을 각각 이 endpoint로 보내는 ALSA client plugin과 하드웨어 clock/backpressure/route-change 시험은 아직 필요하다. 시험 성공을 실제 게임과 YouTube 동시 출력 성공으로 해석하지 않는다.
+
+### PCM 클라이언트의 실제 ALSA API 시험 후보
+
+broker 처리 프레임은 단일 output sink의 성공적인 write 후에만 cumulative credit로 돌려준다. 각 소스의 최대 outstanding 3840 frames로 4096-frame ring을 넘지 않게 제어하며 누락/위조 credit은 연결 오류로 처리. 숫자 IPC 시험에서 backpressure·sink 승인 전 credit 금지·누적 승인·종료/변조 거부 통과. `native/alsa_client.hpp`는 공식 ALSA ioplug playback API로 S16LE/interleaved/stereo/48kHz만 협상하며 private endpoint의 전송량만 반환, broker 승인량으로 hw pointer/delay 산출한다. 두 실제 `snd_pcm_writei` 핸들이 각각 broker를 거쳐 ALSA null sink에 도달하는 ARM64 시험 추가. 아직 외부 ALSA 모듈 설치나 PC/기기 전역 설정 변경 없음. 물리 output clock, ALSA buffer 지연·stop/drop/reprepare flush 및 실제 WPE subprocess socket sandbox 접근은 추가 검증 대상이며 닫힌 세션은 fail closed한다.

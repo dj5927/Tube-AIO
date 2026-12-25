@@ -15,12 +15,19 @@ struct PcmPacket {
     std::array<std::int16_t,audioPeriod*2> samples{};
 };
 constexpr std::size_t pcmHeader=offsetof(PcmPacket,samples);
+constexpr std::uint32_t creditTag=0x54554245; // TUBE
+struct PcmCredit {std::uint64_t generation,consumed;std::uint32_t tag=creditTag,reserved=0;};
+static_assert(sizeof(PcmCredit)==24);
 enum class AudioSource { game,video };
 enum class AudioReceive { none,packet,closed,invalid,full };
 class AudioBroker {
     MixBus<4096,audioPeriod> bus_;
     int game_=-1,video_=-1;
     std::uint64_t generation_=0;
+    std::uint32_t gameBefore_=0,videoBefore_=0;
+    std::uint64_t gameCommitted_=0,videoCommitted_=0;
+    std::uint32_t pendingGame_=0,pendingVideo_=0;
+    bool pending_=false;
 public:
     AudioBroker(int gameFd,int videoFd,std::uint64_t generation):game_(gameFd),video_(videoFd),generation_(generation){}
     bool policyGain(int gamePercent,int videoPercent){if(gamePercent<0||gamePercent>100||videoPercent<0||videoPercent>100)return false;bus_.setGains({gamePercent,videoPercent});return true;}
@@ -49,7 +56,33 @@ public:
         }
         return true;
     }
-    void mix(std::int16_t* dst,std::size_t frames){bus_.pump(dst,frames,480);}
+    // Single output thread. Credit only after the sink accepts the entire
+    // mixed block. The client must never be paced by the faster packet drain.
+    bool prepare(std::int16_t* dst,std::size_t frames){
+        if(pending_||!dst||!frames||frames>audioPeriod)return false;
+        gameBefore_=bus_.gameConsumed();videoBefore_=bus_.videoConsumed();
+        bus_.pump(dst,frames,480);
+        pendingGame_=bus_.gameConsumed()-gameBefore_;pendingVideo_=bus_.videoConsumed()-videoBefore_;
+        pending_=true;return true;
+    }
+    bool commit(){
+        if(!pending_)return false;
+        gameCommitted_+=pendingGame_;videoCommitted_+=pendingVideo_;pending_=false;
+        return true;
+    }
+    // Cumulative credit tolerates a full return socket: next successful credit
+    // contains the total. Peer closed or malformed input is an owner failure.
+    bool credit(AudioSource source){
+        int fd=source==AudioSource::game?game_:video_;
+        PcmCredit c{generation_,source==AudioSource::game?gameCommitted_:videoCommitted_};
+        auto n=send(fd,&c,sizeof(c),MSG_DONTWAIT|MSG_NOSIGNAL);
+        return n==sizeof(c)||(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR));
+    }
+    // Numeric-only unit tests may commit without a real device. Production
+    // uses prepare -> write -> commit -> credit, aborts on failed sink write.
+    void mix(std::int16_t* dst,std::size_t frames){
+        while(frames){auto n=std::min(frames,audioPeriod);if(!prepare(dst,n)||!commit())return;dst+=2*n;frames-=n;}
+    }
     uint32_t gameDropped()const{return bus_.gameDropped();}
     uint32_t videoDropped()const{return bus_.videoDropped();}
     uint32_t gameMissing()const{return bus_.gameMissing();}
