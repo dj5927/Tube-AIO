@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-import json
+import json, os, stat
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit
@@ -13,7 +13,7 @@ from host_control import HostControl
 WEB = Path(__file__).resolve().parent / 'web'
 
 
-def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False):
+def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None):
     if owner_managed and (preview or mode!="in-game" or game_panels!="single" or control_socket is None):
         raise ValueError("owner-managed mode requires explicit single-screen game and private control socket")
     session = Session(); session.configure(mode, game_panels)
@@ -58,13 +58,29 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 self.reply(400, {'error':str(exc)})
     server = ThreadingHTTPServer(('127.0.0.1',port), Handler)
     print(f'Tube-AIO Banana preview: http://127.0.0.1:{server.server_port}/?panel=preview', flush=True)
-    host = HostControl(control_socket, session, lock, owner_managed) if control_socket else None
-    try: server.serve_forever()
+    host = None
+    ready_identity = None
+    try:
+        host = HostControl(control_socket, session, lock, owner_managed) if control_socket else None
+        if ready_file:
+            parent=ready_file.parent.lstat()
+            if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.getuid() or parent.st_mode&0o077:
+                raise ValueError('ready receipt requires private owned directory')
+            fd=os.open(ready_file,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            try:
+                ready_identity=os.fstat(fd).st_ino
+                os.write(fd,f'{os.getpid()} {server.server_port}\n'.encode('ascii'))
+            finally:os.close(fd)
+        server.serve_forever()
     finally:
         server.server_close()
         if host:host.close()
+        if ready_file and ready_identity:
+            try:
+                if ready_file.lstat().st_ino==ready_identity:ready_file.unlink()
+            except FileNotFoundError:pass
 
 if __name__ == '__main__':
     p=argparse.ArgumentParser(); p.add_argument('--port', type=int, default=8765); p.add_argument('--preview',action='store_true')
-    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true')
-    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed)
+    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true');p.add_argument('--ready-file',type=Path)
+    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed,args.ready_file)

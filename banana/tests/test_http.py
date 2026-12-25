@@ -27,4 +27,19 @@ class TestHTTP(unittest.TestCase):
                 self.assertEqual(post('open')['video_panel'],'lower');self.assertEqual(post('audio','game')['gains']['video'],0)
             finally:p.terminate();p.wait(timeout=5)
 
+    def test_private_ready_receipt(self):
+        with tempfile.TemporaryDirectory() as d:
+            ready=Path(d)/'ready'
+            with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+            script=Path(__file__).resolve().parents[1]/'preview.py'
+            p=subprocess.Popen([sys.executable,str(script),'--port',str(port),'--ready-file',str(ready)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            try:
+                for _ in range(100):
+                    if ready.exists() and ready.read_text().strip():break
+                    time.sleep(.03)
+                else:self.fail('private ready receipt missing')
+                self.assertEqual(ready.read_text().split(),[str(p.pid),str(port)])
+                self.assertEqual(ready.stat().st_mode&0o777,0o600)
+            finally:p.terminate();p.wait(timeout=5)
+
 if __name__=='__main__':unittest.main()
