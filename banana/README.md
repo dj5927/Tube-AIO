@@ -42,3 +42,7 @@ python3 banana/tests/browser_smoke.py  # Chromium/Playwright 브라우저를 별
 ### 개발환경 검증 기록
 
 2026-12-25: Python 세션/API/host 정책 6개, C++ PCM 믹서 테스트, JavaScript 구문 검증 통과. 실제 브라우저 자동화는 현재 개발환경에 Chromium 바이너리가 없고 공식 Playwright 다운로드 403, 클라우드 브라우저가 개발 호스트 루프백에 접근하지 못해 미검증이다. 브라우저 smoke는 차기 정상 PC에서 실행할 수 있도록 포함했다. Unix domain socket 실연결도 현재 클라우드에서 AF_UNIX 생성 자체가 EPERM으로 차단되어 순수 peer-UID/호스트 명령 정책만 테스트했고, 전송 테스트 1개는 스킵했다.
+
+### RG DS 우선 네이티브 개발 경로
+
+`native/rgds_wpe.cpp`는 SDL2 두 개의 640×480 KMS 출력과 WPE FDO SHM 웹 뷰를 연결하는 첫 독립 실행 호스트이다. `make -C banana/native` 후 `--self-test`로 오프라인 HTML 첫 프레임, `--rgds-standalone` 모드에서만 두 화면을 열 수 있도록 설계했다. 게임 중 모드는 이 실행 파일을 직접 띄우지 않고 BananaUI에서 별도의 하단 공유버퍼/lease 경로를 구현할 때만 연결한다. SGX/DRM master 강제 획득, 시스템 볼륨/부팅 설정 수정 없음. SHM은 최초 검증 경로이며 실제 성능 확인 후 GPU zero-copy를 추가한다. `banana-rgds-native.yml`은 ARM64 Debian 빌드·headless 로컬 프레임 검증만 한다; 설치용 패키지나 실제 게임 병행 검증이 아니다. BananaBrowser의 MIT FDO API 사용 관례를 참고했다. 제3자 저작권 고지: Copyright (c) 2026 Anderson Leonardo (belzerra), [MIT 원문](https://github.com/belzerra/BananaBrowser/blob/main/LICENSE). SDL2/WPE/Wayland의 별도 라이선스는 실제 패키징 단계에서 동봉한다.

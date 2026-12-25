@@ -1,0 +1,11 @@
+CXX ?= g++
+PKGS := sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server
+CXXFLAGS += -std=c++17 -O2 -Wall -Wextra
+.PHONY: all clean
+all: tube-rgds-wpe
+
+tube-rgds-wpe: rgds_wpe.cpp
+	$(CXX) $(CXXFLAGS) $$(pkg-config --cflags $(PKGS)) $< -o $@ $$(pkg-config --libs $(PKGS)) -pthread
+
+clean:
+	rm -f tube-rgds-wpe

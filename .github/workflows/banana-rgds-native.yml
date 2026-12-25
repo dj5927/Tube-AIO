@@ -1,0 +1,36 @@
+name: Tube-AIO RG DS native host qualification
+on:
+  push:
+    branches: [banana-linux]
+    paths: ['banana/**', '.github/workflows/banana-rgds-native.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie-slim
+    timeout-minutes: 25
+    steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git file build-essential pkg-config python3 libsdl2-dev libwpewebkit-2.0-dev libwpebackend-fdo-1.0-dev libwayland-dev gstreamer1.0-plugins-base
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test policy and native mixer
+        run: |
+          PYTHONPATH=banana python3 -m unittest discover -s banana/tests -v
+          g++ -std=c++17 -Wall -Wextra -Werror banana/tests/audio_mix_test.cpp -o /tmp/tube-mix-test
+          /tmp/tube-mix-test
+      - name: Compile ARM64 RG DS WPE host
+        run: |
+          make -C banana/native
+          file banana/native/tube-rgds-wpe
+          readelf -h banana/native/tube-rgds-wpe | grep AArch64
+          ldd banana/native/tube-rgds-wpe
+      - name: Headless local HTML frame smoke (no online media)
+        run: |
+          useradd --create-home tubeqa
+          chmod a+x banana/native/tube-rgds-wpe
+          su -s /bin/sh tubeqa -c "$PWD/banana/native/tube-rgds-wpe --self-test"
