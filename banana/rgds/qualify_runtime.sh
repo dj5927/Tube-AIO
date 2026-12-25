@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Source/build qualification only. Never makes a kernel/rootfs or uploads runtime binaries.
+# Source/build qualification only. Never makes a kernel/rootfs or a released runtime binary.
 set -Eeuo pipefail
 umask 077
-[[ $# == 2 && $(id -u) != 0 ]]
-repo=$(realpath "$1"); work=$(realpath -m "$2")
+[[ $# == 4 && $(id -u) != 0 ]]
+repo=$(realpath "$1"); work=$(realpath -m "$2"); cc=$(realpath -m "$3"); checkpoint=$(realpath -m "$4")
+[[ "$cc" != "$work"/* && "$checkpoint" != "$work"/* ]]
+mkdir -p "$cc" "$checkpoint"
 [[ ! -e "$work" && ! -L "$work" ]]
 # WPE is large; abort honestly rather than fill a runner's disk.
 (( $(df -Pk "$(dirname "$work")" | awk 'NR==2{print $4}') >= 24*1024*1024 )) || { echo 'RGDS runtime build requires at least 24 GiB free'; exit 78; }
@@ -11,7 +13,7 @@ mkdir -m 700 "$work"; cd "$work"
 mkdir -m 700 home tmp cache evidence
 export HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
-export XDG_CACHE_HOME="$work/cache" CCACHE_DISABLE=1
+export XDG_CACHE_HOME="$work/cache" CCACHE_DIR="$cc"
 rgds=68c50cf057f88a7c596839e26c0acea32e3a907c
 br=679b9ead7620bbf193620d1ebf56f53c1764d37a
 git clone --depth 1 --filter=blob:none --sparse https://github.com/dj5927/BananaLinux.git rgds-source
@@ -33,7 +35,12 @@ print('RGDS_RUNTIME_EXACT_PLAN',plan['count'],digest)
 PY
 cp "$work/metadata/receipt.json" "$work/evidence/metadata.json"
 out="$work/metadata/runtime"; dl="$work/metadata/dl-empty"
-args=(-C "$work/buildroot" O="$out" BR2_EXTERNAL="$work/rgds-source/buildroot" BR2_DL_DIR="$dl" BR2_CMAKE_CANDIDATES= BR2_PRIMARY_SITE= BR2_BACKUP_SITE= BR2_CCACHE_DIR="$work/cache")
+# Apply the reviewed private WPE prefix only after metadata/source closure is
+# checked. This changes placement, not version, dependencies or sandbox policy.
+cat "$repo/banana/rgds/wpe-standalone-layout.mk" >> "$work/buildroot/package/wpewebkit/wpewebkit.mk"
+cp "$repo/banana/rgds/wpe-standalone-layout.mk" "$work/evidence/wpe-layout-source.mk"
+sha256sum "$work/evidence/wpe-layout-source.mk" > "$work/evidence/wpe-layout-source.sha256"
+args=(-C "$work/buildroot" O="$out" BR2_EXTERNAL="$work/rgds-source/buildroot" BR2_DL_DIR="$dl" BR2_CMAKE_CANDIDATES= BR2_PRIMARY_SITE= BR2_BACKUP_SITE= BR2_CCACHE_DIR="$cc")
 roots=(wpewebkit sdl2 bubblewrap xdg-dbus-proxy gst1-plugins-base gst1-plugins-good gst1-plugins-bad gst1-libav)
 source_targets=();legal_targets=()
 for r in "${roots[@]}"; do source_targets+=("$r-all-source"); legal_targets+=("$r-all-legal-info"); done
@@ -51,7 +58,7 @@ make "${args[@]}" -j2 "${source_targets[@]}"
 python3 "$repo/banana/rgds/archive_plan.py" --metadata "$work/metadata" --buildroot "$work/buildroot" --external "$work/rgds-source/buildroot" --dl "$dl" > "$work/evidence/source-verified.json"
 uid=$(id -u);gid=$(id -g);original_ns=$(readlink /proc/self/ns/net)
 # Fresh exact cold downloads only; no package code can use network during legal/compile.
-offline(){ sudo -n unshare --net -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$HOME" TMPDIR="$TMPDIR" LC_ALL=C.UTF-8 TZ=UTC XDG_CACHE_HOME="$XDG_CACHE_HOME" CCACHE_DISABLE=1 bash -ec '[[ $(readlink /proc/self/ns/net) != "$1" ]]; shift; ulimit -S -s 65536; exec "$@"' _ "$original_ns" "$@"; }
+offline(){ sudo -n unshare --net -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$HOME" TMPDIR="$TMPDIR" LC_ALL=C.UTF-8 TZ=UTC XDG_CACHE_HOME="$XDG_CACHE_HOME" CCACHE_DIR="$CCACHE_DIR" bash -ec '[[ $(readlink /proc/self/ns/net) != "$1" ]]; shift; ulimit -S -s 65536; exec "$@"' _ "$original_ns" "$@"; }
 offline make "${args[@]}" -j1 legal-info-prepare "${legal_targets[@]}" 2>&1 | tee "$work/evidence/legal.log"
 test -s "$out/legal-info/manifest.csv"; test -s "$out/legal-info/host-manifest.csv"
 cp "$out/legal-info/manifest.csv" "$out/legal-info/host-manifest.csv" "$work/evidence/"
@@ -59,16 +66,16 @@ if [[ -f "$out/legal-info/.warnings" ]]; then cp "$out/legal-info/.warnings" "$w
 # Hash actual notices, do not publish source archives or target binaries.
 (cd "$out/legal-info"; find licenses host-licenses -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/legal-notices.sha256"
 offline make "${args[@]}" -j1 "${roots[@]}" 2>&1 | tee "$work/build.log"
-# No target-finalize: it would call the BananaOS post-build script, build a kernel, etc.
-# Prove the real target compiler can compile this host against its actual staged headers/libs.
-cxx="$out/host/bin/aarch64-buildroot-linux-gnu-g++"
-[[ -x "$cxx" ]]; readelf -h "$out/target/usr/lib/libWPEWebKit-2.0.so.1" | grep AArch64
-export PATH="$out/host/bin:$PATH"
-export PKG_CONFIG_SYSROOT_DIR="$out/staging"
-export PKG_CONFIG_LIBDIR="$out/staging/usr/lib/pkgconfig:$out/staging/usr/share/pkgconfig"
-"$cxx" -std=c++17 -O2 -Wall -Wextra $(pkg-config --cflags sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server) "$repo/banana/native/rgds_wpe.cpp" -o "$work/tube-rgds-wpe-target" $(pkg-config --libs sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server) -pthread
-readelf -h -d --version-info "$work/tube-rgds-wpe-target" > "$work/evidence/rgds-host-abi.txt"
-readelf -h "$work/tube-rgds-wpe-target" | grep AArch64
-sha256sum "$work/tube-rgds-wpe-target" > "$work/evidence/rgds-host.sha256"
-(cd "$out/target"; find usr/lib usr/libexec -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/target-library-file-sha256.txt"
-echo 'PASS RGDS WPE target-only build; not a package, firmware, device test or distribution approval.'
+# No target-finalize: it would build unrelated firmware.
+# Checkpoint the exact SDK/source notices before attempting any app link, so
+# a final compiler/ABI gate can be fixed without recompiling WPE.
+cp "$out/build/wpewebkit-2.50.5/buildroot-build/CMakeCache.txt" "$work/evidence/wpe-CMakeCache.txt"
+python3 "$repo/banana/rgds/verify_wpe_layout.py" --cache "$work/evidence/wpe-CMakeCache.txt" --target "$out/target" > "$work/evidence/wpe-layout.json"
+(cd "$out/target"; find usr/lib usr/libexec run/banana/tube-runtime -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/target-library-file-sha256.txt"
+"$out/host/bin/ccache" -s > "$work/evidence/ccache-statistics.txt" || :
+printf 'RGDS_WPE_LAYOUT_VERIFIED\n' > "$work/evidence/staged-runtime-ready.txt"
+# Same pinned path for cache reuse, source-backed and not a release asset.
+tar --zstd -cf "$checkpoint/sdk.tar.zst.partial" -C "$work" metadata/runtime/host metadata/runtime/target metadata/runtime/staging metadata/runtime/legal-info evidence
+mv "$checkpoint/sdk.tar.zst.partial" "$checkpoint/sdk.tar.zst"
+(cd "$checkpoint";sha256sum sdk.tar.zst > sdk.tar.zst.sha256)
+echo 'PASS RGDS relocated WPE target-only build and checkpoint; app ABI validation still pending.'

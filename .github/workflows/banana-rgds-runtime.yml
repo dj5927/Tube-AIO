@@ -2,7 +2,7 @@ name: Tube-AIO RG DS target runtime qualification
 on:
   push:
     branches: [banana-linux]
-    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','.github/workflows/banana-rgds-runtime.yml']
+    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','.github/workflows/banana-rgds-runtime.yml']
 permissions:
   contents: read
 concurrency:
@@ -19,9 +19,50 @@ jobs:
       - name: Standard Buildroot prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3-dev swig libncurses-dev libssl-dev libelf-dev libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk unzip util-linux bsdextrautils
-      - name: Exact target-only source, legal and WPE build
-        run: bash banana/rgds/qualify_runtime.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime"
+          sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3-dev swig libncurses-dev libssl-dev libelf-dev libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk unzip util-linux bsdextrautils zstd
+      - name: Restore exact staged SDK checkpoint
+        id: sdk
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-rgds-sdk
+          key: rgds-wpe-sdk-2026023-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('banana/rgds/metadata-receipt.json','banana/rgds/archive-plan.json','banana/rgds/runtime-build.defconfig','banana/rgds/wpe-standalone-layout.mk','banana/rgds/qualify_runtime.sh') }}
+      - name: Restore private C/C++ build cache
+        if: steps.sdk.outputs.cache-hit != 'true'
+        id: objects
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-rgds-ccache
+          key: rgds-wpe-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('banana/rgds/metadata-receipt.json','banana/rgds/archive-plan.json','banana/rgds/runtime-build.defconfig','banana/rgds/wpe-standalone-layout.mk') }}-${{ github.run_id }}
+          restore-keys: |
+            rgds-wpe-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('banana/rgds/metadata-receipt.json','banana/rgds/archive-plan.json','banana/rgds/runtime-build.defconfig','banana/rgds/wpe-standalone-layout.mk') }}-
+      - name: Exact target-only source, legal, relocated WPE and SDK
+        id: build
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: bash banana/rgds/qualify_runtime.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/tube-rgds-ccache" "$RUNNER_TEMP/tube-rgds-sdk"
+      - name: Check for completed cache data
+        if: always()
+        id: checkpoint
+        run: |
+          if [ -d "$RUNNER_TEMP/tube-rgds-ccache" ]; then echo 'ccache=true' >> "$GITHUB_OUTPUT"; fi
+          if [ -s "$RUNNER_TEMP/tube-rgds-sdk/sdk.tar.zst.sha256" ]; then echo 'sdk=true' >> "$GITHUB_OUTPUT"; fi
+          if [ -s "$RUNNER_TEMP/rgds-tube-runtime/evidence/staged-runtime-ready.txt" ]; then echo 'ready=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Save exact compiled SDK before app link
+        if: always() && steps.sdk.outputs.cache-hit != 'true' && steps.checkpoint.outputs.sdk == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-rgds-sdk
+          key: ${{ steps.sdk.outputs.cache-primary-key }}
+      - name: Verify exact RG DS target compiler and link application
+        if: always() && (steps.sdk.outputs.cache-hit == 'true' || steps.checkpoint.outputs.ready == 'true')
+        run: bash banana/rgds/qualify_host.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/tube-rgds-sdk"
+      - name: Save compiler cache even if a later verification fails
+        if: always() && steps.sdk.outputs.cache-hit != 'true' && steps.checkpoint.outputs.ccache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-rgds-ccache
+          key: ${{ steps.objects.outputs.cache-primary-key }}
       - name: Upload text evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
