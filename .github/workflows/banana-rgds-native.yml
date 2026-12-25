@@ -19,7 +19,7 @@ jobs:
         run: docker build --file banana/ci/Dockerfile --tag tube-rgds-qa:local .
       - name: Headless synthetic frame in isolated offline container
         # The hosted container cannot create WebKit's nested bubblewrap namespace.
-        # Only the compiled --self-test running fixed local HTML uses this flag.
+        # Only fixed local HTML or silent generated test-video modes use this flag.
         # No network, secrets, host mounts, device access, writable root or caps.
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -30,6 +30,17 @@ jobs:
             --env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
             --env LIBGL_ALWAYS_SOFTWARE=1 --env WEBKIT_DISABLE_DMABUF_RENDERER=1 \
             tube-rgds-qa:local sh -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"; exec /work/banana/native/tube-rgds-wpe --self-test'
+      - name: Decode a generated silent local VP8 clip (isolated, offline)
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 256 --shm-size 256m \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=256m \
+            --tmpfs /home/tubeqa:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=128m \
+            --env HOME=/home/tubeqa --env XDG_RUNTIME_DIR=/tmp/tubeqa-runtime \
+            --env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+            --env LIBGL_ALWAYS_SOFTWARE=1 --env WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            tube-rgds-qa:local sh -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"; exec /work/banana/native/tube-rgds-wpe --self-test-video'
+
       - name: Preserve compiled host and ABI evidence only
         run: |
           mkdir -p qa-host

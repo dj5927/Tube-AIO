@@ -14,6 +14,7 @@
 #include <vector>
 #include <chrono>
 #include <thread>
+#include <unistd.h>
 
 namespace {
 struct Panel {
@@ -121,17 +122,38 @@ int selftest(){
     }
     std::fprintf(stderr,"no matching WPE SHM HTML frame; frames=%u\n",p.frames);return 4;
 }
+// Fixed local, silent, generated test fixture only. Test output must include
+// two distinct decoded frame colours, never merely a loaded HTML page.
+int selftestVideo(){
+    Panel p;p.w=160;p.h=120;
+    if(!createView(p))return 2;
+    webkit_settings_set_media_playback_requires_user_gesture(webkit_web_view_get_settings(p.view),FALSE);
+    webkit_web_view_load_uri(p.view,"file:///work/banana/ci/silent-fixture.html");
+    bool redSeen=false;unsigned firstRed=0;auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(40);
+    while(std::chrono::steady_clock::now()<deadline){
+        pump();present(p);if(p.failed)return 3;
+        auto red=std::count_if(p.pixels.begin(),p.pixels.end(),[](uint32_t px){return ((px>>16)&255)>160&&((px>>8)&255)<65&&(px&255)<65;});
+        auto blue=std::count_if(p.pixels.begin(),p.pixels.end(),[](uint32_t px){return (px&255)>160&&((px>>8)&255)<65&&((px>>16)&255)<65;});
+        if(!redSeen&&static_cast<size_t>(red)>p.pixels.size()/2){redSeen=true;firstRed=p.frames;}
+        if(redSeen&&p.frames>firstRed&&static_cast<size_t>(blue)>p.pixels.size()/2){
+            std::printf("TUBE_RGDS_SILENT_VIDEO_FRAME_OK redFrame=%u blueFrame=%u bluePixels=%zu\n",firstRed,p.frames,static_cast<size_t>(blue));return 0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::fprintf(stderr,"silent local video did not advance: red=%d frames=%u\n",redSeen,p.frames);return 6;
+}
 }
 int main(int argc,char** argv){
-    bool test=argc==2&&std::string(argv[1])=="--self-test";
+    bool videoTest=argc==2&&std::string(argv[1])=="--self-test-video";
+    bool test=videoTest||(argc==2&&std::string(argv[1])=="--self-test");
     // Deliberately refuse an in-game window launch: lower ownership requires a
     // future BananaUI lease/compositor adapter, not a second DRM master.
-    if(!test&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone or --self-test\n");return 2;}
-    if(!test && std::getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS")){
-        std::fprintf(stderr,"Refusing standalone browsing with WebKit sandbox override\n");return 2;
+    if(!test&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone or --self-test (local fixture: --self-test-video)\n");return 2;}
+    if(!test && (geteuid()==0||std::getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"))){
+        std::fprintf(stderr,"Refusing standalone browsing as root or with WebKit sandbox override\n");return 2;
     }
     wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
-    if(test)return selftest();
+    if(test)return videoTest?selftestVideo():selftest();
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)!=0){std::fprintf(stderr,"SDL init: %s\n",SDL_GetError());return 3;}
     int status=0;

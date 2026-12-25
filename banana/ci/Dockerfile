@@ -3,7 +3,7 @@ FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates file build-essential pkg-config python3 libsdl2-dev libwpewebkit-2.0-dev \
-    libwpebackend-fdo-1.0-dev libwayland-dev gstreamer1.0-plugins-base \
+    libwpebackend-fdo-1.0-dev libwayland-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg \
     libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core dbus-daemon \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /work
@@ -17,5 +17,10 @@ RUN make -C banana/native \
  && file banana/native/tube-rgds-wpe \
  && readelf -h banana/native/tube-rgds-wpe | grep AArch64 \
  && ldd banana/native/tube-rgds-wpe
+# Generated silent 160x120 VP8 clip; no external source footage or audio.
+RUN ffmpeg -hide_banner -loglevel error -f lavfi -i 'color=c=red:s=160x120:r=12:d=2' \
+    -f lavfi -i 'color=c=blue:s=160x120:r=12:d=2' -filter_complex '[0:v][1:v]concat=n=2:v=1:a=0' \
+    -an -c:v libvpx -pix_fmt yuv420p -y banana/ci/silent-fixture.webm \
+ && ffprobe -v error -show_entries stream=codec_type,codec_name,width,height -of compact banana/ci/silent-fixture.webm
 RUN useradd --create-home --uid 1000 tubeqa
 USER 1000:1000
