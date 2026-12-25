@@ -46,3 +46,7 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 ### 하단 화면 IPC 실제 프로토타입
 
 `native/frame_mailbox.hpp`: 640×480 XRGB/ARGB32 하단 전용 3-slot shared mapping (3,686,656 bytes), lock-free SPSC slot ownership으로 찢어진 프레임 방지, 소비자가 밀리면 오래된 미사용 프레임 대신 최신 프레임, 입력·DRM·경로·네트워크 공유 없음. UI가 세션 generation을 승인하고 종료 때 무효화; 실제 UI는 별도 신뢰된 로컬 소유 상태로 F 메뉴/절전/양 화면 게임을 검사하며 마지막 유효 프레임도 즉시 폐기해야 한다. 브라우저 자식의 shared memory 값을 권한 근거로 사용하지 않는다. 새 child마다 fresh mapping, producer가 죽으면 슬롯 재사용하지 않고 mapping 폐기. Linux 실제 fork/MAP_SHARED의 200개 프레임 데이터 일관성과 newest/close 검증 통과. ARM64 WPE가 실제 640×480 HTML 프레임을 별도 자식에서 공유하고 simulated UI owner가 소비하는 CI도 별도 추가(수행 결과 확인 필요). 기존 BananaUI 코드나 펌웨어를 자동 변경하지 않았으며, 실기 화면 소유·터치 전환·게임 입력 통합은 이후 작업이다.
+
+### 하단 터치 전송과 프로세스 경계
+
+`native/lower_ipc.hpp`는 owner가 새 크기 고정 memfd를 만들고 private UNIX seqpacket으로 generation/좌표/누름·이동·뗌만 전달한다. 비동기 전송 실패 시 눌림 해제 안전을 위해 owner가 세션을 종료할 수 있다. Linux 테스트에서 잘못된 generation, 좌표, 명령 및 변조된 길이 거부, resize seal, nonblocking 확인. 새 네이티브 `--rgds-lower-offscreen GENERATION`는 비root/sandbox 유지 조건과 정확한 owner fd 3/4만 받으며 다른 상속 fd를 닫고, 고정 localhost 하단 WPE만 렌더한다. SDL 창/DRM/input 직접 접근 없이 owner에게 프레임을 전달한다. 실제 WPE synthetic 640×480 배경이 owner의 touch down/up으로 바뀌는지 ARM64 CI로 검증한다. 아직 BananaUI에서 이 worker를 실행하는 supervisor, 게임 상태별 권한 검사, F 메뉴·절전·종료 복구 연결 미적용; 이 소스는 물리 기기 지원 또는 펌웨어 배포의 증거가 아니다.

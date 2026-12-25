@@ -19,7 +19,11 @@
 #include <sys/wait.h>
 #include <signal.h>
 #include <new>
-#include "frame_mailbox.hpp"
+#include "lower_ipc.hpp"
+#include <sys/syscall.h>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 
 namespace {
 struct Panel {
@@ -147,60 +151,91 @@ int selftestVideo(){
     }
     std::fprintf(stderr,"silent local video did not advance: red=%d frames=%u\n",redSeen,p.frames);return 6;
 }
-// Real WPE lower-only output into a private inherited shared mapping. A
-// simulated BananaUI owner consumes the pixels; neither process opens DRM.
+// Worker owns only WPE SHM; owner controls the visible lower frame. No SDL
+// window, raw DRM master, controller device or game audio device is opened here.
+int lowerLoop(tube::FrameMailbox& box,int touchFd,std::uint64_t generation,bool synthetic){
+    using namespace tube;
+    wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
+    Panel p;p.w=lowerWidth;p.h=lowerHeight;
+    if(!createView(p))return 3;
+    if(synthetic){
+        webkit_web_view_load_html(p.view,"<!doctype html><html><body style='margin:0;background:#ff4157;height:100vh' onclick=\"document.body.style.background='#0000ff'\"></body></html>","http://127.0.0.1/");
+    }else webkit_web_view_load_uri(p.view,"http://127.0.0.1:8765/?panel=lower");
+    auto end=std::chrono::steady_clock::now()+std::chrono::seconds(35);
+    while(box.active(generation)&&(!synthetic||std::chrono::steady_clock::now()<end)){
+        for(int i=0;i<32;++i){
+            TouchMessage t{};auto result=readTouch(touchFd,generation,t);
+            if(result==TouchRead::none)break;
+            if(result==TouchRead::closed)return 0;
+            if(result==TouchRead::invalid)return 5;
+            pointer(p,t.x,t.y,static_cast<int>(t.kind));
+        }
+        pump();if(p.failed)return 4;
+        if(p.dirty)box.publish(generation,p.pixels.data(),p.pixels.size());
+        present(p);std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    return 0;
+}
 int selftestLowerMailbox(){
     using namespace tube;
-    void* map=mmap(nullptr,sizeof(FrameMailbox),PROT_READ|PROT_WRITE,MAP_SHARED|MAP_ANONYMOUS,-1,0);
-    if(map==MAP_FAILED)return 2;
-    auto* box=new(map)FrameMailbox();
-    if(!box->open(1))return 2;
-    pid_t child=fork();
-    if(child<0)return 2;
+    LowerEndpoints e;if(!e.create(1))return 2;
+    pid_t child=fork();if(child<0)return 2;
     if(child==0){
-        wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
-        Panel p;p.w=lowerWidth;p.h=lowerHeight;
-        if(!createView(p))_exit(3);
-        webkit_web_view_load_html(p.view,"<!doctype html><html><body style='margin:0;background:#ff4157'></body></html>","http://127.0.0.1/");
-        auto end=std::chrono::steady_clock::now()+std::chrono::seconds(30);
-        while(box->active(1)&&std::chrono::steady_clock::now()<end){
-            pump();
-            if(p.failed)_exit(4);
-            if(p.dirty)box->publish(1,p.pixels.data(),p.pixels.size());
-            present(p);
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        _exit(0);
+        ::close(e.ownerFd());
+        int result=lowerLoop(*e.mailbox(),e.workerFd(),1,true);
+        _exit(result);
     }
-    std::vector<std::uint32_t> pixels(lowerPixels);std::uint64_t last=0;bool ok=false;
+    e.closeWorkerCopy();
+    std::vector<std::uint32_t> pixels(lowerPixels);std::uint64_t last=0;bool pinkSeen=false,ok=false;
     auto end=std::chrono::steady_clock::now()+std::chrono::seconds(35);
     while(std::chrono::steady_clock::now()<end){
-        if(box->readLatest(1,pixels.data(),pixels.size(),last)){
+        if(e.mailbox()->readLatest(1,pixels.data(),pixels.size(),last)){
             const auto pink=std::count_if(pixels.begin(),pixels.end(),[](uint32_t px){return ((px>>16)&255)>240&&((px>>8)&255)>=55&&((px>>8)&255)<=80&&(px&255)>=70&&(px&255)<=100;});
-            if(static_cast<size_t>(pink)>pixels.size()/2){ok=true;std::printf("TUBE_WPE_LOWER_MAILBOX_OK 640x480 seq=%llu pixels=%zu\n",static_cast<unsigned long long>(last),static_cast<size_t>(pink));break;}
+            const auto blue=std::count_if(pixels.begin(),pixels.end(),[](uint32_t px){return (px&255)>240&&((px>>16)&255)<15&&((px>>8)&255)<15;});
+            if(!pinkSeen&&static_cast<size_t>(pink)>pixels.size()/2){
+                pinkSeen=true;
+                if(!e.sendTouch({1,TouchKind::move,320,240})||!e.sendTouch({1,TouchKind::down,320,240})||!e.sendTouch({1,TouchKind::up,320,240}))break;
+            }
+            if(pinkSeen&&static_cast<size_t>(blue)>pixels.size()/2){ok=true;std::printf("TUBE_WPE_LOWER_TOUCH_IPC_OK 640x480 seq=%llu blue=%zu\n",static_cast<unsigned long long>(last),static_cast<size_t>(blue));break;}
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    box->close();
+    e.mailbox()->close();
     int status=0;pid_t waited=0;
     auto stop=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     while((waited=waitpid(child,&status,WNOHANG))==0&&std::chrono::steady_clock::now()<stop)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     if(waited==0){kill(child,SIGKILL);waitpid(child,&status,0);ok=false;}
-    box->~FrameMailbox();munmap(map,sizeof(FrameMailbox));
+    if(!ok)std::fprintf(stderr,"lower IPC touch test failed pinkSeen=%d seq=%llu\n",pinkSeen,static_cast<unsigned long long>(last));
     return ok&&waited==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0?0:7;
+}
+int runLowerWorker(const char* raw){
+    using namespace tube;
+    if(!raw||!*raw)return 2;
+    for(const char* c=raw;*c;++c)if(*c<'0'||*c>'9')return 2;
+    char* end=nullptr;errno=0;std::uint64_t gen=std::strtoull(raw,&end,10);
+    if(errno||!gen||!end||*end)return 2;
+    // No inherited game/control descriptors beyond the two explicit IPC fds.
+    if(syscall(SYS_close_range,5U,UINT_MAX,0U)<0)return 2;
+    if(!markCloexec(lowerFrameFd)||!markCloexec(lowerTouchFd)||!validPeer(lowerTouchFd))return 2;
+    auto* box=mapExisting(lowerFrameFd);if(!box)return 2;
+    ::close(lowerFrameFd);
+    if(!box->active(gen)){munmap(box,sizeof(FrameMailbox));return 2;}
+    int result=lowerLoop(*box,lowerTouchFd,gen,false);
+    munmap(box,sizeof(FrameMailbox));::close(lowerTouchFd);return result;
 }
 }
 int main(int argc,char** argv){
+    bool lowerWorker=argc==3&&std::string(argv[1])=="--rgds-lower-offscreen";
     bool videoTest=argc==2&&std::string(argv[1])=="--self-test-video";
     bool lowerTest=argc==2&&std::string(argv[1])=="--self-test-lower-mailbox";
     bool test=lowerTest||videoTest||(argc==2&&std::string(argv[1])=="--self-test");
-    // Deliberately refuse an in-game window launch: lower ownership requires a
-    // future BananaUI lease/compositor adapter, not a second DRM master.
-    if(!test&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone or --self-test (local fixture: --self-test-video)\n");return 2;}
+    // In-game worker accepts only owner-managed offscreen IPC, never a second DRM master.
+    if(!test&&!lowerWorker&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone, --rgds-lower-offscreen GENERATION (owner-managed fds 3/4), or local self-test\n");return 2;}
     if(!test && (geteuid()==0||std::getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"))){
-        std::fprintf(stderr,"Refusing standalone browsing as root or with WebKit sandbox override\n");return 2;
+        std::fprintf(stderr,"Refusing browsing as root or with WebKit sandbox override\n");return 2;
     }
     if(lowerTest)return selftestLowerMailbox();
+    if(lowerWorker)return runLowerWorker(argv[2]);
     wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
     if(test)return videoTest?selftestVideo():selftest();
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");

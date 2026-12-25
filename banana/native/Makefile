@@ -4,7 +4,7 @@ CXXFLAGS += -std=c++17 -O2 -Wall -Wextra
 .PHONY: all clean
 all: tube-rgds-wpe
 
-tube-rgds-wpe: rgds_wpe.cpp frame_mailbox.hpp
+tube-rgds-wpe: rgds_wpe.cpp frame_mailbox.hpp lower_ipc.hpp
 	$(CXX) $(CXXFLAGS) $$(pkg-config --cflags $(PKGS)) $< -o $@ $$(pkg-config --libs $(PKGS)) -pthread
 
 clean:
