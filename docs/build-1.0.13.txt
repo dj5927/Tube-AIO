@@ -1,0 +1,5 @@
+Tube AIO 1.0.13 / code69
+APK bytes: 77843009
+SHA256: 474E8D44EB7FCFE9EAAF5907BDBEB5D9FD5B790CACEF04D76A758282789107F0
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+assembleDebug / lintDebug / OfficialResumeSmoke PASS. APK version and signer verified. In-app official playback opened on user pressing Play after direct access refusal; requested resume position and external option use public playback URLs. Official player availability, actual seek, device interactions and runtime regression unverified. Direct playback refusal itself is not resolved. C archive used due prior R I/O error.

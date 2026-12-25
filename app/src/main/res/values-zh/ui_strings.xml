@@ -375,4 +375,5 @@
     <string name="diagnostics_clear_confirm">清除播放诊断记录？</string>
     <string name="access_refused_title">播放访问被拒绝</string>
     <string name="access_refused">视频服务拒绝了播放请求。已停止自动重复请求。如有访问权限，可在原服务继续观看。</string>
+    <string name="access_refused_resume">直接播放受限。点击播放按钮可在官方播放器继续观看（如可用）。</string>
 </resources>

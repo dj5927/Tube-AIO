@@ -21,10 +21,12 @@ import java.util.Collections;
 
 final class OfficialPlayback {
  private OfficialPlayback(){}
- static Dialog show(Activity activity,String id,Runnable close){
+ static Dialog show(Activity activity,String id,Runnable close){return show(activity,id,0,close);}
+ static Dialog show(Activity activity,String id,long positionMs,Runnable close){
   if(id==null||!id.matches("[A-Za-z0-9_-]{11}"))return null;
-  String embed="https://www.youtube.com/embed/"+id;
-  Uri external=Uri.parse("https://www.youtube.com/watch?v="+id);
+  long seconds=OfficialResume.seconds(positionMs);
+  String embed=OfficialResume.embed(id,positionMs);
+  Uri external=Uri.parse(OfficialResume.external(id,positionMs));
   Dialog dialog=new Dialog(activity);
   dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
   FrameLayout parent=new FrameLayout(activity);
@@ -33,7 +35,7 @@ final class OfficialPlayback {
   parent.addView(body,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
   LinearLayout bar=new LinearLayout(activity);bar.setGravity(Gravity.CENTER_VERTICAL);
   TextView title=new TextView(activity);title.setTextColor(Color.WHITE);title.setTextSize(16);
-  title.setPadding(PanelUi.dp(activity,12),0,0,0);title.setText(UiText.t(R.string.ui_official_player));
+  title.setPadding(PanelUi.dp(activity,12),0,0,0);title.setText(UiText.t(R.string.ui_official_player)+(seconds>0?" · "+OfficialResume.time(seconds):""));
   bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   bar.addView(PanelUi.close(activity,UiText.t(R.string.ui_close),dialog::dismiss));
   body.addView(bar,new LinearLayout.LayoutParams(-1,-2));
@@ -53,7 +55,9 @@ final class OfficialPlayback {
         &&u.getPath().startsWith("/embed/"));
    }
   });
-  body.addView(web,new LinearLayout.LayoutParams(-1,PanelUi.dp(activity,230)));
+  int screen=activity.getResources().getConfiguration().screenWidthDp;
+  int maxHeight=Math.max(160,activity.getResources().getConfiguration().screenHeightDp-124);
+  body.addView(web,new LinearLayout.LayoutParams(-1,PanelUi.dp(activity,Math.min(maxHeight,Math.max(200,(screen-24)*9/16)))));
   Button inYoutube=new Button(activity);inYoutube.setAllCaps(false);inYoutube.setText(UiText.t(R.string.ui_open_in_external_app_or_browser));
   inYoutube.setOnClickListener(v->{
    try{activity.startActivity(new Intent(Intent.ACTION_VIEW,external));dialog.dismiss();}

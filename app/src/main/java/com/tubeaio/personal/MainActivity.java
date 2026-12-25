@@ -3352,12 +3352,11 @@ public class MainActivity extends Activity {
    PlaybackBookmark point=PlaybackService.active();
    String id=shortVideoKey(point==null?currentUrl:point.url());
    if(id==null||!id.matches("[A-Za-z0-9_-]{11}")){Toast.makeText(this,UiText.t(R.string.access_refused),Toast.LENGTH_LONG).show();return;}
-   long seconds=point==null?0:Math.max(0,point.position()/1000);
-   new AlertDialog.Builder(this).setTitle(UiText.t(R.string.access_refused_title)).setMessage(UiText.t(R.string.access_refused))
-    .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_open_in_external_app_or_browser),(d,w)->{
-     try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id+"&t="+seconds)));}
-     catch(ActivityNotFoundException e){Toast.makeText(this,UiText.t(R.string.ui_no_app_available_to_open_video_link),Toast.LENGTH_SHORT).show();}
-    }).show();return;
+   if(officialPlayer!=null&&officialPlayer.isShowing())return;
+   long position=point==null?0:Math.max(0,point.position());
+   PlaybackService.checkpoint();
+   officialPlayer=OfficialPlayback.show(this,id,position,()->{officialPlayer=null;restorePlaybackBars();});
+   return;
   }
   if(PlaybackService.active()!=null){PlaybackService.retry();return;}
   PlaybackBookmark point=restoring!=null?restoring:PlaybackBookmark.read(this);
@@ -3371,7 +3370,7 @@ public class MainActivity extends Activity {
   if(fresh!=null&&fresh!=current){current=fresh;syncAudioOptions();}
   var error=PlaybackService.player.getPlayerError();
   if(PlaybackService.accessDenied()){
-   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.access_refused));
+   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.access_refused_resume));
   }else if(PlaybackService.recovering()){
    recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.ui_reconnecting));
   }else if(PlaybackService.recoveryExhausted()||error!=null&&!PlaybackRecovery.transport(error)){

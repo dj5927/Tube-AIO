@@ -375,4 +375,5 @@
     <string name="diagnostics_clear_confirm">再生診断ログを削除しますか？</string>
     <string name="access_refused_title">再生アクセスが拒否されました</string>
     <string name="access_refused">動画サービスが再生リクエストを拒否しました。自動の再試行を停止しました。利用できる場合は元のサービスで続けて視聴できます。</string>
+    <string name="access_refused_resume">直接再生が制限されました。再生ボタンで公式プレーヤーを開けます（利用可能な場合）。</string>
 </resources>
