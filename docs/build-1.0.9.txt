@@ -1,0 +1,5 @@
+Tube AIO 1.0.9 / code65
+APK bytes: 78192449
+SHA256: 231EE17F3937AAB2501B1ED3CFA2108DCCFAFAEC50D4DED5E55E24A0702E7C3F
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Final assembleDebug / lintDebug / emulator upgrade PASS. Development build: 1.5x selection, 3x hold and restoration to 1.5x, fullscreen related panel open (20 cards) and swipe dismissal verified. Full physical-device, all speed values, Shorts and recovery regression not tested.

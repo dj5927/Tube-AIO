@@ -28,6 +28,11 @@ import org.schabi.newpipe.extractor.stream.StreamInfo;
 @androidx.media3.common.util.UnstableApi
 public class PlaybackService extends Service {
  static ExoPlayer player;
+ static float chosenSpeed(Context c){return PlaybackSpeed.normalize(c.getSharedPreferences("playback_speed",Context.MODE_PRIVATE).getFloat("speed",1f));}
+ static void chooseSpeed(Context c,float value){
+  float s=PlaybackSpeed.normalize(value);c.getSharedPreferences("playback_speed",Context.MODE_PRIVATE).edit().putFloat("speed",s).apply();
+  if(player!=null&&!live)player.setPlaybackSpeed(s);
+ }
  static String title="",artist="",artwork="";
  static int height=0; static boolean live=false; static boolean musicMode=false;
  private static boolean hdrTrack;
@@ -487,7 +492,7 @@ public class PlaybackService extends Service {
     (player.getDuration()<=0||player.getBufferedPosition()<player.getDuration()-200)));
   session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,Math.max(0,player.getDuration())).build());
   session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP|(canSkip(-1)?PlaybackState.ACTION_SKIP_TO_PREVIOUS:0)|(canSkip(1)?PlaybackState.ACTION_SKIP_TO_NEXT:0))
-   .setState(player.isPlaying()?PlaybackState.STATE_PLAYING:requestedPlay&&(recoveryJob!=null||!recoveryFailed&&player.getPlaybackState()==Player.STATE_BUFFERING)?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,player.getCurrentPosition(),player.isPlaying()?1:0).build());
+   .setState(player.isPlaying()?PlaybackState.STATE_PLAYING:requestedPlay&&(recoveryJob!=null||!recoveryFailed&&player.getPlaybackState()==Player.STATE_BUFFERING)?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,player.getCurrentPosition(),player.isPlaying()?player.getPlaybackParameters().speed:0f).build());
   if(!title.isEmpty())getSystemService(NotificationManager.class).notify(17,notification());
  }
  @Override public int onStartCommand(Intent i,int flags,int id){
@@ -548,7 +553,7 @@ public class PlaybackService extends Service {
   if(source==null)return;
   if(i.getBooleanExtra("autoQuality",false)&&!dashActive&&video!=null)
    android.util.Log.d("TubeQuality","single rendition fallback "+height+"p");
-  openingAt=SystemClock.elapsedRealtime();requestedPlay=resume&&mayPlay();if(!fallback)player.setRepeatMode(i.getBooleanExtra("loopShort",false)?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);player.setMediaSource(source);
+  openingAt=SystemClock.elapsedRealtime();requestedPlay=resume&&mayPlay();if(!fallback)player.setRepeatMode(i.getBooleanExtra("loopShort",false)?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);player.setMediaSource(source);player.setPlaybackSpeed(live?1f:chosenSpeed(this));
   if(!live)player.seekTo(Math.max(0,at));
   player.prepare();player.setPlayWhenReady(resume&&mayPlay());requestedPlay=resume&&mayPlay();
  }

@@ -360,4 +360,6 @@
     <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"最大50件のチャンネルを登録できます。"</string>
     <string name="ui_video_link" formatted="false">"動画リンク"</string>
     <string name="ui_official_player" formatted="false">"公式プレーヤー"</string>
+    <string name="playback_speed">再生速度</string>
+    <string name="related_videos">関連動画</string>
 </resources>

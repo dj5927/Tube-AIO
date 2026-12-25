@@ -360,4 +360,6 @@
     <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"You can save up to 50 subscriptions."</string>
     <string name="ui_video_link" formatted="false">"Video link"</string>
     <string name="ui_official_player" formatted="false">"Official player"</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="related_videos">Related videos</string>
 </resources>

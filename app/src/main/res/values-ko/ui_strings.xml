@@ -360,4 +360,6 @@
     <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"구독은 최대 50개까지 저장할 수 있어."</string>
     <string name="ui_video_link" formatted="false">"영상 링크"</string>
     <string name="ui_official_player" formatted="false">"공식 플레이어"</string>
+    <string name="playback_speed">재생 속도</string>
+    <string name="related_videos">연관 영상</string>
 </resources>

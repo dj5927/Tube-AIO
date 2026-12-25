@@ -13,18 +13,19 @@ import java.util.Locale;
 final class WatchControls {
  private final FrameLayout layer;
  private final TextView resolution,elapsed,duration;
- private final ImageButton play,previous,next,expand,audio;
+ private final ImageButton play,previous,next,expand,audio,speed;
+ private final LinearLayout topBar,bottomBar;
  private final SeekBar seek;
  private final Runnable retry;
  private Player player;
  private boolean enabled,dragging,large,wasPlaying;
  private final Runnable hide=()->{if(!dragging&&player!=null&&player.getPlayWhenReady())setVisible(false);};
- WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry,Runnable search,Runnable captions,Runnable quality){
+ WatchControls(FrameLayout host,Runnable close,Runnable fullscreen,Runnable selectAudio,Runnable goPrevious,Runnable goNext,Runnable retry,Runnable search,Runnable captions,Runnable quality,Runnable chooseSpeed){
   this.retry=retry;
   Context c=host.getContext();layer=new FrameLayout(c);
   host.addView(layer,new FrameLayout.LayoutParams(-1,-1));
   layer.setVisibility(View.GONE);
-  LinearLayout bar=row(c);bar.setPadding(dp(5),0,dp(14),0);bar.setBackground(shade(true));
+  LinearLayout bar=row(c);topBar=bar;bar.setPadding(dp(5),0,dp(14),0);bar.setBackground(shade(true));
   ImageButton dismiss=action(c,NavIcon.CLOSE,UiText.t(R.string.ui_close_video),close);
   bar.addView(dismiss,new LinearLayout.LayoutParams(dp(48),dp(43)));
   bar.addView(new View(c),new LinearLayout.LayoutParams(0,1,1));
@@ -32,6 +33,8 @@ final class WatchControls {
   bar.addView(action(c,NavIcon.CAPTIONS,UiText.t(R.string.cc_title),captions),new LinearLayout.LayoutParams(dp(45),dp(43)));
   audio=action(c,NavIcon.AUDIO,UiText.t(R.string.ui_audio_tracks),selectAudio);
   audio.setVisibility(View.GONE);bar.addView(audio,new LinearLayout.LayoutParams(dp(45),dp(43)));
+  speed=action(c,NavIcon.SPEED,UiText.t(R.string.playback_speed),chooseSpeed);
+  bar.addView(speed,new LinearLayout.LayoutParams(dp(42),dp(43)));
   resolution=label(c,13);resolution.setGravity(Gravity.CENTER);resolution.setMinWidth(dp(48));resolution.setContentDescription(UiText.t(R.string.playback_quality));resolution.setOnClickListener(v->quality.run());bar.addView(resolution,new LinearLayout.LayoutParams(-2,dp(43)));
   layer.addView(bar,new FrameLayout.LayoutParams(-1,dp(43),Gravity.TOP));
 
@@ -45,7 +48,7 @@ final class WatchControls {
   layer.addView(center,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
   setNavigation(false,false);
 
-  LinearLayout bottom=row(c);bottom.setPadding(dp(12),0,dp(3),0);bottom.setBackground(shade(false));
+  LinearLayout bottom=row(c);bottomBar=bottom;bottom.setPadding(dp(12),0,dp(3),0);bottom.setBackground(shade(false));
   elapsed=label(c,12);duration=label(c,12);bottom.addView(elapsed);
   seek=new SeekBar(c);seek.setContentDescription(UiText.t(R.string.ui_playback_position));seek.setMax(1000);
   int red=0xffff5369;
@@ -108,6 +111,12 @@ final class WatchControls {
    if(b.getGlobalVisibleRect(rect)&&rect.contains((int)x,(int)y))return true;
   return false;
  }
+ boolean hitsControls(float x,float y){
+  if(!visible())return false;
+  android.graphics.Rect r=new android.graphics.Rect();
+  return hitsPlaybackButton(x,y)||(topBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y))||(bottomBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y));
+ }
+ void hideForGesture(){setVisible(false);}
  boolean visible(){return enabled&&layer.getVisibility()==View.VISIBLE;}
  void configure(boolean show,boolean fullscreen){
   boolean became=show&&!enabled;
@@ -131,6 +140,7 @@ final class WatchControls {
  void update(Player p,boolean live,String quality){
   player=p;
   if(!enabled)return;
+  speed.setEnabled(p!=null&&!live);speed.setAlpha(p!=null&&!live?1f:.4f);
   if(!android.text.TextUtils.equals(resolution.getText(),quality))resolution.setText(quality);
   boolean playing=p!=null&&p.getPlayerError()==null&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED;
   if(playing&&!wasPlaying&&visible()){layer.removeCallbacks(hide);layer.postDelayed(hide,2600);}

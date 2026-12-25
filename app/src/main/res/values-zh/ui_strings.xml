@@ -360,4 +360,6 @@
     <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"最多可保存 50 个订阅。"</string>
     <string name="ui_video_link" formatted="false">"视频链接"</string>
     <string name="ui_official_player" formatted="false">"官方播放器"</string>
+    <string name="playback_speed">播放速度</string>
+    <string name="related_videos">相关视频</string>
 </resources>

@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable;
 
 final class NavIcon extends Drawable {
  static final int BACK=4, SEARCH=5, MORE=6, PLAY=7, PAUSE=8, CLOSE=9, SETTINGS=10, EXPAND=11, SHRINK=12, MENU=13, GAME=14, FILM=15, PODCAST=16, LIVE=17, HISTORY=18, DOWNLOAD=19, AUDIO=20, QUEUE=21, SHARE=22, LIKE=23, COPY=24, PICTURE_IN_PICTURE=25, HYPE=26, FOLLOWS=27, TRASH=28, PREVIOUS=29, NEXT=30,GLOBE=31,CAPTIONS=32;
- static final int BELL=33,BELL_OFF=34;
+ static final int BELL=33,BELL_OFF=34,SPEED=35;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final int kind, offsetY;
  NavIcon(int kind,int color){this(kind,color,0);}
@@ -15,6 +15,8 @@ final class NavIcon extends Drawable {
   c.translate(b.left,b.top+offsetY);c.scale(b.width()/24f,b.height()/24f);
   p.setStyle(Paint.Style.STROKE);Path path=new Path();
   switch(kind){
+   case SPEED:
+    c.drawCircle(12,12,9,p);c.drawLine(12,6.5f,12,12,p);c.drawLine(12,12,16,14.5f,p);break;
    case BELL:
    case BELL_OFF:
     path.moveTo(18,8);path.cubicTo(18,1,6,1,6,8);path.lineTo(6,13);

@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
  private final Runnable monitor=new Runnable(){public void run(){
   setObservedPlayer(PlaybackService.player);
   watchControls.update(PlaybackService.player,PlaybackService.live,PlaybackService.qualityLabel());
+  updateRelatedHandle();
   if(shortQuality!=null&&shortTop.getVisibility()==View.VISIBLE)setIfChanged(shortQuality,PlaybackService.qualityLabel());
   if(resumed&&downloadsPage&&!watching&&tab==LIBRARY&&SystemClock.elapsedRealtime()-lastDownloadRefresh>=1000)refreshDownloads();
   if(resumed&&settingsPage==null&&drawer==null&&searchOverlay==null&&commentSheet==null&&SystemClock.elapsedRealtime()-lastAvatarScan>=800){
@@ -240,7 +241,7 @@ public class MainActivity extends Activity {
   view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
   videoFrame.addView(view,new FrameLayout.LayoutParams(-1,-1));
   captions=new CaptionController(this,videoFrame);
-  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch,this::showCaptions,this::showVideoQuality);
+  watchControls=new WatchControls(videoFrame,this::pauseAndShowList,()->setFull(!full),this::showAudioOptions,()->jumpLong(-1),()->jumpLong(1),this::retryPlayback,this::openSearch,this::showCaptions,this::showVideoQuality,this::showSpeedMenu);
   seekHint=label("",22,ink);seekHint.setGravity(Gravity.CENTER);seekHint.setBackground(shape(0xbb141414,22));
   FrameLayout.LayoutParams hintLayout=new FrameLayout.LayoutParams(dp(100),dp(52),Gravity.CENTER);
   videoFrame.addView(seekHint,hintLayout);seekHint.setVisibility(View.GONE);
@@ -258,6 +259,7 @@ public class MainActivity extends Activity {
    public void open(int direction){panCommit=true;try{jumpShort(direction);}finally{panCommit=false;}}
   });
   makeShortTop();
+  initSpeedAndRelated();
   watch.addView(videoFrame,new LinearLayout.LayoutParams(-1,dp(210)));
   watchScroll=new ScrollView(this);watchTools=column();watchTools.setPadding(dp(14),dp(8),dp(14),dp(18));watchScroll.addView(watchTools);
   watch.addView(watchScroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -621,6 +623,8 @@ public class MainActivity extends Activity {
   }
   if(yes&&!watching)feedY=scroll.getScrollY();
   watching=yes;
+  if(!relatedAllowed())resetRelatedPanel();
+  if(!yes||isInPictureInPictureMode())cancelSpeedHold();
   if(!yes){hideMediaSkipHint();resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
   if(!yes&&full)setFull(false);
   boolean pip=isInPictureInPictureMode();boolean chrome=!pip&&!full;
@@ -803,6 +807,7 @@ public class MainActivity extends Activity {
   shortTop.addView(name,new LinearLayout.LayoutParams(0,-2,1));
   shortAction(NavIcon.SEARCH,UiText.t(R.string.ui_search),this::openSearch);
   shortAction(NavIcon.CAPTIONS,UiText.t(R.string.cc_title),this::showCaptions);
+  shortAction(NavIcon.SPEED,UiText.t(R.string.playback_speed),this::showSpeedMenu);
   shortQuality=label("",13,ink);shortQuality.setSingleLine(true);shortQuality.setGravity(Gravity.CENTER);
   shortQuality.setMinWidth(dp(48));shortQuality.setContentDescription(UiText.t(R.string.playback_quality));
   shortQuality.setOnClickListener(v->showVideoQuality());
@@ -1056,10 +1061,11 @@ public class MainActivity extends Activity {
   }
  }
  private void setFull(boolean yes){
-  resetLongMotion();full=yes;displayWatch(watching);if(watching)PlaybackService.changeFullscreen(yes);
+  cancelSpeedHold();resetRelatedPanel();resetLongMotion();full=yes;displayWatch(watching);if(watching)PlaybackService.changeFullscreen(yes);
  }
  @Override public void onConfigurationChanged(Configuration c){
   super.onConfigurationChanged(c);
+  cancelSpeedHold();resetRelatedPanel();
   resetFeedPull();
   reflowShortGrids(results,c.screenWidthDp);
   VideoCapabilities.updateDisplay(this);
@@ -2936,6 +2942,7 @@ public class MainActivity extends Activity {
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume,long initialPosition){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_video_link));return;}
+  cancelSpeedHold();resetRelatedPanel();
   closeComments(false);resetInlineDetails();clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
   if(commentCountJob!=null)commentCountJob.cancel(true);
   likePill.setText("?");likePill.setContentDescription(UiText.t(R.string.ui_loading_likes));
@@ -3060,7 +3067,9 @@ public class MainActivity extends Activity {
    if(current!=null)warmNext(current,series);
   }
  }
+ @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused)cancelSpeedHold();}
  @Override protected void onPause(){
+  cancelSpeedHold();resetRelatedPanel();
   if(captions!=null)captions.hide();
   var player=PlaybackService.player;
   resumeWasPlaying=player!=null&&(player.getPlayWhenReady()||PlaybackService.wantsPlay());
@@ -3434,7 +3443,234 @@ public class MainActivity extends Activity {
   }
   return feedPull.ownsGesture();
  }
+
+ // Temporary hold speed belongs to the current touch, not the saved preference.
+ private TextView speedHint,relatedHandle;
+ private FrameLayout relatedLayer;
+ private View relatedScrim;
+ private LinearLayout relatedSheet;
+ private boolean holdOwned,relatedShown,relatedCandidate,relatedDragging,relatedWasOpen;
+ private float holdX,holdY,relatedX,relatedY;
+ private long holdSeries,relatedAnimation;
+ private int relatedHeight;
+ private MotionEvent holdDown;
+ private Player heldPlayer;
+ private final Runnable fireSpeedHold=()->{
+  if(holdDown==null||series!=holdSeries||!speedHoldAllowed()||!PlaybackService.player.getPlayWhenReady()){
+   clearHoldPending();return;
+  }
+  MotionEvent cancel=MotionEvent.obtain(holdDown);cancel.setAction(MotionEvent.ACTION_CANCEL);
+  super.dispatchTouchEvent(cancel);cancel.recycle();clearHoldPending();
+  shortGesture=false;longCandidate=false;longGesture=false;lastSeekTap=0;seekDownAt=-1;
+  heldPlayer=PlaybackService.player;holdOwned=true;heldPlayer.setPlaybackSpeed(PlaybackSpeed.HOLD);
+  speedHint.setText("»  "+PlaybackSpeed.label(PlaybackSpeed.HOLD));speedHint.setVisibility(View.VISIBLE);
+  if(!shortPlayback)watchControls.hideForGesture();
+  android.util.Log.d("TubeSpeed","hold start 3x");
+ };
+ private void initSpeedAndRelated(){
+  speedHint=label("",15,Color.WHITE);speedHint.setGravity(Gravity.CENTER);
+  speedHint.setPadding(dp(15),dp(8),dp(15),dp(8));speedHint.setBackground(shape(0xd9232323,20));
+  speedHint.setElevation(dp(10));speedHint.setVisibility(View.GONE);
+  FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);sp.topMargin=dp(58);
+  videoFrame.addView(speedHint,sp);
+  relatedHandle=label("⌃",22,Color.WHITE);relatedHandle.setGravity(Gravity.CENTER);
+  relatedHandle.setContentDescription(UiText.t(R.string.related_videos));relatedHandle.setBackground(shape(0x80232323,16));
+  relatedHandle.setOnClickListener(v->{if(relatedAllowed()){prepareRelated();settleRelated(true);}});
+  relatedHandle.setElevation(dp(7));relatedHandle.setVisibility(View.GONE);
+  videoFrame.addView(relatedHandle,new FrameLayout.LayoutParams(dp(76),dp(28),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
+  relatedLayer=new FrameLayout(this);relatedLayer.setElevation(dp(9));relatedLayer.setVisibility(View.GONE);
+  videoFrame.addView(relatedLayer,new FrameLayout.LayoutParams(-1,-1));
+  relatedScrim=new View(this);relatedScrim.setBackgroundColor(0x99000000);relatedScrim.setOnClickListener(v->settleRelated(false));
+  relatedLayer.addView(relatedScrim,new FrameLayout.LayoutParams(-1,-1));
+  relatedSheet=column();relatedSheet.setBackgroundColor(0xed1b1b1b);relatedSheet.setClickable(true);
+  relatedLayer.addView(relatedSheet,new FrameLayout.LayoutParams(-1,dp(200),Gravity.BOTTOM));
+ }
+ private void showSpeedMenu(){
+  if(!watching||PlaybackService.player==null||PlaybackService.live)return;
+  cancelSpeedHold();
+  String[] labels=new String[PlaybackSpeed.COUNT];
+  for(int i=0;i<labels.length;i++)labels[i]=PlaybackSpeed.label(PlaybackSpeed.at(i));
+  long ticket=series;
+  PanelUi.menu(this,UiText.t(R.string.playback_speed),labels,PlaybackSpeed.index(PlaybackService.chosenSpeed(this)),n->{
+   if(series!=ticket||!watching||PlaybackService.live)return;
+   PlaybackService.chooseSpeed(this,PlaybackSpeed.at(n));
+   android.util.Log.d("TubeSpeed","chosen "+PlaybackSpeed.at(n));
+  },this::restorePlaybackBars);
+ }
+ private boolean speedHoldAllowed(){
+  return watching&&changedPlayback&&!playingMusic&&!PlaybackService.live&&PlaybackService.player!=null
+    &&commentSheet==null&&searchOverlay==null&&settingsPage==null&&drawer==null&&!relatedShown
+    &&!isInPictureInPictureMode()&&!longSettling&&!shortGesture&&!shortPan.isSettling();
+ }
+ private boolean inside(View v,float x,float y){
+  if(v==null||!v.isShown())return false;
+  Rect r=new Rect();return v.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y);
+ }
+ private void clearHoldPending(){
+  ui.removeCallbacks(fireSpeedHold);
+  if(holdDown!=null){holdDown.recycle();holdDown=null;}
+ }
+ private void restoreHoldSpeed(){
+  if(heldPlayer!=null&&heldPlayer==PlaybackService.player){
+   heldPlayer.setPlaybackSpeed(PlaybackService.live?1f:PlaybackService.chosenSpeed(this));
+   android.util.Log.d("TubeSpeed","hold restored "+heldPlayer.getPlaybackParameters().speed);
+  }
+  heldPlayer=null;if(speedHint!=null)speedHint.setVisibility(View.GONE);
+ }
+ private void cancelSpeedHold(){
+  clearHoldPending();restoreHoldSpeed();holdOwned=false;
+ }
+ private boolean handleSpeedHold(MotionEvent e){
+  int a=e.getActionMasked();float x=e.getRawX(),y=e.getRawY();
+  if(a==MotionEvent.ACTION_DOWN){
+   cancelSpeedHold();
+   if(!speedHoldAllowed()||relatedCandidate||!inside(videoFrame,x,y)||!PlaybackService.player.getPlayWhenReady())return false;
+   if(shortPlayback){
+    Rect b=new Rect();videoFrame.getGlobalVisibleRect(b);
+    if(y<b.top+dp(58)||y>b.bottom-dp(142)||x>b.right-dp(72))return false;
+   }else if(watchControls.hitsControls(x,y)||inside(relatedHandle,x,y))return false;
+   holdX=x;holdY=y;holdSeries=series;holdDown=MotionEvent.obtain(e);
+   ui.postDelayed(fireSpeedHold,400);return false;
+  }
+  if(holdOwned){
+   if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){cancelSpeedHold();return true;}
+   if(a==MotionEvent.ACTION_POINTER_DOWN||!speedHoldAllowed()||series!=holdSeries
+       ||Math.abs(x-holdX)>dp(32)||Math.abs(y-holdY)>dp(32))restoreHoldSpeed();
+   return true;
+  }
+  if(holdDown!=null&&(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_DOWN
+      ||Math.abs(x-holdX)>dp(12)||Math.abs(y-holdY)>dp(12)))clearHoldPending();
+  return false;
+ }
+ private boolean relatedAllowed(){
+  return watching&&full&&!shortPlayback&&!playingMusic&&current!=null&&commentSheet==null
+    &&searchOverlay==null&&drawer==null&&settingsPage==null&&!isInPictureInPictureMode();
+ }
+ private void updateRelatedHandle(){
+  if(relatedHandle==null)return;
+  if(relatedShown&&!relatedAllowed())resetRelatedPanel();
+  if(heldPlayer!=null&&(!speedHoldAllowed()||!heldPlayer.getPlayWhenReady()))restoreHoldSpeed();
+  boolean show=relatedAllowed()&&!relatedShown;
+  int visibility=show?View.VISIBLE:View.GONE;
+  if(relatedHandle.getVisibility()!=visibility)relatedHandle.setVisibility(visibility);
+  if(show){
+   FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)relatedHandle.getLayoutParams();
+   int bottom=watchControls.visible()?dp(46):dp(3);
+   if(p.bottomMargin!=bottom){p.bottomMargin=bottom;relatedHandle.setLayoutParams(p);}
+  }
+ }
+ private void resetRelatedPanel(){
+  ++relatedAnimation;relatedShown=false;relatedCandidate=false;relatedDragging=false;
+  if(relatedSheet!=null){relatedSheet.animate().cancel();relatedSheet.setTranslationY(0);}
+  if(relatedScrim!=null)relatedScrim.animate().cancel();
+  if(relatedLayer!=null)relatedLayer.setVisibility(View.GONE);
+  if(relatedHandle!=null)relatedHandle.setVisibility(View.GONE);
+ }
+ private void prepareRelated(){
+  if(relatedShown||!relatedAllowed())return;
+  cancelSpeedHold();watchControls.hideForGesture();
+  relatedShown=true;relatedHandle.setVisibility(View.GONE);
+  relatedHeight=Math.min(dp(310),Math.max(dp(145),Math.round(videoFrame.getHeight()*.60f)));
+  relatedSheet.getLayoutParams().height=relatedHeight;relatedSheet.requestLayout();
+  relatedSheet.removeAllViews();
+  LinearLayout top=row();top.setPadding(dp(16),0,dp(8),0);
+  TextView heading=label(UiText.t(R.string.related_videos),17,Color.WHITE);heading.setTypeface(null,Typeface.BOLD);
+  top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+  TextView close=label("×",24,Color.WHITE);close.setGravity(Gravity.CENTER);close.setContentDescription(UiText.t(R.string.ui_close));close.setOnClickListener(v->settleRelated(false));
+  top.addView(close,new LinearLayout.LayoutParams(dp(44),dp(40)));relatedSheet.addView(top,new LinearLayout.LayoutParams(-1,dp(40)));
+  HorizontalScrollView scroller=new HorizontalScrollView(this);scroller.setHorizontalScrollBarEnabled(false);scroller.setFillViewport(false);
+  LinearLayout cards=row();cards.setGravity(Gravity.TOP);cards.setPadding(dp(16),0,dp(10),dp(8));scroller.addView(cards,new FrameLayout.LayoutParams(-2,-1));
+  relatedSheet.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
+  int cardHeight=Math.max(dp(55),Math.min(dp(140),relatedHeight-dp(98)));
+  int cardWidth=Math.round(cardHeight*16f/9f);
+  int added=0;
+  for(InfoItem item:distinct(current.getRelatedItems())){
+   if(!longCandidate(item)||sameVideo(item.getUrl(),currentUrl))continue;
+   StreamInfoItem s=(StreamInfoItem)item;
+   LinearLayout card=column();card.setPadding(0,0,0,0);
+   LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(cardWidth,-2);cp.rightMargin=dp(12);cards.addView(card,cp);
+   FrameLayout art=new FrameLayout(this);art.setBackground(shape(0xff333333,5));art.setClipToOutline(true);
+   ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+   art.addView(image,new FrameLayout.LayoutParams(-1,-1));loadThumbnail(image,thumb(s.getThumbnails()));
+   if(s.getDuration()>0){
+    TextView len=label(formatDuration(s.getDuration()),11,Color.WHITE);len.setPadding(dp(4),dp(2),dp(4),dp(2));len.setBackground(shape(0xd9000000,4));
+    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);lp.setMargins(0,0,dp(4),dp(4));art.addView(len,lp);
+   }
+   card.addView(art,new LinearLayout.LayoutParams(-1,cardHeight));
+   TextView name=label(s.getName(),13,Color.WHITE);name.setMaxLines(1);name.setEllipsize(TextUtils.TruncateAt.END);name.setPadding(0,dp(4),0,0);card.addView(name);
+   TextView channel=label(s.getUploaderName()==null?"":s.getUploaderName(),11,muted);channel.setSingleLine();channel.setEllipsize(TextUtils.TruncateAt.END);card.addView(channel);
+   card.setFocusable(true);card.setOnClickListener(v->{resetRelatedPanel();openFromLongList(related,item.getUrl(),musicContext);});
+   if(++added>=30)break;
+  }
+  if(added==0){TextView empty=label(UiText.t(R.string.ui_no_videos_to_display),14,muted);cards.addView(empty);}
+  relatedLayer.setVisibility(View.VISIBLE);drawRelated(relatedHeight);
+  android.util.Log.d("TubeRelated","prepared "+added+" cards");
+ }
+ private void drawRelated(float translation){
+  float y=Math.max(0,Math.min(relatedHeight,translation));relatedSheet.setTranslationY(y);
+  relatedScrim.setAlpha(relatedHeight>0?1f-y/relatedHeight:0f);
+ }
+ private void settleRelated(boolean show){
+  if(!relatedShown)return;
+  long ticket=++relatedAnimation;relatedDragging=false;relatedCandidate=false;
+  relatedSheet.animate().cancel();relatedScrim.animate().cancel();
+  relatedScrim.animate().alpha(show?1:0).setDuration(180).start();
+  relatedSheet.animate().translationY(show?0:relatedHeight).setDuration(210)
+    .setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(()->{
+      if(ticket!=relatedAnimation)return;
+      if(!show)resetRelatedPanel();else drawRelated(0);
+      updateRelatedHandle();
+    }).start();
+  android.util.Log.d("TubeRelated",show?"opened":"closed");
+ }
+ private boolean handleRelatedTouch(MotionEvent e){
+  int a=e.getActionMasked();float x=e.getRawX(),y=e.getRawY();
+  if(a==MotionEvent.ACTION_DOWN){
+   relatedCandidate=false;relatedDragging=false;
+   if(!relatedAllowed())return false;
+   relatedWasOpen=relatedShown;
+   if(relatedShown)relatedCandidate=inside(relatedSheet,x,y);
+   else {
+    Rect b=new Rect();
+    relatedCandidate=inside(relatedHandle,x,y)||(!watchControls.visible()&&videoFrame.getGlobalVisibleRect(b)
+      &&b.contains((int)x,(int)y)&&y>=b.bottom-dp(84));
+   }
+   relatedX=x;relatedY=y;return false;
+  }
+  if(!relatedCandidate&&!relatedDragging)return false;
+  if(a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_DOWN){
+   boolean owned=relatedDragging;relatedCandidate=false;relatedDragging=false;
+   if(owned)settleRelated(relatedWasOpen);return owned;
+  }
+  if(a!=MotionEvent.ACTION_MOVE&&a!=MotionEvent.ACTION_UP)return relatedDragging;
+  float dx=x-relatedX,dy=y-relatedY;
+  if(!relatedDragging){
+   if(Math.abs(dx)>dp(14)&&Math.abs(dx)>=Math.abs(dy)){relatedCandidate=false;return false;}
+   if((relatedWasOpen?dy:-dy)>=dp(14)&&Math.abs(dy)>Math.abs(dx)*1.3f){
+    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+    longCandidate=false;longGesture=false;lastSeekTap=0;seekDownAt=-1;
+    if(!relatedWasOpen)prepareRelated();
+    if(!relatedShown){relatedCandidate=false;return false;}
+    ++relatedAnimation;relatedSheet.animate().cancel();relatedScrim.animate().cancel();
+    relatedDragging=true;relatedCandidate=true;
+   }
+  }
+  if(relatedDragging){
+   drawRelated(relatedWasOpen?dy:relatedHeight+dy);
+   if(a==MotionEvent.ACTION_UP){
+    boolean show=relatedWasOpen?dy<dp(42):-dy>=dp(42);
+    settleRelated(show);
+   }
+   return true;
+  }
+  if(a==MotionEvent.ACTION_UP)relatedCandidate=false;
+  return false;
+ }
+
  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+  if(handleRelatedTouch(e))return true;
+  if(relatedShown)return super.dispatchTouchEvent(e);
+  if(handleSpeedHold(e))return true;
   if(commentSheet!=null){if(handleDetailsDrag(e))return true;if(channelDetailsSheet&&!detailsTouch&&e.getActionMasked()==MotionEvent.ACTION_DOWN){closeComments(true);return true;}return super.dispatchTouchEvent(e);}
   if(searchOverlay!=null)return super.dispatchTouchEvent(e);
   markPagingSwipe(e);
@@ -3832,6 +4068,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onPictureInPictureModeChanged(boolean in,Configuration c){super.onPictureInPictureModeChanged(in,c);displayWatch(true);}
  @Override public void onBackPressed(){
+  if(relatedShown){settleRelated(false);return;}
   if(searchOverlay!=null){closeSearch();return;}
   if(settingsPage!=null){closeSettings();return;}
   if(closeComments(true))return;
@@ -3862,5 +4099,5 @@ public class MainActivity extends Activity {
   VideoLink link=VideoLink.parse(m.group());
   if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){cancelSpeedHold();resetRelatedPanel();if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
 }
