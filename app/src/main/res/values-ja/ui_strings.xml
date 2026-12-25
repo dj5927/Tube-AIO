@@ -373,4 +373,6 @@
     <string name="diagnostics_detail">直近24時間、最大600件。時間とバッファはミリ秒、URLの有効期限は秒です。URLの原文と動画タイトルは記録しません。</string>
     <string name="diagnostics_empty">再生診断の記録はありません。</string>
     <string name="diagnostics_clear_confirm">再生診断ログを削除しますか？</string>
+    <string name="access_refused_title">再生アクセスが拒否されました</string>
+    <string name="access_refused">動画サービスが再生リクエストを拒否しました。自動の再試行を停止しました。利用できる場合は元のサービスで続けて視聴できます。</string>
 </resources>

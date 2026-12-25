@@ -185,7 +185,15 @@ public class PlaybackService extends Service {
   return " video_expiry_s="+PlaybackDiagnosticPolicy.remaining(i.getStringExtra("video"),now)+" audio_expiry_s="+PlaybackDiagnosticPolicy.remaining(i.getStringExtra("audio"),now)+" live_expiry_s="+PlaybackDiagnosticPolicy.remaining(i.getStringExtra("hls"),now);
  }
  private long since(long stamp){return stamp<0?-1:Math.max(0,SystemClock.elapsedRealtime()-stamp);}
- private boolean recoveryFailed;
+ private boolean recoveryFailed,accessBlocked;
+ static boolean accessDenied(){return running!=null&&running.accessBlocked;}
+ private void blockAccess(PlaybackException error,String reason){
+  if(accessBlocked)return;
+  diagnostic("ACCESS_BLOCKED reason="+reason+" http="+PlaybackRecovery.status(error)+" request_expiry_s="+PlaybackRecovery.requestExpiryRemaining(error));
+  ++recoveryTicket;if(recoveryJob!=null)recoveryJob.cancel(true);recoveryJob=null;
+  accessBlocked=true;recoveryFailed=true;requestedPlay=false;diagnosticRecoveryAt=-1;stallPolicy.reset();releaseRecoveryWake();
+  if(player!=null)player.setPlayWhenReady(false);checkpoint(true);update();
+ }
  private PowerManager.WakeLock recoveryWake;
  private static final int MAX_RECOVERY_ATTEMPTS=4;
  static boolean recovering(){return running!=null&&running.recoveryJob!=null;}
@@ -203,17 +211,18 @@ public class PlaybackService extends Service {
  private void releaseRecoveryWake(){if(recoveryWake!=null&&recoveryWake.isHeld())recoveryWake.release();}
  private void cancelRecovery(){
   ++recoveryTicket;if(recoveryJob!=null)recoveryJob.cancel(true);
-  recoveryJob=null;recoveryAttempts=0;retryAt=0;healthySince=0;recoveryFailed=false;stallPolicy.reset();releaseRecoveryWake();
+  recoveryJob=null;recoveryAttempts=0;retryAt=0;healthySince=0;recoveryFailed=false;accessBlocked=false;stallPolicy.reset();releaseRecoveryWake();
  }
  private void retryCurrent(){
-  if(activePlay==null||bookmark==null||player==null||!mayPlay())return;
+  if(activePlay==null||bookmark==null||player==null||!mayPlay()||accessBlocked)return;
+  if(PlaybackRecovery.accessDenied(player.getPlayerError())){blockAccess(player.getPlayerError(),"refused");return;}
   requestedPlay=true;
   if(recoveryJob!=null)return;
   recoveryAttempts=0;retryAt=0;recoveryFailed=false;
   recover(true);
  }
  private void recoveryTick(){
-  if(player==null||bookmark==null||activePlay==null||!requestedPlay||!mayPlay()||navigationJob!=null){
+  if(accessBlocked||player==null||bookmark==null||activePlay==null||!requestedPlay||!mayPlay()||navigationJob!=null){
    stallPolicy.reset();healthySince=0;
    if(recoveryJob==null)releaseRecoveryWake();
    return;
@@ -225,6 +234,8 @@ public class PlaybackService extends Service {
    if(now-healthySince>=20_000){recoveryAttempts=0;recoveryFailed=false;retryAt=0;}
   }else healthySince=0;
   var error=player.getPlayerError();
+  if(PlaybackRecovery.accessDenied(error)){blockAccess(error,"refused");return;}
+  if(PlaybackAccessPolicy.oneExpiryRenewalUsed(PlaybackRecovery.status(error),recoveryAttempts)){blockAccess(error,"expiry_renewal_used");return;}
   boolean buffering=player.getPlaybackState()==Player.STATE_BUFFERING;
   if(error==null&&!buffering){stallPolicy.reset();releaseRecoveryWake();return;}
   if(error!=null&&!PlaybackRecovery.transport(error)){stallPolicy.reset();releaseRecoveryWake();return;}
@@ -234,7 +245,10 @@ public class PlaybackService extends Service {
   if(error!=null||stallPolicy.stalled(now,player.getCurrentPosition(),player.getBufferedPosition()))recover(false);
  }
  private void recover(boolean manual){
-  if(recoveryJob!=null||activePlay==null||bookmark==null||player==null)return;
+  if(recoveryJob!=null||activePlay==null||bookmark==null||player==null||accessBlocked)return;
+  var error=player.getPlayerError();
+  if(PlaybackRecovery.accessDenied(error)){blockAccess(error,"refused");return;}
+  if(PlaybackAccessPolicy.oneExpiryRenewalUsed(PlaybackRecovery.status(error),recoveryAttempts)){blockAccess(error,"expiry_renewal_used");return;}
   final Intent previous=activePlay;
   final PlaybackBookmark from=bookmark;
   final long ticket=++recoveryTicket,position=player.getCurrentPosition(),buffered=player.getBufferedPosition();
@@ -388,6 +402,7 @@ public class PlaybackService extends Service {
  private void pauseOrPlay(boolean play){
   if(player==null)return;
   play=play&&mayPlay();
+  if(play&&accessBlocked){requestedPlay=false;update();return;}
   requestedPlay=play;
   if(play&&(player.getPlayerError()!=null||recoveryFailed)){retryCurrent();return;}
   if(play)player.play();else player.pause();
@@ -460,7 +475,9 @@ public class PlaybackService extends Service {
     update();
    }
    @Override public void onLoadError(EventTime time,LoadEventInfo event,MediaLoadData data,java.io.IOException error,boolean canceled){
-    diagnostic("LOAD_ERROR track="+data.trackType+" http="+PlaybackRecovery.status(error)+" error_type="+error.getClass().getSimpleName()+" canceled="+canceled+" load_ms="+event.loadDurationMs+expiry(activePlay));
+    int code=PlaybackRecovery.status(error);
+    diagnostic("LOAD_ERROR track="+data.trackType+" http="+code+" error_type="+error.getClass().getSimpleName()+" canceled="+canceled+" load_ms="+event.loadDurationMs+" request_expiry_s="+PlaybackRecovery.requestExpiryRemaining(error)+" byte_position="+event.dataSpec.position+" byte_length="+event.dataSpec.length+" bytes_loaded="+event.bytesLoaded+" media_start_ms="+data.mediaStartTimeMs+" media_end_ms="+data.mediaEndTimeMs+expiry(activePlay));
+    if(PlaybackRecovery.accessDenied(error))diagnostic("ACCESS_REFUSAL_OBSERVED http="+code+" request_expiry_s="+PlaybackRecovery.requestExpiryRemaining(error)+" buffered_playback_unchanged=true");
     android.util.Log.w("TubeBuffer","load track="+data.trackType+" "+error.getClass().getSimpleName()
         +" http="+PlaybackRecovery.status(error)+" at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms canceled="+canceled);
    }
@@ -487,6 +504,8 @@ public class PlaybackService extends Service {
    @Override public void onPlayerError(PlaybackException error){
     diagnostic("PLAYER_ERROR code="+error.errorCode+" http="+PlaybackRecovery.status(error)+" segmented="+segmentedActive+expiry(activePlay));
     android.util.Log.w("TubeRecovery","player error="+error.errorCode+" http="+PlaybackRecovery.status(error)+" segmented="+segmentedActive);
+    if(PlaybackRecovery.accessDenied(error)){blockAccess(error,"refused");return;}
+    if(PlaybackAccessPolicy.oneExpiryRenewalUsed(PlaybackRecovery.status(error),recoveryAttempts)){blockAccess(error,"expiry_renewal_used");return;}
     if(activePlay!=null&&PlaybackRecovery.status(error)==0&&PlaybackRecovery.transport(error)&&PlayerBytes.useLegacyAfterFailure()){
      diagnostic("TRANSPORT_FALLBACK legacy_http");
      Intent failed=activePlay;long at=player.getCurrentPosition();

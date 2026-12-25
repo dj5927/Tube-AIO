@@ -3348,6 +3348,17 @@ public class MainActivity extends Activity {
   });
  }
  private void retryPlayback(){
+  if(PlaybackService.accessDenied()){
+   PlaybackBookmark point=PlaybackService.active();
+   String id=shortVideoKey(point==null?currentUrl:point.url());
+   if(id==null||!id.matches("[A-Za-z0-9_-]{11}")){Toast.makeText(this,UiText.t(R.string.access_refused),Toast.LENGTH_LONG).show();return;}
+   long seconds=point==null?0:Math.max(0,point.position()/1000);
+   new AlertDialog.Builder(this).setTitle(UiText.t(R.string.access_refused_title)).setMessage(UiText.t(R.string.access_refused))
+    .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_open_in_external_app_or_browser),(d,w)->{
+     try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id+"&t="+seconds)));}
+     catch(ActivityNotFoundException e){Toast.makeText(this,UiText.t(R.string.ui_no_app_available_to_open_video_link),Toast.LENGTH_SHORT).show();}
+    }).show();return;
+  }
   if(PlaybackService.active()!=null){PlaybackService.retry();return;}
   PlaybackBookmark point=restoring!=null?restoring:PlaybackBookmark.read(this);
   if(point!=null)restore(point);
@@ -3359,7 +3370,9 @@ public class MainActivity extends Activity {
   StreamInfo fresh=PlaybackService.activeInfo(active);
   if(fresh!=null&&fresh!=current){current=fresh;syncAudioOptions();}
   var error=PlaybackService.player.getPlayerError();
-  if(PlaybackService.recovering()){
+  if(PlaybackService.accessDenied()){
+   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.access_refused));
+  }else if(PlaybackService.recovering()){
    recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.ui_reconnecting));
   }else if(PlaybackService.recoveryExhausted()||error!=null&&!PlaybackRecovery.transport(error)){
    recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.ui_connection_lost_press_play_to_reconnect));

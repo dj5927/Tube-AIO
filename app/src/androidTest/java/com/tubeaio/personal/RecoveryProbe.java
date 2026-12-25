@@ -12,8 +12,8 @@ import java.util.Collections;
 /** Emulator-only integration probe. No test hook in the production APK. */
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
- private boolean music,screenOff;
- @Override public void onCreate(Bundle args){super.onCreate(args);music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));start();}
+ private boolean music,screenOff,denied;
+ @Override public void onCreate(Bundle args){super.onCreate(args);music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));denied="true".equals(args.getString("denied"));start();}
  private void check(boolean value,String message){if(!value)throw new AssertionError(message);}
  private boolean await(java.util.function.BooleanSupplier condition,long timeout){
   long end=SystemClock.elapsedRealtime()+timeout;
@@ -41,7 +41,7 @@ public final class RecoveryProbe extends Instrumentation {
     var player=PlaybackService.player;position[0]=player.getCurrentPosition();
     var source=new ProgressiveMediaSource.Factory(()->new BaseDataSource(true){
      @Override public long open(DataSpec spec)throws java.io.IOException{
-      throw new HttpDataSource.InvalidResponseCodeException(403,"QA simulated expiry",null,Collections.emptyMap(),spec,new byte[0]);
+      throw new HttpDataSource.InvalidResponseCodeException(denied?403:503,"QA simulated HTTP response",null,Collections.emptyMap(),spec,new byte[0]);
      }
      @Override public int read(byte[] b,int o,int l){return -1;}
      @Override public Uri getUri(){return null;}
@@ -49,11 +49,17 @@ public final class RecoveryProbe extends Instrumentation {
     }).setLoadErrorHandlingPolicy(new PlaybackRecovery.LoadPolicy()).createMediaSource(MediaItem.fromUri("https://example.invalid/qa-expired-stream"));
     player.setMediaSource(source);player.seekTo(position[0]);player.prepare();player.setPlayWhenReady(true);
    });
-   check(await(()->PlaybackService.recovering()||PlaybackService.player.getPlayerError()!=null,12000),"injected error detected");
+   check(await(()->PlaybackService.recovering()||PlaybackService.player.getPlayerError()!=null,15000),"injected error detected");
+   if(denied){
+    check(await(PlaybackService::accessDenied,5000),"access refused");
+    SystemClock.sleep(2500);
+    runOnMainSync(()->{PlaybackService.retry();check(PlaybackService.accessDenied()&&!PlaybackService.recovering()&&!PlaybackService.wantsPlay(),"no retry after refusal");});
+    result.putString("stream","PASS: synthetic HTTP 403 with unknown expiry, no automatic or repeated direct request");finish(Activity.RESULT_OK,result);return;
+   }
    check(await(()->PlaybackService.player!=null&&PlaybackService.player.isPlaying()&&PlaybackService.player.getCurrentPosition()>=position[0],60000),"background recovery and resume");
    final long[] resumed={0};
    runOnMainSync(()->resumed[0]=PlaybackService.player.getCurrentPosition());
-   result.putString("stream","\nPASS: Activity destroyed, music="+music+", screenOff="+screenOff+", synthetic HTTP 403, real stream refresh and continued playback; position "+position[0]+" -> "+resumed[0]+" ms\n");
+   result.putString("stream","\nPASS: Activity destroyed, music="+music+", screenOff="+screenOff+", synthetic HTTP 503, real stream refresh and continued playback; position "+position[0]+" -> "+resumed[0]+" ms\n");
    finish(Activity.RESULT_OK,result);
   }catch(Throwable failure){result.putString("stream","\nFAIL "+failure+"\n");finish(Activity.RESULT_CANCELED,result);}
  }

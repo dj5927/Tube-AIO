@@ -373,4 +373,6 @@
     <string name="diagnostics_detail">最近24小时，最多600条。时间和缓冲以毫秒计，链接有效期以秒计。不记录原始链接或视频标题。</string>
     <string name="diagnostics_empty">暂无播放诊断记录。</string>
     <string name="diagnostics_clear_confirm">清除播放诊断记录？</string>
+    <string name="access_refused_title">播放访问被拒绝</string>
+    <string name="access_refused">视频服务拒绝了播放请求。已停止自动重复请求。如有访问权限，可在原服务继续观看。</string>
 </resources>

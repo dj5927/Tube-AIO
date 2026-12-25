@@ -1,0 +1,5 @@
+Tube AIO 1.0.12 / code68
+APK bytes: 77842097
+SHA256: 822FA30F9413A0F4F043AB0745953E18A7018AAB95A8E3717B9D36DFE6F031DE
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+assembleDebug / assembleDebugAndroidTest / lintDebug / PlaybackAccessPolicySmoke / PlaybackDiagnosticsSmoke / PlaybackStabilitySmoke PASS. APK version and signer verified. Emulator package manager timed out; installation and instrumentation runtime results unverified. User explicitly requested release for device testing. HTTP access refusal separated from known expiry; refusal is not overcome. C archive used due prior R I/O error.

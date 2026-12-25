@@ -373,4 +373,6 @@
     <string name="diagnostics_detail">Last 24 hours, up to 600 events. Times and buffer are in milliseconds; URL expiry is in seconds. URLs and titles are not recorded.</string>
     <string name="diagnostics_empty">No playback events recorded yet.</string>
     <string name="diagnostics_clear_confirm">Clear playback diagnostics?</string>
+    <string name="access_refused_title">Playback access refused</string>
+    <string name="access_refused">The media service refused this request. The buffered portion has finished; repeated automatic requests are disabled. You can continue on the original site if access is available.</string>
 </resources>
