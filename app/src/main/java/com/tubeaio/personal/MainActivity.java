@@ -205,7 +205,7 @@ public class MainActivity extends Activity {
   searchBar=row();searchBar.setPadding(dp(12),0,dp(12),dp(3));
   query=new EditText(this);
   query.setSingleLine(true);query.setTextColor(ink);query.setHintTextColor(muted);query.setTextSize(15);
-  query.setHint(UiText.t(R.string.ui_search_youtube));query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+  query.setHint(UiText.t(R.string.ui_search_hint));query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
   query.setBackground(shape(panel,20));query.setPadding(dp(15),0,dp(15),0);
   searchBar.addView(query,new LinearLayout.LayoutParams(0,dp(42),1));button(searchBar,UiText.t(R.string.ui_go),this::submitSearch,false);
   query.setFocusable(false);query.setCursorVisible(false);query.setOnClickListener(v->openSearch());
@@ -1105,7 +1105,7 @@ public class MainActivity extends Activity {
   topics.removeAllViews();results.removeAllViews();scroll.scrollTo(0,0);
   refreshNav();
   if(tab==LIBRARY){library(false);return;}
-  query.setHint(tab==SHORTS?UiText.t(R.string.ui_search_shorts):tab==MUSIC?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_youtube));
+  query.setHint(tab==MUSIC?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_hint));
   String[] items=tab==SHORTS?new String[]{UiText.t(R.string.ui_recommended_shorts),UiText.t(R.string.ui_pets),UiText.t(R.string.ui_food),UiText.t(R.string.ui_gaming)}:tab==MUSIC?new String[]{UiText.t(R.string.ui_recommended_music),"K-POP",UiText.t(R.string.ui_jazz),UiText.t(R.string.ui_game_ost)}:new String[]{UiText.t(R.string.ui_all),UiText.t(R.string.ui_gaming),UiText.t(R.string.ui_music),UiText.t(R.string.ui_pets),UiText.t(R.string.ui_cooking),UiText.t(R.string.ui_science)};
   for(int i=0;i<items.length;i++){final String topic=items[i];final boolean first=i==0;button(topics,topic,()->{
    if(first){loadLanding(true);return;}
@@ -1744,7 +1744,7 @@ public class MainActivity extends Activity {
   browsingHype=true;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();query.setText("");
   startFeed(UiText.t(R.string.ui_official_hype_ranking));topics.removeAllViews();
   bindRefresh(()->openHype(true));
-  query.setHint(UiText.t(R.string.ui_search_youtube));refreshNav();
+  query.setHint(UiText.t(R.string.ui_search_hint));refreshNav();
   var future=exploreCache().hype(locale,refresh);var saved=exploreCache().savedHype();
   if(future.isDone()){finishHype(future.getNow(null),saved,locale);return;}
   if(saved!=null)renderHype(saved,0,locale);else landingPlaceholder(HOME);
@@ -1759,11 +1759,11 @@ public class MainActivity extends Activity {
   status.setText(UiText.t(R.string.ui_couldn_t_load_official_hype_rankings_for_this_region));
   LinearLayout actions=row();results.addView(actions);
   button(actions,UiText.t(R.string.ui_try_again),()->openHype(true),false);
-  button(actions,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
+  button(actions,UiText.t(R.string.ui_watch_on_source),()->openHypeOfficial(locale),false);
  }
  private void openHypeOfficial(Locale locale){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(HypeChart.official(locale))));}
-  catch(ActivityNotFoundException e){Toast.makeText(this,UiText.t(R.string.ui_no_app_available_to_open_youtube),Toast.LENGTH_SHORT).show();}
+  catch(ActivityNotFoundException e){Toast.makeText(this,UiText.t(R.string.ui_no_app_available_to_open_page),Toast.LENGTH_SHORT).show();}
  }
  private void renderHype(HypeChart.Listing listing,int page,Locale locale){
   List<HypeChart.Row> chart=listing.rows;
@@ -1777,7 +1777,7 @@ public class MainActivity extends Activity {
    if(i==page){b.setTextColor(accent);b.setSelected(true);}
   }
   LinearLayout toolbar=row();toolbar.setPadding(dp(8),0,dp(8),dp(5));results.addView(toolbar);
-  button(toolbar,UiText.t(R.string.ui_watch_on_youtube),()->openHypeOfficial(locale),false);
+  button(toolbar,UiText.t(R.string.ui_watch_on_source),()->openHypeOfficial(locale),false);
   for(HypeChart.Row entry:chart){
    if(entry.rank<=page*25||entry.rank>(page+1)*25)continue;
    addCard(results,entry.rank+UiText.t(R.string.ui_text)+entry.title,entry.channel,entry.art(),entry.duration,false,false,
@@ -1977,7 +1977,7 @@ public class MainActivity extends Activity {
   long ticket=++request;
   browsingHype=false;browsingFollows=false;browsingLive=false;channelOpen=false;tab=HOME;hideKeyboard();
   startFeed(term);topics.removeAllViews();refreshNav();
-  query.setHint(UiText.t(R.string.ui_search_youtube));query.setText(term);
+  query.setHint(UiText.t(R.string.ui_search_hint));query.setText(term);
   bindRefresh(()->openBrowse(term,true));
   if(refresh)exploreCache().retryBrowse(key);
   var future=exploreCache().browse(key,term);List<InfoItem> saved=exploreCache().savedBrowse(key);
@@ -2025,7 +2025,7 @@ public class MainActivity extends Activity {
   if(searchOverlay!=null){searchOverlay.focus();return;}if(isInPictureInPictureMode())return;
   boolean shorts=watching&&shortPlayback||tab==SHORTS;
   boolean music=!shorts&&(watching?musicContext:tab==MUSIC);
-  String hint=shorts?UiText.t(R.string.ui_search_shorts):music?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_youtube);
+  String hint=music?UiText.t(R.string.ui_search_music):UiText.t(R.string.ui_search_hint);
   String initial=watching?"":query.getText().toString();
   boolean inline=!watching&&searchBar.getVisibility()==View.VISIBLE;
   searchOverlay=new SearchOverlay(this,initial,hint,term->{
@@ -2935,7 +2935,7 @@ public class MainActivity extends Activity {
  }
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume,long initialPosition){
   Uri u=Uri.parse(url);String host=u.getHost();
-  if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_youtube_link));return;}
+  if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_video_link));return;}
   closeComments(false);resetInlineDetails();clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
   if(commentCountJob!=null)commentCountJob.cancel(true);
   likePill.setText("?");likePill.setContentDescription(UiText.t(R.string.ui_loading_likes));
@@ -3026,7 +3026,7 @@ public class MainActivity extends Activity {
     String id=shortVideoKey(url);
     if(id.matches("[A-Za-z0-9_-]{11}")){
      if(shortPlayback)showShortFailure(id,()->open(url,audio,reel,at,historyOpen,knownKind));
-     else button(r,UiText.t(R.string.ui_watch_in_youtube_player),()->openOfficialPlayer(id),false);
+     else button(r,UiText.t(R.string.ui_watch_in_official_player),()->openOfficialPlayer(id),false);
     }
    }});}
   });
@@ -3075,7 +3075,7 @@ public class MainActivity extends Activity {
  private void showShortFailure(String id,Runnable retry){
   LinearLayout box=column();box.setGravity(Gravity.CENTER);box.setPadding(dp(12),dp(10),dp(12),dp(10));
   box.setBackground(shape(0xe8202020,16));
-  button(box,UiText.t(R.string.ui_watch_in_youtube_player),()->openOfficialPlayer(id),false);
+  button(box,UiText.t(R.string.ui_watch_in_official_player),()->openOfficialPlayer(id),false);
   button(box,UiText.t(R.string.ui_try_again),retry,false);
   shortFailure=box;
   fullOverlay.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));

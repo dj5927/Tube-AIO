@@ -34,16 +34,15 @@ final class NavIcon extends Drawable {
     path.lineTo(14.5f,15);path.lineTo(9.5f,15);path.lineTo(9.5f,21);
     path.lineTo(4.6f,21);path.lineTo(4.6f,10.5f);path.close();c.drawPath(path,p);break;
    case 1:
-    path.moveTo(8.6f,10.8f);path.lineTo(6.2f,9.5f);path.quadTo(3.9f,8.2f,6.2f,6.5f);
-    path.lineTo(14.5f,2.6f);path.quadTo(16.6f,1.5f,17.9f,3.3f);path.lineTo(19.3f,5.9f);
-    path.quadTo(20.4f,8f,18.4f,9.2f);path.lineTo(15.3f,11.1f);
-    path.lineTo(17.8f,12.5f);path.quadTo(20.1f,14.3f,17.9f,16.1f);path.lineTo(9.7f,20.8f);
-    path.quadTo(7.4f,22.1f,6.2f,19.9f);path.lineTo(4.9f,17.6f);path.quadTo(3.5f,15,5.8f,13.5f);
-    path.lineTo(8.6f,10.8f);c.drawPath(path,p);
-    path.reset();path.moveTo(10.1f,9.6f);path.lineTo(15.1f,12);path.lineTo(10.1f,14.6f);path.close();p.setStyle(Paint.Style.FILL);c.drawPath(path,p);break;
+    c.drawRoundRect(4,3,16.5f,21,2.8f,2.8f,p);
+    path.moveTo(19.6f,6);path.lineTo(19.6f,17.7f);path.quadTo(19.6f,21,17.4f,21);c.drawPath(path,p);
+    path.reset();path.moveTo(8.5f,8.8f);path.lineTo(13.5f,12);path.lineTo(8.5f,15.2f);path.close();p.setStyle(Paint.Style.FILL);c.drawPath(path,p);break;
    case 2:
-    c.drawCircle(12,12,9,p);c.drawCircle(12,12,6,p);
-    path.moveTo(11,9.2f);path.lineTo(15,12);path.lineTo(11,14.8f);path.close();p.setStyle(Paint.Style.FILL);c.drawPath(path,p);break;
+    c.drawArc(3.5f,3,20.5f,20,-180,180,false,p);
+    c.drawLine(3.5f,11.5f,3.5f,16,p);c.drawLine(20.5f,11.5f,20.5f,16,p);
+    c.drawRoundRect(3.5f,12,7.8f,20.5f,1.8f,1.8f,p);
+    c.drawRoundRect(16.2f,12,20.5f,20.5f,1.8f,1.8f,p);
+    c.drawLine(10.1f,13.5f,10.1f,16.5f,p);c.drawLine(12,11.5f,12,18.5f,p);c.drawLine(13.9f,13.5f,13.9f,16.5f,p);break;
    case TRASH:
     c.drawLine(4,6,20,6,p);
     path.moveTo(9,6);path.lineTo(9,4);path.lineTo(15,4);path.lineTo(15,6);

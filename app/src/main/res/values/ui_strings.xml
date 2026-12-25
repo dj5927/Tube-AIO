@@ -122,7 +122,7 @@
     <string name="ui_dubbed" formatted="false">" · Dubbed"</string>
     <string name="ui_enable_allow_from_this_source_for_tube_aio_return_to_the_app_and" formatted="false">"Enable Allow from this source for Tube AIO, return to the app and tap Install downloaded update again."</string>
     <string name="ui_enter_a_fine_grained_token_starting_with_github_pat" formatted="false">"Enter a fine-grained token starting with github_pat_."</string>
-    <string name="ui_enter_a_youtube_link" formatted="false">"Enter a YouTube link."</string>
+    <string name="ui_enter_a_video_link" formatted="false">"Enter a video link."</string>
     <string name="ui_exit_fullscreen" formatted="false">"Exit fullscreen"</string>
     <string name="ui_expand" formatted="false">" expand"</string>
     <string name="ui_explore" formatted="false">"Explore"</string>
@@ -204,8 +204,8 @@
     <string name="ui_next" formatted="false">"Next"</string>
     <string name="ui_next_short" formatted="false">"Next Short"</string>
     <string name="ui_next_video" formatted="false">"Next video"</string>
-    <string name="ui_no_app_available_to_open_the_youtube_link" formatted="false">"No app available to open the YouTube link."</string>
-    <string name="ui_no_app_available_to_open_youtube" formatted="false">"No app available to open YouTube."</string>
+    <string name="ui_no_app_available_to_open_video_link" formatted="false">"No app available to open the video link."</string>
+    <string name="ui_no_app_available_to_open_page" formatted="false">"No app available to open this page."</string>
     <string name="ui_no_comments_to_display" formatted="false">"No comments to display."</string>
     <string name="ui_no_comments_yet" formatted="false">"No comments yet"</string>
     <string name="ui_no_downloaded_files" formatted="false">"No downloaded files."</string>
@@ -237,7 +237,7 @@
     <string name="ui_open" formatted="false">"Open"</string>
     <string name="ui_open_a_video_s_channel_profile_and_tap_subscribe_to_see_new_video" formatted="false">"Open a video's channel profile and tap Subscribe to see new videos here."</string>
     <string name="ui_open_github_releases" formatted="false">"Open GitHub releases"</string>
-    <string name="ui_open_in_youtube_or_browser" formatted="false">"Open in YouTube or browser"</string>
+    <string name="ui_open_in_external_app_or_browser" formatted="false">"Open in external app or browser"</string>
     <string name="ui_original" formatted="false">" · Original"</string>
     <string name="ui_original_audio" formatted="false">"Original audio"</string>
     <string name="ui_other_audio" formatted="false">" · Other audio"</string>
@@ -290,8 +290,7 @@
     <string name="ui_search_live_streams" formatted="false">"Search live streams"</string>
     <string name="ui_search_music" formatted="false">"Search music"</string>
     <string name="ui_search_results" formatted="false">"Search results · "</string>
-    <string name="ui_search_shorts" formatted="false">"Search Shorts"</string>
-    <string name="ui_search_youtube" formatted="false">"Search YouTube"</string>
+    <string name="ui_search_hint" formatted="false">"Search"</string>
     <string name="ui_searching" formatted="false">"’ Searching…"</string>
     <string name="ui_set_the_update_access_token_again" formatted="false">"Set the update access token again."</string>
     <string name="ui_settings" formatted="false">"Settings"</string>
@@ -353,12 +352,12 @@
     <string name="ui_views_n" formatted="false">" views\n"</string>
     <string name="ui_watch_history" formatted="false">"Watch history"</string>
     <string name="ui_watch_history_cleared" formatted="false">"Watch history cleared."</string>
-    <string name="ui_watch_in_youtube_player" formatted="false">"Watch in YouTube player"</string>
-    <string name="ui_watch_on_youtube" formatted="false">"Watch on YouTube"</string>
+    <string name="ui_watch_in_official_player" formatted="false">"Watch in official player"</string>
+    <string name="ui_watch_on_source" formatted="false">"Watch on original site"</string>
     <string name="ui_when_a_short_ends" formatted="false">"When a Short ends"</string>
     <string name="ui_years_ago" formatted="false">" years ago"</string>
     <string name="ui_you_can_save_once_the_video_is_ready" formatted="false">"You can save once the video is ready."</string>
     <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"You can save up to 50 subscriptions."</string>
-    <string name="ui_youtube_link" formatted="false">"YouTube link"</string>
-    <string name="ui_youtube_player" formatted="false">"YouTube player"</string>
+    <string name="ui_video_link" formatted="false">"Video link"</string>
+    <string name="ui_official_player" formatted="false">"Official player"</string>
 </resources>

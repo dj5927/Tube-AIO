@@ -122,7 +122,7 @@
     <string name="ui_dubbed" formatted="false">" · 配音"</string>
     <string name="ui_enable_allow_from_this_source_for_tube_aio_return_to_the_app_and" formatted="false">"为 Tube AIO 开启允许来自此来源，返回应用并再次点击安装已下载的更新。"</string>
     <string name="ui_enter_a_fine_grained_token_starting_with_github_pat" formatted="false">"请输入以 github_pat_ 开头的细粒度令牌。"</string>
-    <string name="ui_enter_a_youtube_link" formatted="false">"请输入 YouTube 链接。"</string>
+    <string name="ui_enter_a_video_link" formatted="false">"请输入视频链接。"</string>
     <string name="ui_exit_fullscreen" formatted="false">"退出全屏"</string>
     <string name="ui_expand" formatted="false">" 展开"</string>
     <string name="ui_explore" formatted="false">"探索"</string>
@@ -204,8 +204,8 @@
     <string name="ui_next" formatted="false">"下一个"</string>
     <string name="ui_next_short" formatted="false">"下一个 Shorts"</string>
     <string name="ui_next_video" formatted="false">"下一个视频"</string>
-    <string name="ui_no_app_available_to_open_the_youtube_link" formatted="false">"没有可打开 YouTube 链接的应用。"</string>
-    <string name="ui_no_app_available_to_open_youtube" formatted="false">"没有可打开 YouTube 的应用。"</string>
+    <string name="ui_no_app_available_to_open_video_link" formatted="false">"没有可打开视频链接的应用。"</string>
+    <string name="ui_no_app_available_to_open_page" formatted="false">"没有可打开此页面的应用。"</string>
     <string name="ui_no_comments_to_display" formatted="false">"没有可显示的评论。"</string>
     <string name="ui_no_comments_yet" formatted="false">"暂无评论"</string>
     <string name="ui_no_downloaded_files" formatted="false">"暂无下载文件。"</string>
@@ -237,7 +237,7 @@
     <string name="ui_open" formatted="false">"打开"</string>
     <string name="ui_open_a_video_s_channel_profile_and_tap_subscribe_to_see_new_video" formatted="false">"打开视频的频道主页并订阅，新视频将显示在这里。"</string>
     <string name="ui_open_github_releases" formatted="false">"打开 GitHub 版本"</string>
-    <string name="ui_open_in_youtube_or_browser" formatted="false">"在 YouTube 应用或浏览器中打开"</string>
+    <string name="ui_open_in_external_app_or_browser" formatted="false">"在外部应用或浏览器中打开"</string>
     <string name="ui_original" formatted="false">" · 原声"</string>
     <string name="ui_original_audio" formatted="false">"原声音轨"</string>
     <string name="ui_other_audio" formatted="false">" · 其他音轨"</string>
@@ -290,8 +290,7 @@
     <string name="ui_search_live_streams" formatted="false">"搜索直播"</string>
     <string name="ui_search_music" formatted="false">"搜索音乐"</string>
     <string name="ui_search_results" formatted="false">"搜索结果 · "</string>
-    <string name="ui_search_shorts" formatted="false">"搜索 Shorts"</string>
-    <string name="ui_search_youtube" formatted="false">"搜索 YouTube"</string>
+    <string name="ui_search_hint" formatted="false">"搜索"</string>
     <string name="ui_searching" formatted="false">"’ 正在搜索…"</string>
     <string name="ui_set_the_update_access_token_again" formatted="false">"请重新设置更新访问令牌。"</string>
     <string name="ui_settings" formatted="false">"设置"</string>
@@ -353,12 +352,12 @@
     <string name="ui_views_n" formatted="false">" 次\n"</string>
     <string name="ui_watch_history" formatted="false">"观看记录"</string>
     <string name="ui_watch_history_cleared" formatted="false">"已清除观看记录。"</string>
-    <string name="ui_watch_in_youtube_player" formatted="false">"在 YouTube 播放器中观看"</string>
-    <string name="ui_watch_on_youtube" formatted="false">"在 YouTube 上观看"</string>
+    <string name="ui_watch_in_official_player" formatted="false">"在官方播放器中观看"</string>
+    <string name="ui_watch_on_source" formatted="false">"在原网站观看"</string>
     <string name="ui_when_a_short_ends" formatted="false">"Shorts 播放结束时"</string>
     <string name="ui_years_ago" formatted="false">" 年前"</string>
     <string name="ui_you_can_save_once_the_video_is_ready" formatted="false">"视频准备好后即可保存。"</string>
     <string name="ui_you_can_save_up_to_50_subscriptions" formatted="false">"最多可保存 50 个订阅。"</string>
-    <string name="ui_youtube_link" formatted="false">"YouTube 链接"</string>
-    <string name="ui_youtube_player" formatted="false">"YouTube 播放器"</string>
+    <string name="ui_video_link" formatted="false">"视频链接"</string>
+    <string name="ui_official_player" formatted="false">"官方播放器"</string>
 </resources>

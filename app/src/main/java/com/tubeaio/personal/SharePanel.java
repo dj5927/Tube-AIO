@@ -25,7 +25,7 @@ final class SharePanel {
  static void show(Activity a,String url,String title,Runnable closed){
   Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
       .putExtra(Intent.EXTRA_TEXT,url).putExtra(Intent.EXTRA_SUBJECT,title);
-  send.setClipData(ClipData.newPlainText(UiText.t(R.string.ui_youtube_link),url));
+  send.setClipData(ClipData.newPlainText(UiText.t(R.string.ui_video_link),url));
   Dialog dialog=new Dialog(a);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
   body.setPadding(dp(a,14),dp(a,8),dp(a,14),dp(a,12));body.setBackground(PanelUi.round(a,SURFACE,24));
@@ -70,7 +70,7 @@ final class SharePanel {
    body.addView(divider,dp);
   }
   body.addView(option(a,NavIcon.COPY,UiText.t(R.string.ui_copy_link),url,()->{
-   a.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(UiText.t(R.string.ui_youtube_link),url));
+   a.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(UiText.t(R.string.ui_video_link),url));
    dialog.dismiss();
    if(Build.VERSION.SDK_INT<33)Toast.makeText(a,UiText.t(R.string.ui_link_copied),Toast.LENGTH_SHORT).show();
   }));

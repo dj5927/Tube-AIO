@@ -1,0 +1,5 @@
+Tube AIO 1.0.8 / code64
+APK bytes: 77814981
+SHA256: 01D74AD5BA0A3B077A998392EED49138FDA1D64C6E18A2233C08C232A9975FCE
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+assembleDebug / lintDebug / emulator update: PASS. Korean home hint verified. Shorts overlay UI automation did not reach idle; source checked. Physical device and playback regression not rerun. Original service links and legal attribution retained.
