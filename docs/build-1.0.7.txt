@@ -1,0 +1,6 @@
+Tube AIO 1.0.7 / versionCode 63
+APK bytes: 77815633
+SHA-256: DC7EB36BF075DA4DDF85BE8C99B865BCFE7AEB359B636C7696F5A5E46751284E
+Signer SHA-256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Recovery owned by foreground playback service, independent of Activity. Bounded refresh retries, original playback position, quality and audio selection, current play intent, cancellation on replacement/stop. Bounded partial wake lock during recovery. No change to existing Shorts background-pause policy.
+assembleDebug, assembleDebugAndroidTest, lintDebug and Android 16 upgrade PASS. RecoveryProbe injects synthetic HTTP 403 into the actual player with no production test hook. Long-form test Activity destroyed, background refresh and resumed 4282 -> 4301 ms; final build music mode Activity destroyed, screen off, 4813 -> 4821 ms. Real metadata refetch and playback confirmed. Actual multi-hour URL expiry, live-stream recovery, physical Fold7 and pause/skip race regression not directly tested.

@@ -102,14 +102,14 @@ public class MainActivity extends Activity {
  private final LruCache<String,String> titleCache=new LruCache<>(80);
  private float touchX,touchY,seekX,seekY,lastSeekX,lastSeekY;
  private boolean shortGesture,shortNavGesture,shortScrubGesture,panCommit,longCandidate,longGesture,longSettling; private ShortPan shortPan;
- private int shortDirection,recoveries;
- private long stalledAt,healthyAt,streamChange;
- private final PlaybackStability stallPolicy=new PlaybackStability();
- private Future<?> recoveryJob;
- private boolean reconnecting,recoveryFailed,resumed;
+ private int shortDirection;
+
+
+
+ private boolean recoveryNotice,resumed;
  private Runnable pendingPlayback;
  private PlaybackBookmark restoring;
- private static final int MAX_RECOVERIES=3;
+
  private long lastSeekTap,seekDownAt;
  private int lastSeekZone;
  private Integer orientationBeforeFull;
@@ -152,17 +152,11 @@ public class MainActivity extends Activity {
     var p=PlaybackService.player;
     shortProgress.update(p.getCurrentPosition(),p.getDuration(),changedPlayback&&p.isCurrentMediaItemSeekable()&&!PlaybackService.live);
    }
-   watchForStall();
+   syncRecoveryStatus();
    advanceEndedShort();
    extendPlayingShorts();
    if(changedPlayback){
     setIfChanged(now,PlaybackService.title);
-    var error=PlaybackService.player.getPlayerError();
-    if(!reconnecting&&error!=null&&(recoveryFailed||!PlaybackRecovery.transport(error)))
-     setIfChanged(watchStatus,UiText.t(R.string.ui_connection_lost_press_play_to_reconnect));
-    if(error==null&&PlaybackService.player.getPlaybackState()==Player.STATE_READY&&recoveryFailed){
-     recoveryFailed=false;watchStatus.setText("");
-    }
    }
   } else {
    mini.setVisibility(View.GONE);
@@ -612,7 +606,7 @@ public class MainActivity extends Activity {
   if(preloadJob!=null)preloadJob.cancel(false);
   PlayerBytes.cancel();changedPlayback=false;shortEndPending=false;swipeWhenMoreArrives=false;
   current=null;localizedTitle=null;audioTrackKey=null;shortQueue=null;shortIndex=-1;shortPlayback=false;clearLongQueue();
-  cancelRecovery();pendingPlayback=null;restoring=null;currentUrl=null;
+  pendingPlayback=null;restoring=null;currentUrl=null;
   PlaybackService.clearPlayback(this);
   stopService(new Intent(this,PlaybackService.class));
   if(wasWatching&&results.getChildCount()==0)selectTab(HOME);else displayWatch(false);
@@ -2863,7 +2857,7 @@ public class MainActivity extends Activity {
  }
  void mediaItemChanged(PlaybackBookmark point){
   if(isDestroyed()||isFinishing())return;
-  if(!resumed){cancelRecovery();return;}
+  if(!resumed){return;}
   boolean visible=watching;
   restore(point);
   if(!visible)displayWatch(false);
@@ -2951,7 +2945,7 @@ public class MainActivity extends Activity {
   if(!watching){returnRefresh=refreshAction!=null&&valid(refreshTicket);returnLanding=activeLanding(tab);}
   resetFeedPull();
   ++request;long openSeries=++series; if(playbackJob!=null)playbackJob.cancel(true);if(preloadJob!=null)preloadJob.cancel(false);
-  pendingPlayback=null;restoring=resume;cancelRecovery();qualityOverride=-1;
+  pendingPlayback=null;restoring=resume;qualityOverride=-1;
   boolean attached=resume!=null&&resume.matches(PlaybackService.active());
   StreamInfo attachedInfo=attached?PlaybackService.activeInfo(resume):null;
   if(resume==null)PlaybackService.clearPlayback(this);
@@ -3059,13 +3053,10 @@ public class MainActivity extends Activity {
   // A foreground return is not a request to refresh the user's feed.
   Runnable pending=pendingPlayback;pendingPlayback=null;
   if(pending!=null){pending.run();return;}
-  if(watching&&changedPlayback&&!reconnecting){
+  if(watching&&changedPlayback){
    var p=PlaybackService.player;
    if(p==null||p.getMediaItemCount()==0){restoreFromCheckpoint();}
-   else if(p.getPlayerError()!=null||p.getPlaybackState()==Player.STATE_IDLE){
-    recoveries=0;recoveryFailed=false;
-    reconnect(p,true,resumeWasPlaying||PlaybackService.wantsPlay());
-   }else if(resumeWasPlaying&&shortPlayback&&p.getPlaybackState()!=Player.STATE_ENDED)p.play();
+   else if(p.getPlayerError()==null&&resumeWasPlaying&&shortPlayback&&p.getPlaybackState()!=Player.STATE_ENDED)p.play();
    if(current!=null)warmNext(current,series);
   }
  }
@@ -3280,92 +3271,25 @@ public class MainActivity extends Activity {
     PlayerBytes.warmRange(getApplicationContext(),source.video(),video.getIndexStart(),video.getIndexEnd()-video.getIndexStart()+1,activeEpoch);
   });
  }
- private void cancelRecovery(){
-  if(recoveryJob!=null)recoveryJob.cancel(true);
-  recoveryJob=null;reconnecting=false;recoveryFailed=false;recoveries=0;stalledAt=healthyAt=0;stallPolicy.reset();
-  ++streamChange;
- }
  private void retryPlayback(){
-  var player=PlaybackService.player;
-  if(current==null||player==null){
-   PlaybackBookmark point=restoring!=null?restoring:PlaybackBookmark.read(this);
-   if(point!=null)restore(point);
-   return;
-  }
-  if(reconnecting)return;
-  recoveries=0;recoveryFailed=false;
-  if(!player.getPlayWhenReady())player.play();
-  reconnect(player,true);
+  if(PlaybackService.active()!=null){PlaybackService.retry();return;}
+  PlaybackBookmark point=restoring!=null?restoring:PlaybackBookmark.read(this);
+  if(point!=null)restore(point);
  }
- private void watchForStall(){
-  var p=PlaybackService.player;
-  if(!changedPlayback||current==null||p==null||reconnecting)return;
+ private void syncRecoveryStatus(){
+  if(!changedPlayback||current==null||PlaybackService.player==null)return;
   PlaybackBookmark active=PlaybackService.active();
-  if(active==null||!active.url().equals(PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext)))return;
-  long now=SystemClock.elapsedRealtime();
-  if(p.isPlaying()){
-   if(healthyAt==0)healthyAt=now;
-   if(now-healthyAt>=20000)recoveries=0;
-  }else healthyAt=0;
-  boolean wanted=p.getPlayerError()==null?p.getPlayWhenReady():PlaybackService.wantsPlay();
-  var error=p.getPlayerError();
-  if(recoveries>=MAX_RECOVERIES){
-   if(error!=null||p.getPlaybackState()==Player.STATE_BUFFERING){
-    if(!recoveryFailed)watchStatus.setText(UiText.t(R.string.ui_couldn_t_reconnect_press_play_to_retry));
-    recoveryFailed=true;
-   }
-   stalledAt=0;stallPolicy.reset();return;
+  if(active==null||!Objects.equals(active.url(),PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext)))return;
+  StreamInfo fresh=PlaybackService.activeInfo(active);
+  if(fresh!=null&&fresh!=current){current=fresh;syncAudioOptions();}
+  var error=PlaybackService.player.getPlayerError();
+  if(PlaybackService.recovering()){
+   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.ui_reconnecting));
+  }else if(PlaybackService.recoveryExhausted()||error!=null&&!PlaybackRecovery.transport(error)){
+   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.ui_connection_lost_press_play_to_reconnect));
+  }else if(recoveryNotice&&error==null&&PlaybackService.player.getPlaybackState()==Player.STATE_READY){
+   recoveryNotice=false;watchStatus.setText("");
   }
-  if(!wanted){stalledAt=0;stallPolicy.reset();return;}
-  if(error!=null&&!PlaybackRecovery.transport(error)){stalledAt=0;stallPolicy.reset();return;}
-  if(error==null&&p.getPlaybackState()!=Player.STATE_BUFFERING){stalledAt=0;stallPolicy.reset();return;}
-  if(error==null){
-   stalledAt=0;
-   if(stallPolicy.stalled(now,p.getCurrentPosition(),p.getBufferedPosition()))reconnect(p,false);
-   return;
-  }
-  stallPolicy.reset();
-  if(stalledAt==0)stalledAt=now;
-  long backoff=PlaybackRecovery.status(error)==429?8000:500L<<recoveries;
-  if(now-stalledAt>=backoff)reconnect(p,false);
- }
- private void reconnect(Player player,boolean manual){
-  reconnect(player,manual,null);
- }
- private void reconnect(Player player,boolean manual,Boolean resumeOverride){
-  if(currentUrl==null||current==null||reconnecting)return;
-  recoveries++;reconnecting=true;recoveryFailed=false;stalledAt=healthyAt=0;stallPolicy.reset();
-  final long ticket=series,change=streamChange;
-  final String url=currentUrl;
-  final long originalBuffer=player.getBufferedPosition(),originalPosition=player.getCurrentPosition();
-  if(watching)watchStatus.setText(UiText.t(R.string.ui_reconnecting));
-  android.util.Log.d("TubeRecovery","refresh attempt="+recoveries+" http="+PlaybackRecovery.status(player.getPlayerError()));
-  PlayerBytes.cancel();
-  recoveryJob=playbackIO.submit(()->{
-   try{
-    StreamInfo fresh=streamWarmup.refresh(url);
-    ui.post(()->{
-     if(!validPlayback(ticket)||streamChange!=change)return;
-     reconnecting=false;
-     if(PlaybackService.player!=player)return;
-     if(!manual&&player.getPlayerError()==null&&player.getPlaybackState()!=Player.STATE_BUFFERING){
-      watchStatus.setText("");return;
-     }
-     if(!manual&&player.getPlayerError()==null&&
-        (player.getBufferedPosition()>originalBuffer+500||Math.abs(player.getCurrentPosition()-originalPosition)>1000)){
-      recoveries=Math.max(0,recoveries-1);watchStatus.setText("");return;
-     }
-     boolean resume=resumeOverride!=null?resumeOverride:player.getPlayerError()==null?player.getPlayWhenReady():PlaybackService.wantsPlay();
-     current=fresh;
-     startAt(Math.max(0,player.getCurrentPosition()),resume);
-    });
-   }catch(Exception failure){
-    ui.post(()->{if(validPlayback(ticket)&&streamChange==change){
-     reconnecting=false;recoveryFailed=manual||recoveries>=MAX_RECOVERIES;
-     if(recoveryFailed)watchStatus.setText(UiText.t(R.string.ui_couldn_t_reconnect_press_play_to_retry));
-    }});
-   }
-  });
  }
  private boolean bindShortPreview(int direction,ImageView picture,TextView title){
   if(shortQueue==null||shortIndex+direction<0||shortIndex+direction>=shortQueue.size())return false;
@@ -3667,10 +3591,7 @@ public class MainActivity extends Activity {
    if(!resumed&&!PlaybackService.available()){
     long ticket=series;pendingPlayback=()->{if(validPlayback(ticket))startAt(pos,allowed);};return;
    }
-   if(reconnecting){
-    if(recoveryJob!=null)recoveryJob.cancel(true);reconnecting=false;
-   }
-   ++streamChange;
+   recoveryNotice=false;
    String publicUrl=PlaybackBookmark.publicUrl(currentUrl,shortPlayback,musicContext);
    String owner=localizedCreator!=null?localizedCreator:current.getUploaderName();
    var source=PlaybackSelection.choose(current,musicContext,playingMusic,audioTrackKey,playbackQuality(),shortPlayback);
@@ -3696,7 +3617,7 @@ public class MainActivity extends Activity {
   if(source==null&&playingMusic){watchStatus.setText(UiText.t(R.string.ui_couldn_t_find_an_audio_stream_for_this_video));return;}
   if(source==null){watchStatus.setText(UiText.t(R.string.ui_no_playable_video_found));return;}
   PlaybackService.play(this,bookmark(publicUrl,pos),current,displayTitle(current),source.video(),source.audio(),
-      source.height(),pos,musicContext,source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),allowed,shortPlayback&&shortRepeat);
+      source.height(),pos,musicContext,source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),allowed,shortPlayback&&shortRepeat,playbackQuality());
   changedPlayback=true;offerMediaNavigation();
   watchStatus.setText(playingMusic?(available.isEmpty()?UiText.t(R.string.ui_this_track_plays_as_audio_only):UiText.t(R.string.ui_audio_only_playback)):
       (source.adaptive()&&!source.ladder()?UiText.t(R.string.ui_adaptive_switching_is_unavailable_playing_at_a_stable_quality):""));
@@ -3941,5 +3862,5 @@ public class MainActivity extends Activity {
   VideoLink link=VideoLink.parse(m.group());
   if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);cancelRecovery();ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
 }
