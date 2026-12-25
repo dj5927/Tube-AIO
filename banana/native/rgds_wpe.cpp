@@ -107,8 +107,19 @@ int selftest(){
     if(!createView(p)){std::fprintf(stderr,"headless view creation failed\n");return 2;}
     webkit_web_view_load_html(p.view,"<!doctype html><html><body style='background:#ff4157'>Tube AIO SHM self-test</body></html>","http://127.0.0.1/");
     auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(35);
-    while(std::chrono::steady_clock::now()<deadline){pump();present(p);if(p.failed)return 3;if(p.frames){std::printf("TUBE_RGDS_HEADLESS_FRAME_OK %u %dx%d\n",p.frames,p.w,p.h);return 0;}std::this_thread::sleep_for(std::chrono::milliseconds(10));}
-    std::fprintf(stderr,"no WPE SHM frame\n");return 4;
+    while(std::chrono::steady_clock::now()<deadline){
+        pump();present(p);if(p.failed)return 3;
+        if(p.frames){
+            const auto pink=std::count_if(p.pixels.begin(),p.pixels.end(),[](uint32_t px){
+                return ((px>>16)&255)>240 && ((px>>8)&255)>=55 && ((px>>8)&255)<=80 && (px&255)>=70 && (px&255)<=100;
+            });
+            if(static_cast<size_t>(pink)>p.pixels.size()/2){
+                std::printf("TUBE_RGDS_HEADLESS_FRAME_OK %u %dx%d pink=%zu\n",p.frames,p.w,p.h,static_cast<size_t>(pink));return 0;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::fprintf(stderr,"no matching WPE SHM HTML frame; frames=%u\n",p.frames);return 4;
 }
 }
 int main(int argc,char** argv){
@@ -116,6 +127,9 @@ int main(int argc,char** argv){
     // Deliberately refuse an in-game window launch: lower ownership requires a
     // future BananaUI lease/compositor adapter, not a second DRM master.
     if(!test&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone or --self-test\n");return 2;}
+    if(!test && std::getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS")){
+        std::fprintf(stderr,"Refusing standalone browsing with WebKit sandbox override\n");return 2;
+    }
     wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
     if(test)return selftest();
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");

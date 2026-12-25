@@ -8,29 +8,23 @@ permissions:
 jobs:
   native:
     runs-on: ubuntu-24.04-arm
-    container: debian:trixie-slim
     timeout-minutes: 25
     steps:
-      - name: Install build prerequisites
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git file build-essential pkg-config python3 libsdl2-dev libwpewebkit-2.0-dev libwpebackend-fdo-1.0-dev libwayland-dev gstreamer1.0-plugins-base
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Test policy and native mixer
+      - name: ARM64 compile and policy tests (Debian trixie)
+        run: docker build --file banana/ci/Dockerfile --tag tube-rgds-qa:local .
+      - name: Headless synthetic frame in isolated offline container
+        # The hosted container cannot create WebKit's nested bubblewrap namespace.
+        # Only the compiled --self-test running fixed local HTML uses this flag.
+        # No network, secrets, host mounts, device access, writable root or caps.
         run: |
-          PYTHONPATH=banana python3 -m unittest discover -s banana/tests -v
-          g++ -std=c++17 -Wall -Wextra -Werror banana/tests/audio_mix_test.cpp -o /tmp/tube-mix-test
-          /tmp/tube-mix-test
-      - name: Compile ARM64 RG DS WPE host
-        run: |
-          make -C banana/native
-          file banana/native/tube-rgds-wpe
-          readelf -h banana/native/tube-rgds-wpe | grep AArch64
-          ldd banana/native/tube-rgds-wpe
-      - name: Headless local HTML frame smoke (no online media)
-        run: |
-          useradd --create-home tubeqa
-          chmod a+x banana/native/tube-rgds-wpe
-          su -s /bin/sh tubeqa -c "$PWD/banana/native/tube-rgds-wpe --self-test"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 256 --shm-size 256m \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=256m \
+            --tmpfs /home/tubeqa:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=128m \
+            --env HOME=/home/tubeqa --env XDG_RUNTIME_DIR=/tmp/tubeqa-runtime \
+            --env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+            --env LIBGL_ALWAYS_SOFTWARE=1 --env WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            tube-rgds-qa:local sh -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"; exec /work/banana/native/tube-rgds-wpe --self-test'
