@@ -36,3 +36,9 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 `rgds/rgds-sandbox-support-review.patch`는 정확한 RGDS 기준 커밋에 적용 가능한 별도 제안이다. 실제 Buildroot 선택 결과 170 → 175개, 추가 `bubblewrap`, `host-gperf`, `libcap`, `libcap-ng`, `xdg-dbus-proxy`, 삭제 0개. `setpriv` 활성화 및 실제 `printvars`에서 `-Drequire_userns=true -Dsupport_setuid=false`, `/usr/bin/bwrap` mode 0755 확인. 기존 firmware branch/OTA에는 적용하지 않았다. 커널 빌드·보안 검토·실제 비root 앱 권한 및 실행 검증 후에만 채택한다. 커널 user namespaces 활성화 자체의 공격 표면도 따로 검토한다. 런타임 WPE는 여전히 SD 전용 후보이다.
 
 런타임 qualification 51718625584는 Buildroot의 zlib.net `zlib-1.3.2.tar.xz` URL에서 HTTP 404로 중단되었다. 유지보수자 [정식 v1.3.2 릴리스 자산](https://github.com/madler/zlib/releases/expanded_assets/v1.3.2)의 SHA256이 Buildroot 고정값 `d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3`과 일치함을 확인했다. 해당 자산만 선취득하며 파일을 해시 검증한 뒤 기존 Buildroot 검증을 그대로 재실행한다. 의존성 버전, 해시, 소스 계획은 바꾸지 않았다.
+
+### 공식 영상 재생 실기 smoke gate
+
+- Google [IFrame 이벤트](https://developers.google.com/youtube/iframe_api_reference#onError)와 [앱 식별 요구사항](https://developers.google.com/youtube/terms/required-minimum-functionality)에 맞춰 준비/재생/버퍼링/오류(153 식별, 5 HTML5 재생, 101/150 외부 재생 제한 등)를 각각 표기하고 숫자 이벤트만 로그에 남긴다. 준비 완료는 실제 재생 성공이 아니다. 실제 localhost origin 및 표준 referrer 정책을 유지하며 다른 사이트인 것처럼 위장하지 않는다.
+- 하단 640×480에서 플레이어 영역 최소 200×200, 별도 상태 줄, 앱 컨트롤과 겹치지 않도록 한다. 모의 이벤트 테스트는 온라인 영상 없이 실행한다.
+- 실제 RG DS WPE 런타임/샌드박스 활성 후 1) 무음 자체 제작 로컬 영상의 움직이는 프레임/시간 진행, 2) 소유자가 재생 테스트를 허락한 일반 테스트 영상의 공식 iframe 직접 재생, 3) 준비 및 실제 PLAYING 이벤트, 프레임 변화, 시간 진행, 오류 코드, 4) 하단 단독 및 독립 상단 모드 각각 실측. 오류 153이면 공식 문서에 따른 앱 식별 절차 검토. 로컬 영상 성공과 온라인 성공은 별도 기록한다. 테스트 전 실제 소유 영상 재생/코덱/하드웨어 증명 없음.

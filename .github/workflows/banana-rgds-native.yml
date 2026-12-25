@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Offline official player event contract
+        run: node banana/tests/player_diagnostics_test.cjs
       - name: ARM64 compile and policy tests (Debian trixie)
         run: docker build --file banana/ci/Dockerfile --tag tube-rgds-qa:local .
       - name: Headless synthetic frame in isolated offline container

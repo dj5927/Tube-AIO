@@ -21,6 +21,14 @@ try:
         page.get_by_role('button',name='게임 중 · 단일 화면',exact=True).click();expect(page.locator('.upper iframe')).to_have_count(0)
         page.get_by_role('button',name='▶ 유튜브 열기').click();expect(page.locator('.lower .player')).to_have_count(1)
         page.locator('#video-url').fill('AbcdefG1234');page.get_by_role('button',name='재생',exact=True).click();expect(page.locator('.lower iframe')).to_have_count(1);expect(page.locator('.upper iframe')).to_have_count(0)
+        lower=browser.new_page(viewport={'width':640,'height':480})
+        lower.route('**/*', lambda route:route.continue_() if route.request.url.startswith(base+'/') else route.abort())
+        lower.goto(base+'/?panel=lower');expect(lower.locator('.lower iframe')).to_have_count(1)
+        dims=lower.locator('.lower iframe').bounding_box()
+        assert dims and dims['width']>=200 and dims['height']>=200, dims
+        # Dedicated lower screen test: official player is never covered by an app overlay.
+        assert lower.locator('.lower iframe').evaluate("(el)=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el}")
+        lower.close()
         for mode in ('게임만','유튜브만','둘 다'):
             page.get_by_role('button',name=mode,exact=True).click();expect(page.get_by_role('button',name=mode,exact=True)).to_have_class('active')
         # Make a non-playing visual for the review, without loading a real video.

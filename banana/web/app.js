@@ -1,10 +1,45 @@
 'use strict';
 const panel = new URLSearchParams(location.search).get('panel') || 'preview';
 const root = document.getElementById('app');
-let state, lastLayout='', userError='', playerKey='', apiPlayer=null, apiReady=false, apiLoading=false, frameGeneration=0, lastVideoGain=-1;
-function disposePlayer(){frameGeneration++;apiReady=false;lastVideoGain=-1;if(apiPlayer){try{apiPlayer.destroy();}catch{}apiPlayer=null;}}
+let state, lastLayout='', userError='', playerKey='', apiPlayer=null, apiReady=false, apiLoading=false, frameGeneration=0, lastVideoGain=-1, playerTimeout=null, playerStatus='';
+const playerErrors={2:'영상 주소 또는 재생 매개변수가 올바르지 않습니다.',5:'HTML5 영상 재생 오류입니다. 코덱과 네트워크를 확인하세요.',100:'삭제되었거나 비공개인 영상입니다.',101:'영상 소유자가 외부 재생을 허용하지 않습니다.',150:'영상 소유자가 외부 재생을 허용하지 않습니다.',153:'공식 플레이어가 앱 식별 정보를 확인하지 못했습니다.'};
+const playerStates={[-1]:'대기 중',0:'재생 완료',1:'재생 중',2:'일시 정지',3:'버퍼링 중',5:'재생 준비'};
+function clearPlayerTimer(){if(playerTimeout!==null){clearTimeout(playerTimeout);playerTimeout=null;}}
+function reportPlayer(generation,kind,data=null){
+    if(generation!==frameGeneration)return;
+    let message;
+    if(kind==='error'){clearPlayerTimer();message=(playerErrors[data]||'공식 플레이어 오류')+' ('+data+')';}
+    else if(kind==='state'){message=playerStates[data]||'플레이어 상태: '+data;}
+    else if(kind==='ready'){clearPlayerTimer();message='공식 플레이어 준비 완료';}
+    else if(kind==='loading')message='공식 플레이어 연결 중';
+    else if(kind==='blocked')message='플레이 버튼을 직접 눌러 주세요.';
+    else if(kind==='timeout'){message='공식 플레이어 연결 지연. 네트워크를 확인하세요.';}
+    else if(kind==='api-error'){clearPlayerTimer();message='공식 플레이어 API를 불러오지 못했습니다.';}
+    else return;
+    playerStatus=message;
+    const target=document.querySelector('[data-player-status]');if(target)target.textContent=message;
+    // Numeric event codes only: do not log the video ID, media URL or account.
+    console.info('TUBE_PLAYER',kind,data===null?'':data);
+}
+function disposePlayer(){frameGeneration++;clearPlayerTimer();playerStatus='';apiReady=false;lastVideoGain=-1;if(apiPlayer){try{apiPlayer.destroy();}catch{}apiPlayer=null;}}
 function volumeSync(){if(apiReady&&apiPlayer&&state&&lastVideoGain!==state.gains.video){try{apiPlayer.setVolume(state.gains.video);lastVideoGain=state.gains.video}catch{}}}
-function attachOfficialPlayer(frame){const generation=frameGeneration;function init(){if(generation!==frameGeneration||!frame.isConnected||!window.YT?.Player)return;apiPlayer=new YT.Player(frame,{events:{onReady:()=>{if(generation!==frameGeneration)return;apiReady=true;volumeSync();}}});}if(window.YT?.Player)init();else{window.onYouTubeIframeAPIReady=init;if(!apiLoading){apiLoading=true;const script=el('script',{src:'https://www.youtube.com/iframe_api'});script.onerror=()=>{apiLoading=false;};document.head.append(script);}}}
+function attachOfficialPlayer(frame){
+    const generation=frameGeneration;reportPlayer(generation,'loading');
+    clearPlayerTimer();playerTimeout=setTimeout(()=>reportPlayer(generation,'timeout'),15000);
+    function init(){
+        if(generation!==frameGeneration||!frame.isConnected||!window.YT?.Player)return;
+        try{apiPlayer=new YT.Player(frame,{events:{
+            onReady:()=>{if(generation!==frameGeneration)return;apiReady=true;reportPlayer(generation,'ready');volumeSync();},
+            onStateChange:e=>reportPlayer(generation,'state',Number(e.data)),
+            onError:e=>reportPlayer(generation,'error',Number(e.data)),
+            onAutoplayBlocked:()=>reportPlayer(generation,'blocked')
+        }});}catch{reportPlayer(generation,'api-error');}
+    }
+    if(window.YT?.Player)init();else{
+        window.onYouTubeIframeAPIReady=()=>{apiLoading=false;init();};
+        if(!apiLoading){apiLoading=true;const script=el('script',{src:'https://www.youtube.com/iframe_api'});script.onerror=()=>{apiLoading=false;reportPlayer(frameGeneration,'api-error');script.remove();};document.head.append(script);}
+    }
+}
 const $=(sel,node=document)=>node.querySelector(sel);
 const labels={home:'홈',shorts:'쇼츠',saved:'보관함',history:'기록'};
 const audioLabels={game:'게임만',video:'유튜브만',both:'둘 다'};
@@ -24,7 +59,7 @@ screen.append(header(),controls(),nav());const info=el('div',{class:'info'});inf
 function top(){const s=el('section',{class:'screen upper'});if(state.mode==='in-game')s.append(game());else s.append(player());return s;}
 function render(){if(!state)return;const layout=[panel,state.mode,state.game_panels,state.opened].join('/');if(lastLayout!==layout){lastLayout=layout;playerKey='';disposePlayer();root.replaceChildren();root.className=panel==='preview'?'preview':'single';if(panel==='preview'){if(state.preview){const bar=el('div',{class:'preview-tools'});for(const [label,mode,game_panels] of [['독립 앱','standalone','none'],['게임 중 · 단일 화면','in-game','single'],['듀얼 화면 게임','in-game','dual']])bar.append(button(label,'preview_mode',{mode,game_panels}));root.append(bar);}root.append(top(),lower());}else if(panel==='top'){if(state.mode==='standalone')root.append(top());}else if(panel==='lower')root.append(lower());}
 for(const b of root.querySelectorAll('[data-audio]'))b.classList.toggle('active',b.dataset.audio===state.audio);for(const b of root.querySelectorAll('[data-tab]'))b.classList.toggle('active',b.dataset.tab===state.tab);for(const i of root.querySelectorAll('[data-volume]'))if(document.activeElement!==i)i.value=state[i.dataset.volume];const title=$('#tab-title');if(title)title.textContent=labels[state.tab];const error=$('.err');if(error)error.textContent=userError;
-const vp=$('[data-player]');const key=state.video_panel&&state.selected?`${state.video_panel}/${state.sequence}/${state.selected}`:'empty';if(vp&&playerKey!==key){playerKey=key;disposePlayer();vp.replaceChildren();if(key==='empty'){const empty=el('div',{class:'player-empty'});empty.append(el('div',{class:'brand'},'Tube AIO'),el('p',{},'재생할 영상을 선택하세요.'));vp.append(empty);}else{const frame=el('iframe',{title:'YouTube 공식 플레이어',allow:'accelerometer; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',src:`https://www.youtube.com/embed/${encodeURIComponent(state.selected)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`});vp.append(frame);attachOfficialPlayer(frame);}}
+const vp=$('[data-player]');const key=state.video_panel&&state.selected?`${state.video_panel}/${state.sequence}/${state.selected}`:'empty';if(vp&&playerKey!==key){playerKey=key;disposePlayer();vp.replaceChildren();if(key==='empty'){const empty=el('div',{class:'player-empty'});empty.append(el('div',{class:'brand'},'Tube AIO'),el('p',{},'재생할 영상을 선택하세요.'));vp.append(empty);}else{const frame=el('iframe',{title:'YouTube 공식 플레이어',allow:'accelerometer; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',src:`https://www.youtube.com/embed/${encodeURIComponent(state.selected)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`});const wrap=el('div',{class:'player-frame'});wrap.append(frame);vp.append(wrap,el('div',{'data-player-status':'yes',class:'player-status',role:'status'}));attachOfficialPlayer(frame);}}
 // Only the video volume is sent to the visible iframe. The game gain is an
 // intent for the future native mixer, never a system-volume write here.
 volumeSync();}
