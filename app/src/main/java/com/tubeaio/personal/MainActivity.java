@@ -3349,14 +3349,7 @@ public class MainActivity extends Activity {
  }
  private void retryPlayback(){
   if(PlaybackService.accessDenied()){
-   PlaybackBookmark point=PlaybackService.active();
-   String id=shortVideoKey(point==null?currentUrl:point.url());
-   if(id==null||!id.matches("[A-Za-z0-9_-]{11}")){Toast.makeText(this,UiText.t(R.string.access_refused),Toast.LENGTH_LONG).show();return;}
-   if(officialPlayer!=null&&officialPlayer.isShowing())return;
-   long position=point==null?0:Math.max(0,point.position());
-   PlaybackService.checkpoint();
-   officialPlayer=OfficialPlayback.show(this,id,position,()->{officialPlayer=null;restorePlaybackBars();});
-   return;
+   Toast.makeText(this,UiText.t(R.string.access_refused),Toast.LENGTH_SHORT).show();return;
   }
   if(PlaybackService.active()!=null){PlaybackService.retry();return;}
   PlaybackBookmark point=restoring!=null?restoring:PlaybackBookmark.read(this);
@@ -3370,7 +3363,7 @@ public class MainActivity extends Activity {
   if(fresh!=null&&fresh!=current){current=fresh;syncAudioOptions();}
   var error=PlaybackService.player.getPlayerError();
   if(PlaybackService.accessDenied()){
-   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.access_refused_resume));
+   recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.access_refused));
   }else if(PlaybackService.recovering()){
    recoveryNotice=true;setIfChanged(watchStatus,UiText.t(R.string.ui_reconnecting));
   }else if(PlaybackService.recoveryExhausted()||error!=null&&!PlaybackRecovery.transport(error)){

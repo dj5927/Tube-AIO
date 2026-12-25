@@ -1,0 +1,5 @@
+Tube AIO 1.0.15 / code71
+APK bytes: 77842097
+SHA256: E369652D610E576C84D0187643F3070E473C29434C2DAFA627864D1F16895D0A
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+assembleDebug / lintDebug / PlaybackAccessPolicySmoke / PlaybackDiagnosticsSmoke / PlaybackStabilitySmoke PASS. Version and signature verified. Restore pre-1.0.13 playback UI; remove the new official-player resume dialog and access-refusal modal. Existing ordinary connection recovery, diagnostics, and buffer priority retained. Explicit access refusal handling retained, so not a full 1.0.11 rollback. Runtime and physical-device behavior unverified. C archive used due prior R I/O error.
