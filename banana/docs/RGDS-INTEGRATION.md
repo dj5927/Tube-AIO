@@ -66,3 +66,7 @@ broker 처리 프레임은 단일 output sink의 성공적인 write 후에만 cu
 ### 외부 ALSA 모듈 검증
 
 ARM64 run 51731096945에서 공식 ALSA ioplug API로 실제 두 playback handle의 `snd_pcm_writei`가 독립 IPC → broker → ALSA null sink로 전달되고 delay/음량 및 credit test가 통과했다. 다음 단계 `native/pcm_tubeprivate.cpp`는 공식 ALSA 외부 플러그인 entry point를 제공하며 owner가 만든 private UNIX socket 경로/세션 generation만 받는다. 로컬 socket 파일 유형/owner/권한, 접속 peer credential 확인; remote TCP, capture, 전역 설정 없음. 테스트는 실제 동적 .so 로드, 임시 ALSA_CONFIG_PATH, 두 독립 listener/PCM handle, 없는 endpoint 거부, 각 source volume 검증까지 수행(ARM64 CI 결과 확인 필요). 이 코드는 개발 후보이며 실제 RGDS의 ALSA output clock, flush/reprepare, volume/suspend, WPE sandbox 경로 검증 전에 설치하거나 기본 PCM으로 설정하지 않는다.
+
+### RG DS 기존 KMS API 연결 어댑터
+
+`native/rgds_lower_adapter.hpp`는 RGDS 정확한 소스 68c50cf...의 `Display::present(scr, dmg)`, `leasedScreen()`, `flipPending()`, 640×480 크기, `Damage{x0,y0,x1,y1}` 및 backend `pixels()/invalidate()` 계약에 맞춘 source-only 어댑터다. 실제 원본 `kms.h` (SHA256 54c6112f...)와 `colors.h` (28636f2c...)를 사용한 template compile-only 시험 통과. 자체 mock 시험에서도 상단 damage 0/하단 전체, 첫 flip 중 터치 억제, 하단 touch 전용, F 메뉴·앱 닫기·flip 실패 시 기존 렌더러 invalidate/복귀 확인. 현재 RGDS main/펌웨어에는 호출 추가 안 함. 다음 `gamePanel`의 실제 소유자에게 연결할 때 page/companion/focus/lease/lid 정책, 앱 close signal, runtime process 및 별도 PCM 경로를 한 세션으로 묶는다. hardware의 실제 frame/poll/복귀 검증 전에는 기능 활성화하지 않는다.

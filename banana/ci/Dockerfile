@@ -16,7 +16,9 @@ RUN PYTHONPATH=banana python3 -m unittest discover -s banana/tests -v \
  && g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/frame_mailbox_test.cpp -o /tmp/tube-lower-mailbox-test \
  && /tmp/tube-lower-mailbox-test \
  && g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/lower_ipc_test.cpp -o /tmp/tube-lower-ipc-test \
- && /tmp/tube-lower-ipc-test
+ && /tmp/tube-lower-ipc-test \
+ && g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/rgds_lower_adapter_test.cpp -o /tmp/tube-rgds-adapter-test \
+ && /tmp/tube-rgds-adapter-test
 RUN make -C banana/native \
  && file banana/native/tube-rgds-wpe \
  && readelf -h banana/native/tube-rgds-wpe | grep AArch64 \
