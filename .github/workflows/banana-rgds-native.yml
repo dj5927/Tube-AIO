@@ -2,7 +2,7 @@ name: Tube-AIO RG DS native host qualification
 on:
   push:
     branches: [banana-linux]
-    paths: ['banana/**', '.github/workflows/banana-rgds-native.yml']
+    paths: ['banana/native/**', 'banana/tests/**', 'banana/web/**', 'banana/ci/**', 'banana/preview.py', 'banana/session.py', 'banana/host_control.py']
 permissions:
   contents: read
 jobs:

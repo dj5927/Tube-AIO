@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Source/build qualification only. Never makes a kernel/rootfs or uploads runtime binaries.
+set -Eeuo pipefail
+umask 077
+[[ $# == 2 && $(id -u) != 0 ]]
+repo=$(realpath "$1"); work=$(realpath -m "$2")
+[[ ! -e "$work" && ! -L "$work" ]]
+# WPE is large; abort honestly rather than fill a runner's disk.
+(( $(df -Pk "$(dirname "$work")" | awk 'NR==2{print $4}') >= 24*1024*1024 )) || { echo 'RGDS runtime build requires at least 24 GiB free'; exit 78; }
+mkdir -m 700 "$work"; cd "$work"
+mkdir -m 700 home tmp cache evidence
+export HOME="$work/home" TMPDIR="$work/tmp" LC_ALL=C.UTF-8 TZ=UTC
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+export XDG_CACHE_HOME="$work/cache" CCACHE_DISABLE=1
+rgds=68c50cf057f88a7c596839e26c0acea32e3a907c
+br=679b9ead7620bbf193620d1ebf56f53c1764d37a
+git clone --depth 1 --filter=blob:none --sparse https://github.com/dj5927/BananaLinux.git rgds-source
+if [[ $(git -C rgds-source rev-parse HEAD) != "$rgds" ]]; then git -C rgds-source fetch --depth 1 origin "$rgds"; git -C rgds-source checkout --detach "$rgds"; fi
+git -C rgds-source sparse-checkout set buildroot
+[[ $(git -C rgds-source rev-parse HEAD) == "$rgds" ]]
+git clone --depth 1 --branch 2026.02.3 https://github.com/buildroot/buildroot.git buildroot
+[[ $(git -C buildroot rev-parse HEAD) == "$br" ]]
+python3 "$repo/banana/rgds/prepare_runtime.py" --rgds "$work/rgds-source" --buildroot "$work/buildroot" --out "$work/metadata"
+python3 "$repo/banana/rgds/archive_plan.py" --metadata "$work/metadata" --buildroot "$work/buildroot" --external "$work/rgds-source/buildroot" > "$work/evidence/source-plan.json"
+python3 - "$repo/banana/rgds/metadata-receipt.json" "$work/metadata/receipt.json" "$work/evidence/source-plan.json" <<'PY'
+import json,hashlib,sys
+old,new,plan=map(lambda p:json.load(open(p)),sys.argv[1:]);
+for k in ('source','buildroot','baseline_count','runtime_count','runtime_added','runtime_removed','runtime_dependency_closure','dependency_graph_sha256','versions'):
+ if old[k]!=new[k]:raise SystemExit('metadata changed: '+k)
+digest=hashlib.sha256(json.dumps(plan['archives'],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+if plan['count']!=93 or digest!='88a14b72524e70da521e34672a20ea153632870f0a78cd443b1a17209ec545d7':raise SystemExit('source archive plan changed')
+print('RGDS_RUNTIME_EXACT_PLAN',plan['count'],digest)
+PY
+cp "$work/metadata/receipt.json" "$work/evidence/metadata.json"
+out="$work/metadata/runtime"; dl="$work/metadata/dl-empty"
+args=(-C "$work/buildroot" O="$out" BR2_EXTERNAL="$work/rgds-source/buildroot" BR2_DL_DIR="$dl" BR2_CMAKE_CANDIDATES= BR2_PRIMARY_SITE= BR2_BACKUP_SITE= BR2_CCACHE_DIR="$work/cache")
+roots=(wpewebkit sdl2 bubblewrap xdg-dbus-proxy gst1-plugins-base gst1-plugins-good gst1-plugins-bad gst1-libav)
+source_targets=();legal_targets=()
+for r in "${roots[@]}"; do source_targets+=("$r-all-source"); legal_targets+=("$r-all-legal-info"); done
+make "${args[@]}" -j2 "${source_targets[@]}"
+python3 "$repo/banana/rgds/archive_plan.py" --metadata "$work/metadata" --buildroot "$work/buildroot" --external "$work/rgds-source/buildroot" --dl "$dl" > "$work/evidence/source-verified.json"
+uid=$(id -u);gid=$(id -g);original_ns=$(readlink /proc/self/ns/net)
+# Fresh exact cold downloads only; no package code can use network during legal/compile.
+offline(){ sudo -n unshare --net -- setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$HOME" TMPDIR="$TMPDIR" LC_ALL=C.UTF-8 TZ=UTC XDG_CACHE_HOME="$XDG_CACHE_HOME" CCACHE_DISABLE=1 bash -ec '[[ $(readlink /proc/self/ns/net) != "$1" ]]; shift; ulimit -S -s 65536; exec "$@"' _ "$original_ns" "$@"; }
+offline make "${args[@]}" -j1 legal-info-prepare "${legal_targets[@]}" 2>&1 | tee "$work/evidence/legal.log"
+test -s "$out/legal-info/manifest.csv"; test -s "$out/legal-info/host-manifest.csv"
+cp "$out/legal-info/manifest.csv" "$out/legal-info/host-manifest.csv" "$work/evidence/"
+if [[ -f "$out/legal-info/.warnings" ]]; then cp "$out/legal-info/.warnings" "$work/evidence/legal-warnings.txt"; fi
+# Hash actual notices, do not publish source archives or target binaries.
+(cd "$out/legal-info"; find licenses host-licenses -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/legal-notices.sha256"
+offline make "${args[@]}" -j1 "${roots[@]}" 2>&1 | tee "$work/build.log"
+# No target-finalize: it would call the BananaOS post-build script, build a kernel, etc.
+# Prove the real target compiler can compile this host against its actual staged headers/libs.
+cxx="$out/host/bin/aarch64-buildroot-linux-gnu-g++"
+[[ -x "$cxx" ]]; readelf -h "$out/target/usr/lib/libWPEWebKit-2.0.so.1" | grep AArch64
+export PATH="$out/host/bin:$PATH"
+export PKG_CONFIG_SYSROOT_DIR="$out/staging"
+export PKG_CONFIG_LIBDIR="$out/staging/usr/lib/pkgconfig:$out/staging/usr/share/pkgconfig"
+"$cxx" -std=c++17 -O2 -Wall -Wextra $(pkg-config --cflags sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server) "$repo/banana/native/rgds_wpe.cpp" -o "$work/tube-rgds-wpe-target" $(pkg-config --libs sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server) -pthread
+readelf -h -d --version-info "$work/tube-rgds-wpe-target" > "$work/evidence/rgds-host-abi.txt"
+readelf -h "$work/tube-rgds-wpe-target" | grep AArch64
+sha256sum "$work/tube-rgds-wpe-target" > "$work/evidence/rgds-host.sha256"
+(cd "$out/target"; find usr/lib usr/libexec -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/evidence/target-library-file-sha256.txt"
+echo 'PASS RGDS WPE target-only build; not a package, firmware, device test or distribution approval.'

@@ -1,0 +1,32 @@
+name: Tube-AIO RG DS target runtime qualification
+on:
+  push:
+    branches: [banana-linux]
+    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','.github/workflows/banana-rgds-runtime.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rgds-tube-runtime
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Standard Buildroot prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3-dev swig libncurses-dev libssl-dev libelf-dev libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk unzip util-linux bsdextrautils
+      - name: Exact target-only source, legal and WPE build
+        run: bash banana/rgds/qualify_runtime.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime"
+      - name: Upload text evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rgds-wpe-runtime-build-evidence
+          path: ${{ runner.temp }}/rgds-tube-runtime/evidence/
+          retention-days: 14
+          if-no-files-found: ignore

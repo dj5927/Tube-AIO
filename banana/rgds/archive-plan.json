@@ -1,0 +1,291 @@
+{
+  "archives": {
+    "alsa-lib/alsa-lib-1.2.15.3.tar.bz2": {
+      "sha256": "7b079d614d582cade7ab8db2364e65271d0877a37df8757ac4ac0c8970be861e"
+    },
+    "autoconf-archive/autoconf-archive-2023.02.20.tar.xz": {
+      "sha256": "71d4048479ae28f1f5794619c3d72df9c01df49b1c628ef85fde37596dc31a33"
+    },
+    "autoconf/autoconf-2.72.tar.xz": {
+      "sha256": "ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a"
+    },
+    "automake/automake-1.16.5.tar.xz": {
+      "sha256": "f01d58cd6d9d77fbdca9eb4bbd5ead1988228fdb73d6f7a201f5f8d6b118b469"
+    },
+    "bison/bison-3.8.2.tar.xz": {
+      "sha256": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2"
+    },
+    "blake3/blake3-1.8.3.tar.gz": {
+      "sha256": "5a11e3f834719b6c1cae7aced1e848a37013f6f10f97272e7849aa0da769f295"
+    },
+    "bluez5_utils/bluez-5.79.tar.xz": {
+      "sha256": "4164a5303a9f71c70f48c03ff60be34231b568d93a9ad5e79928d34e6aa0ea8a"
+    },
+    "bubblewrap/bubblewrap-0.11.2.tar.xz": {
+      "sha256": "69abc30005d2186baf7737feacd8da35633b93cf5af38838ecff17c5f8e924f6"
+    },
+    "bzip2/bzip2-1.0.8.tar.gz": {
+      "sha512": "083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"
+    },
+    "ccache/ccache-4.12.3.tar.xz": {
+      "sha256": "c8e3ef79531966ecfa05bd1666c483b473df9af00896935cc468cb5ed573c16e"
+    },
+    "cmake/cmake-4.2.3.tar.gz": {
+      "sha256": "7efaccde8c5a6b2968bad6ce0fe60e19b6e10701a12fce948c2bf79bac8a11e9"
+    },
+    "expat/expat-2.8.1.tar.xz": {
+      "sha256": "10b195ee78160a908388180a8fe3603d4e9a12f4755fbf5f3816b23a9d750da0"
+    },
+    "ffmpeg/ffmpeg-6.1.5.tar.xz": {
+      "sha256": "05fbe9db1f5452a3605bb1d9bf91da9d4bb08162891692e4f172b58c49109412"
+    },
+    "flex/flex-2.6.4.tar.gz": {
+      "sha256": "e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995"
+    },
+    "fontconfig/fontconfig-2.17.1.tar.xz": {
+      "sha256": "9f5cae93f4fffc1fbc05ae99cdfc708cd60dfd6612ffc0512827025c026fa541"
+    },
+    "freetype/freetype-2.14.3.tar.xz": {
+      "sha256": "36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f"
+    },
+    "gettext-tiny/gettext-0.22.4.tar.xz": {
+      "sha256": "29217f1816ee2e777fa9a01f9956a14139c0c23cc1b20368f06b2888e8a34116"
+    },
+    "gettext-tiny/gettext-tiny-0.3.2.tar.gz": {
+      "sha256": "29cc165e27e83d2bb3760118c2368eadab550830d962d758e51bd36eb860f383"
+    },
+    "gperf/gperf-3.3.tar.gz": {
+      "sha256": "fd87e0aba7e43ae054837afd6cd4db03a3f2693deb3619085e6ed9d8d9604ad8"
+    },
+    "gst1-libav/gst-libav-1.24.13.tar.xz": {
+      "sha256": "150e2b70588fa32a1294f42665756f2175417ce4b5988e2c2081b683719aa6c1"
+    },
+    "gst1-plugins-bad/gst-plugins-bad-1.24.13.tar.xz": {
+      "sha256": "3cbe7d7cec5db958781f7ab66caa5afd67b133c223fde71f0403277731f0cc4d"
+    },
+    "gst1-plugins-base/gst-plugins-base-1.24.13.tar.xz": {
+      "sha256": "31a4a34e02df0471274fd0e8016495475b670320d20a3349faf0634340166c42"
+    },
+    "gst1-plugins-good/gst-plugins-good-1.24.13.tar.xz": {
+      "sha256": "574ac6f9fd84b32eb04e80572391d6762df6f9802a47bc0386cd6cc48c14d08b"
+    },
+    "gstreamer1/gstreamer-1.24.13.tar.xz": {
+      "sha256": "ed4678e1d0708db01a469ae5dd31c10cac73c0fb3f7c2c471b0d3cab0affc7d1"
+    },
+    "harfbuzz/harfbuzz-12.3.2.tar.xz": {
+      "sha256": "6f6db164359a2da5a84ef826615b448b33e6306067ad829d85d5b0bf936f1bb8"
+    },
+    "hiredis/hiredis-1.3.0.tar.gz": {
+      "sha256": "25cee4500f359cf5cad3b51ed62059aadfc0939b05150c1f19c7e2829123631c"
+    },
+    "icu/icu4c-78.2-sources.tgz": {
+      "sha256": "3e99687b5c435d4b209630e2d2ebb79906c984685e78635078b672e03c89df35"
+    },
+    "intltool/intltool-0.51.0.tar.gz": {
+      "sha256": "67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd"
+    },
+    "jpeg-turbo/libjpeg-turbo-3.1.2.tar.gz": {
+      "sha256": "8f0012234b464ce50890c490f18194f913a7b1f4e6a03d6644179fa0f867d0cf"
+    },
+    "libcap/libcap-2.78.tar.xz": {
+      "sha256": "0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11"
+    },
+    "libdrm/libdrm-2.4.131.tar.xz": {
+      "sha256": "45ba9983b51c896406a3d654de81d313b953b76e6391e2797073d543c5f617d5",
+      "sha512": "d75894215600b648e25bbe13422901b650fb94bba8276d77971a49db7dc001819c9fc4b7e90ed82275f170a331687960ca5752cbb12064b2eec9c5c8eb60bf3c"
+    },
+    "libepoxy/libepoxy-1.5.10.tar.xz": {
+      "sha256": "072cda4b59dd098bba8c2363a6247299db1fa89411dc221c8b81b8ee8192e623"
+    },
+    "libffi/libffi-3.4.8.tar.gz": {
+      "sha256": "bc9842a18898bfacb0ed1252c4febcc7e78fa139fd27fdc7a3e30d9d9356119b"
+    },
+    "libgcrypt/libgcrypt-1.12.0.tar.bz2": {
+      "sha256": "0311454e678189bad62a7e9402a9dd793025efff6e7449898616e2fc75e0f4f5"
+    },
+    "libglib2/glib-2.86.5.tar.xz": {
+      "sha256": "ce85a947bb8b3c0204dbeff79aec39bcb46371c6fafb64ba5b8726c71e038d5f"
+    },
+    "libgpg-error/libgpg-error-1.61.tar.bz2": {
+      "sha256": "7a85413f2bc354f4f8aa832b718af122e48965e9e0eb9012ee659c13c6385c93"
+    },
+    "libogg/libogg-1.3.6.tar.xz": {
+      "sha256": "5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061"
+    },
+    "libopenssl/openssl-3.6.2.tar.gz": {
+      "sha256": "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f"
+    },
+    "libpng/libpng-1.6.58.tar.xz": {
+      "sha256": "28eb403f51f0f7405249132cecfe82ea5c0ef97f1b32c5a65828814ae0d34775"
+    },
+    "libpsl/libpsl-0.21.5.tar.gz": {
+      "sha256": "1dcc9ceae8b128f3c0b3f654decd0e1e891afc6ff81098f227ef260449dae208"
+    },
+    "libpthread-stubs/libpthread-stubs-0.5.tar.xz": {
+      "sha256": "59da566decceba7c2a7970a4a03b48d9905f1262ff94410a649224e33d2442bc",
+      "sha512": "a24f7c40dcaf5f6ca0085972117fed5ad0851f6fc1972fdab799d27236afaaa4f7baa93e40532f93984d313d94456819aaf4ec8f8d1bbb2e5c4fc76c31891d82"
+    },
+    "libseccomp/libseccomp-2.6.0.tar.gz": {
+      "sha256": "83b6085232d1588c379dc9b9cae47bb37407cf262e6e74993c61ba72d2a784dc"
+    },
+    "libsoup3/libsoup-3.6.6.tar.xz": {
+      "sha256": "51ed0ae06f9d5a40f401ff459e2e5f652f9a510b7730e1359ee66d14d4872740"
+    },
+    "libtasn1/libtasn1-4.21.0.tar.gz": {
+      "sha256": "1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87"
+    },
+    "libtheora/libtheora-1.2.0.tar.xz": {
+      "sha256": "ebdf77a8f5c0a8f7a9e42323844fa09502b34eb1d1fece7b5f54da41fe2122ec"
+    },
+    "libtool/libtool-2.4.6.tar.xz": {
+      "sha256": "7c87a8c2c8c0fc9cd5019e402bed4292462d00a718a7cd5f11218153bf28b26f"
+    },
+    "libvorbis/libvorbis-1.3.7.tar.xz": {
+      "sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b"
+    },
+    "libvpx/libvpx-1.16.0.tar.gz": {
+      "sha256": "7a479a3c66b9f5d5542a4c6a1b7d3768a983b1e5c14c60a9396edc9b649e015c"
+    },
+    "libwpe/libwpe-1.16.3.tar.xz": {
+      "sha256": "c880fa8d607b2aa6eadde7d6d6302b1396ebc38368fe2332fa20e193c7ee1420"
+    },
+    "libxcrypt/libxcrypt-4.5.2.tar.xz": {
+      "sha256": "71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+    },
+    "libxkbcommon/libxkbcommon-1.9.2.tar.gz": {
+      "sha256": "8d68a8b45796f34f7cace357b9f89b8c92b158557274fef5889b03648b55fe59"
+    },
+    "libxml-parser-perl/XML-Parser-2.47.tar.gz": {
+      "sha256": "ad4aae643ec784f489b956abe952432871a622d4e2b5c619e8855accbfc4d1d8"
+    },
+    "libxml2/libxml2-2.15.3.tar.xz": {
+      "sha256": "78262a6e7ac170d6528ebfe2efccdf220191a5af6a6cd61ea4a9a9a5042c7a07"
+    },
+    "libxslt/libxslt-1.1.45.tar.xz": {
+      "sha256": "9acfe68419c4d06a45c550321b3212762d92f41465062ca4ea19e632ee5d216e"
+    },
+    "libyaml/yaml-0.2.5.tar.gz": {
+      "sha256": "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4"
+    },
+    "libzlib/zlib-1.3.2.tar.xz": {
+      "sha256": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+    },
+    "m4/m4-1.4.21.tar.xz": {
+      "sha256": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66"
+    },
+    "mesa3d-panfrost/mesa-25.0.7.tar.xz": {
+      "sha256": "592272df3cf01e85e7db300c449df5061092574d099da275d19e97ef0510f8a6"
+    },
+    "meson/meson-1.10.1.tar.gz": {
+      "sha256": "c42296f12db316a4515b9375a5df330f2e751ccdd4f608430d41d7d6210e4317"
+    },
+    "ncurses/ncurses-6.6-20251231.tar.gz": {
+      "sha256": "9796dfb0e790bac2a994a86df83adddc1a96021cbc02c44c4f2ea886069bd91d"
+    },
+    "nghttp2/nghttp2-1.64.0.tar.xz": {
+      "sha256": "88bb94c9e4fd1c499967f83dece36a78122af7d5fb40da2019c56b9ccc6eb9dd"
+    },
+    "ninja/ninja-1.13.2.tar.gz": {
+      "sha256": "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+    },
+    "pcre2/pcre2-10.47.tar.bz2": {
+      "sha256": "47fe8c99461250d42f89e6e8fdaeba9da057855d06eb7fc08d9ca03fd08d7bc7"
+    },
+    "pkgconf/pkgconf-2.3.0.tar.xz": {
+      "sha256": "3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b"
+    },
+    "python-cython/cython-3.1.3.tar.gz": {
+      "sha256": "10ee785e42328924b78f75a74f66a813cb956b4a9bc91c44816d089d5934c089"
+    },
+    "python-flit-core/flit_core-3.12.0.tar.gz": {
+      "sha256": "18f63100d6f94385c6ed57a72073443e1a71a4acb4339491615d0f16d6ff01b2"
+    },
+    "python-installer/installer-0.7.0.tar.gz": {
+      "sha256": "a26d3e3116289bb08216e0d0f7d925fcef0b0194eedfa0c944bcaaa106c4b631"
+    },
+    "python-mako/mako-1.3.10.tar.gz": {
+      "sha256": "99579a6f39583fa7e5630a28c3c1f440e4e97a414b80372649c0ce338da2ea28"
+    },
+    "python-markupsafe/markupsafe-3.0.3.tar.gz": {
+      "sha256": "722695808f4b6457b320fdc131280796bdceb04ab50fe1795cd540799ebe1698"
+    },
+    "python-packaging/packaging-25.0.tar.gz": {
+      "sha256": "d443872c98d677bf60f6a1f2f8c1cb748e8fe762d2bf9d3148b5599295b0fc4f"
+    },
+    "python-pypa-build/build-1.3.0.tar.gz": {
+      "sha256": "698edd0ea270bde950f53aed21f3a0135672206f3911e0176261a31e0e07b397"
+    },
+    "python-pyproject-hooks/pyproject_hooks-1.2.0.tar.gz": {
+      "sha256": "1e859bd5c40fae9448642dd871adf459e5e2084186e8d2c2a79a824c970da1f8"
+    },
+    "python-pyyaml/pyyaml-6.0.3.tar.gz": {
+      "sha256": "d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"
+    },
+    "python-setuptools/setuptools-80.9.0.tar.gz": {
+      "sha256": "f36b47402ecde768dbfafc46e8e4207b4360c654f1f3bb84475f0a28628fb19c"
+    },
+    "python-wheel/wheel-0.46.3.tar.gz": {
+      "sha256": "e3e79874b07d776c40bd6033f8ddf76a7dad46a7b8aa1b2787a83083519a1803"
+    },
+    "python3/Python-3.14.5.tar.xz": {
+      "sha256": "7e32597b99e5d9a39abed35de4693fa169df3e5850d4c334337ffd6a19a36db6"
+    },
+    "readline/readline-8.3.tar.gz": {
+      "sha256": "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc"
+    },
+    "ruby/ruby-4.0.3.tar.xz": {
+      "sha256": "22cf6005d25bbe496b5ebe9224d63a1aaabfbfe02591bb5d612517c5a7836f29",
+      "sha512": "5816fb264ce76df59f4bfe0cadceb45025fada2e61f2c14024d6b03f63d304820cddf94afcf82a4951fd12f3b0d9148683f856f3f2245d56042fc8407b6cbff5"
+    },
+    "sdl2/SDL2-2.32.10.tar.gz": {
+      "sha256": "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
+    },
+    "sqlite/sqlite-autoconf-3510300.tar.gz": {
+      "sha256": "81f5be397049b0cae1b167f2225af7646fc0f82e4a9b3c48c9ea3a533e21d77a"
+    },
+    "toolchain-external-bootlin/aarch64--glibc--stable-2025.08-1.tar.xz": {
+      "sha256": "dfb47eee874eef9e8a7fc042eee4e0a183f444b6bcde6a82fef8f009918389c9"
+    },
+    "unifdef/unifdef-2.12.tar.gz": {
+      "sha256": "fba564a24db7b97ebe9329713ac970627b902e5e9e8b14e19e024eb6e278d10b"
+    },
+    "util-linux/util-linux-2.41.4.tar.xz": {
+      "sha256": "a8c213cc06048862602a42b2d299b340001f6d05c4407b549f3e03521df83688"
+    },
+    "wayland-protocols/wayland-protocols-1.45.tar.xz": {
+      "sha256": "4d2b2a9e3e099d017dc8107bf1c334d27bb87d9e4aff19a0c8d856d17cd41ef0",
+      "sha512": "d0557a75eb486fb824f182648bec346e270cb1ada8727613377ab95b0ccb595c516de242f486110c88b7009e98c87b071bf5b598f84466e5624aa1d81f19e195"
+    },
+    "wayland/wayland-1.24.0.tar.xz": {
+      "sha256": "82892487a01ad67b334eca83b54317a7c86a03a89cfadacfef5211f11a5d0536",
+      "sha512": "60216602cffd1473ae15381f9e9a6f3829e742cac83843ca65360ba78bcff8d9442f15eb6a6d5d29c8f74dd920762ca1605f51658d22a1d3c18e338505b9f974"
+    },
+    "webp/libwebp-1.6.0.tar.gz": {
+      "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
+    },
+    "wpebackend-fdo/wpebackend-fdo-1.16.1.tar.xz": {
+      "sha256": "544ae14012f8e7e426b8cb522eb0aaaac831ad7c35601d1cf31d37670e0ebb3b"
+    },
+    "wpewebkit/wpewebkit-2.50.5.tar.xz": {
+      "sha256": "de4bfd20bfc921cdfc77e839ee4da84e2674bcb58b2f916172978d62fa115fc2"
+    },
+    "xdg-dbus-proxy/xdg-dbus-proxy-0.1.7.tar.xz": {
+      "sha256": "3ad3d27ba574e178acb5e4d438ba36ace25e3564f899c36f31c56f82c7adbbe7"
+    },
+    "xutil_util-macros/util-macros-1.20.2.tar.xz": {
+      "sha256": "9ac269eba24f672d7d7b3574e4be5f333d13f04a7712303b1821b2a51ac82e8e",
+      "sha512": "7d5ae8dbb6c1977e40c024f63d1405e7d5a40a38b90b01208d8dc1f1548e309734d1dec177b68bbf342a4d7d56ab0cfb4c8c36575c6a774b5a76a88d926c6d7b"
+    },
+    "xxhash/xxhash-0.8.3.tar.gz": {
+      "sha256": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
+    },
+    "xz/xz-5.8.3.tar.bz2": {
+      "sha256": "33bf69c0d6c698e83a68f77e6c1f465778e418ca0b3d59860d3ab446f4ac99a6"
+    },
+    "zstd/zstd-1.5.7.tar.gz": {
+      "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+    }
+  },
+  "bytes_verified": false,
+  "count": 93
+}

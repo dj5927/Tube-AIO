@@ -20,7 +20,7 @@ def prepare(rgds,br,out):
     results={}
     for label,extra in [('baseline',''),('support',(HERE/'runtime-support.defconfig').read_text()),('runtime',(HERE/'runtime-build.defconfig').read_text())]:
         dst=out/label;dst.mkdir();config=out/(label+'.defconfig');config.write_text(base+'\n'+extra)
-        args=['make','-s','-C',str(br),'O='+str(dst),'BR2_EXTERNAL='+str(rgds/'buildroot'),'BR2_DL_DIR='+str(dl)]
+        args=['make','-s','-C',str(br),'O='+str(dst),'BR2_EXTERNAL='+str(rgds/'buildroot'),'BR2_DL_DIR='+str(dl),'BR2_CMAKE_CANDIDATES=']
         subprocess.run(args+['BR2_DEFCONFIG='+str(config),'defconfig'],check=True)
         raw=subprocess.check_output(args+['show-info']);(out/(label+'.json')).write_bytes(raw)
         results[label]=json.loads(raw)
