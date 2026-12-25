@@ -21,7 +21,9 @@ RUN PYTHONPATH=banana python3 -m unittest discover -s banana/tests -v \
  && /tmp/tube-rgds-adapter-test \
  && g++ -std=c++17 -O2 -Wall -Wextra -Werror banana/tests/native_control_test.cpp -o /tmp/tube-native-control-test \
  && /tmp/tube-native-control-test \
- && PYTHONPATH=banana python3 banana/tests/native_control_smoke.py /tmp/tube-native-control-test
+ && PYTHONPATH=banana python3 banana/tests/native_control_smoke.py /tmp/tube-native-control-test \
+ && g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/game_panel_controller_test.cpp -o /tmp/tube-gamepanel-test \
+ && /tmp/tube-gamepanel-test
 RUN make -C banana/native \
  && file banana/native/tube-rgds-wpe \
  && readelf -h banana/native/tube-rgds-wpe | grep AArch64 \
