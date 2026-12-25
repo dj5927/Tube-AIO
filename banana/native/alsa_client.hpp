@@ -13,8 +13,10 @@ struct AlsaClient {
     snd_pcm_ioplug_t io{};
     AudioClient client;
     std::uint64_t base=0;
-    bool stoppedDirty=false;
-    explicit AlsaClient(int fd,std::uint64_t gen):client(fd,gen){}
+    bool stoppedDirty=false,ownsFd=false;
+    int fd=-1;
+    explicit AlsaClient(int f,std::uint64_t gen):client(f,gen),fd(f){}
+    ~AlsaClient(){if(ownsFd&&fd>=0)::close(fd);}
     static AlsaClient& self(snd_pcm_ioplug_t* p){return *static_cast<AlsaClient*>(p->private_data);}
     static int start(snd_pcm_ioplug_t* p){return self(p).stoppedDirty?-EPIPE:0;}
     static int stop(snd_pcm_ioplug_t* p){
@@ -67,7 +69,7 @@ struct AlsaClient {
     // Caller retains fd/connection ownership and must close it on end/error.
     // This is not yet installed as an external module: the endpoint broker,
     // start/flush ordering and target WPE sandbox route need real qualification.
-    static int create(snd_pcm_t** pcm,int fd,std::uint64_t generation){
+    static int create(snd_pcm_t** pcm,int fd,std::uint64_t generation,bool ownsFd=false){
         if(!pcm||fd<0||!generation)return -EINVAL;
         *pcm=nullptr;auto* s=new(std::nothrow) AlsaClient(fd,generation);if(!s)return -ENOMEM;
         s->io.version=SND_PCM_IOPLUG_VERSION;s->io.name="Tube private PCM client";s->io.callback=&callbacks();
@@ -85,7 +87,7 @@ struct AlsaClient {
            (r=snd_pcm_ioplug_set_param_minmax(&i,SND_PCM_IOPLUG_HW_PERIODS,2,16))<0){
             snd_pcm_ioplug_delete(&i);return r;
         }
-        *pcm=i.pcm;return 0;
+        s->ownsFd=ownsFd;*pcm=i.pcm;return 0;
     }
 };
 }

@@ -62,3 +62,7 @@ RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.
 ### PCM 클라이언트의 실제 ALSA API 시험 후보
 
 broker 처리 프레임은 단일 output sink의 성공적인 write 후에만 cumulative credit로 돌려준다. 각 소스의 최대 outstanding 3840 frames로 4096-frame ring을 넘지 않게 제어하며 누락/위조 credit은 연결 오류로 처리. 숫자 IPC 시험에서 backpressure·sink 승인 전 credit 금지·누적 승인·종료/변조 거부 통과. `native/alsa_client.hpp`는 공식 ALSA ioplug playback API로 S16LE/interleaved/stereo/48kHz만 협상하며 private endpoint의 전송량만 반환, broker 승인량으로 hw pointer/delay 산출한다. 두 실제 `snd_pcm_writei` 핸들이 각각 broker를 거쳐 ALSA null sink에 도달하는 ARM64 시험 추가. 아직 외부 ALSA 모듈 설치나 PC/기기 전역 설정 변경 없음. 물리 output clock, ALSA buffer 지연·stop/drop/reprepare flush 및 실제 WPE subprocess socket sandbox 접근은 추가 검증 대상이며 닫힌 세션은 fail closed한다.
+
+### 외부 ALSA 모듈 검증
+
+ARM64 run 51731096945에서 공식 ALSA ioplug API로 실제 두 playback handle의 `snd_pcm_writei`가 독립 IPC → broker → ALSA null sink로 전달되고 delay/음량 및 credit test가 통과했다. 다음 단계 `native/pcm_tubeprivate.cpp`는 공식 ALSA 외부 플러그인 entry point를 제공하며 owner가 만든 private UNIX socket 경로/세션 generation만 받는다. 로컬 socket 파일 유형/owner/권한, 접속 peer credential 확인; remote TCP, capture, 전역 설정 없음. 테스트는 실제 동적 .so 로드, 임시 ALSA_CONFIG_PATH, 두 독립 listener/PCM handle, 없는 endpoint 거부, 각 source volume 검증까지 수행(ARM64 CI 결과 확인 필요). 이 코드는 개발 후보이며 실제 RGDS의 ALSA output clock, flush/reprepare, volume/suspend, WPE sandbox 경로 검증 전에 설치하거나 기본 PCM으로 설정하지 않는다.
