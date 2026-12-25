@@ -1,0 +1,36 @@
+import json, os, socket, tempfile, unittest
+from pathlib import Path
+from threading import Lock
+from session import Session
+from host_control import HostControl, dispatch_host
+
+class HostControlTest(unittest.TestCase):
+    def test_supervisor_policy(self):
+        s=Session(); lock=Lock(); uid=1000
+        self.assertFalse(dispatch_host({'op':'configure','mode':'in-game','game_panels':'single'},s,lock,1001,uid)['ok'])
+        self.assertTrue(dispatch_host({'op':'configure','mode':'in-game','game_panels':'single'},s,lock,uid,uid)['ok'])
+        self.assertFalse(s.opened); s.action('open'); s.action('audio','video')
+        self.assertEqual(dispatch_host({'op':'snapshot'},s,lock,0,uid)['state']['gains'],{'game':0,'video':100})
+        self.assertTrue(dispatch_host({'op':'close'},s,lock,uid,uid)['ok']);self.assertEqual(s.gains,{'game':100,'video':0})
+        self.assertTrue(dispatch_host({'op':'configure','mode':'in-game','game_panels':'dual'},s,lock,uid,uid)['ok']);self.assertFalse(s.available)
+        self.assertFalse(dispatch_host({'op':'open'},s,lock,uid,uid)['ok'])
+    def test_unix_transport(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'tube.sock';s=Session()
+            try:host=HostControl(path,s,Lock())
+            except PermissionError as exc:self.skipTest(f'local environment denies Unix sockets: {exc}')
+            def ask(req):
+                with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+                    sock.connect(str(path));sock.sendall(json.dumps(req).encode()+b'\n');return json.loads(sock.makefile('rb').readline())
+            try:
+                self.assertEqual(path.stat().st_mode&0o777,0o600)
+                self.assertTrue(ask({'op':'configure','mode':'in-game','game_panels':'single'})['ok']);self.assertFalse(s.opened)
+                s.action('open');s.action('audio','video');self.assertEqual(ask({'op':'snapshot'})['state']['gains'],{'game':0,'video':100})
+                self.assertTrue(ask({'op':'close'})['ok']);self.assertEqual(s.gains,{'game':100,'video':0})
+                self.assertTrue(ask({'op':'configure','mode':'in-game','game_panels':'dual'})['ok']);self.assertFalse(s.available)
+                self.assertFalse(ask({'op':'configure','mode':'standalone','game_panels':'dual'})['ok'])
+                self.assertFalse(ask({'op':'open'})['ok'])
+            finally:host.close()
+            self.assertFalse(path.exists())
+
+if __name__=='__main__':unittest.main()

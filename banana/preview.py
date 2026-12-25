@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Loopback-only Tube-AIO Banana development host. No DRM or game PCM access."""
+from __future__ import annotations
+import argparse
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+import json
+from pathlib import Path
+from threading import Lock
+from urllib.parse import urlsplit
+from session import Session
+from host_control import HostControl
+
+WEB = Path(__file__).resolve().parent / 'web'
+
+
+def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None):
+    session = Session(); session.configure(mode, game_panels)
+    lock = Lock()
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, status, data, typ='application/json; charset=utf-8'):
+            if isinstance(data, dict): data = json.dumps(data, ensure_ascii=False).encode()
+            self.send_response(status); self.send_header('Content-Type', typ)
+            self.send_header('Content-Length', str(len(data))); self.send_header('Cache-Control', 'no-store')
+            self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self'; img-src 'self' data:; frame-src https://www.youtube.com; connect-src 'self'; base-uri 'none'; form-action 'self'")
+            self.end_headers(); self.wfile.write(data)
+        def do_GET(self):
+            if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
+                self.reply(403, {'error':'local host required'}); return
+            path = urlsplit(self.path).path
+            if path == '/api/state':
+                with lock: state = session.snapshot()
+                self.reply(200, {**state, 'preview': preview}); return
+            files = {'/': ('index.html','text/html; charset=utf-8'), '/app.js': ('app.js','application/javascript; charset=utf-8'), '/style.css': ('style.css','text/css; charset=utf-8')}
+            if path not in files: self.reply(404, {'error':'not found'}); return
+            name, typ = files[path]; self.reply(200, (WEB/name).read_bytes(), typ)
+        def do_POST(self):
+            if urlsplit(self.path).path != '/api/action': self.reply(404, {'error':'not found'}); return
+            # Browser control is strictly same-host; avoids cross-origin writes.
+            origin = self.headers.get('Origin'); expected = f'http://127.0.0.1:{self.server.server_port}'
+            if origin != expected or self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
+                self.reply(403, {'error':'local origin required'}); return
+            try:
+                n = int(self.headers.get('Content-Length','0'))
+                if not 0 < n <= 4096: raise ValueError('invalid request size')
+                request = json.loads(self.rfile.read(n)); name = request['action']; value = request.get('value')
+                with lock:
+                    if name == 'preview_mode':
+                        if not preview: raise ValueError('host owns display policy')
+                        session.configure(value['mode'], value['game_panels'])
+                    else: session.action(name, value)
+                    result = session.snapshot()
+                self.reply(200, {**result,'preview':preview})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+                self.reply(400, {'error':str(exc)})
+    server = ThreadingHTTPServer(('127.0.0.1',port), Handler)
+    print(f'Tube-AIO Banana preview: http://127.0.0.1:{server.server_port}/?panel=preview', flush=True)
+    host = HostControl(control_socket, session, lock) if control_socket else None
+    try: server.serve_forever()
+    finally:
+        server.server_close()
+        if host:host.close()
+
+if __name__ == '__main__':
+    p=argparse.ArgumentParser(); p.add_argument('--port', type=int, default=8765); p.add_argument('--preview',action='store_true')
+    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path)
+    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket)
