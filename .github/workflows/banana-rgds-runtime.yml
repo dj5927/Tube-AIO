@@ -35,14 +35,45 @@ jobs:
           key: rgds-wpe-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('banana/rgds/metadata-receipt.json','banana/rgds/archive-plan.json','banana/rgds/runtime-build.defconfig','banana/rgds/wpe-standalone-layout.mk') }}-${{ github.run_id }}
           restore-keys: |
             rgds-wpe-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('banana/rgds/metadata-receipt.json','banana/rgds/archive-plan.json','banana/rgds/runtime-build.defconfig','banana/rgds/wpe-standalone-layout.mk') }}-
+      - name: Restore verified source archive cache
+        if: steps.sdk.outputs.cache-hit != 'true'
+        id: sources
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-rgds-downloads
+          key: rgds-wpe-source-v1-${{ runner.os }}-${{ hashFiles('banana/rgds/archive-plan.json') }}-${{ github.run_id }}
+          restore-keys: |
+            rgds-wpe-source-v1-${{ runner.os }}-${{ hashFiles('banana/rgds/archive-plan.json') }}-
       - name: Exact target-only source, legal, relocated WPE and SDK
         id: build
         if: steps.sdk.outputs.cache-hit != 'true'
-        run: bash banana/rgds/qualify_runtime.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/tube-rgds-ccache" "$RUNNER_TEMP/tube-rgds-sdk"
+        run: bash banana/rgds/qualify_runtime.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/tube-rgds-ccache" "$RUNNER_TEMP/tube-rgds-sdk" "$RUNNER_TEMP/tube-rgds-downloads"
       - name: Check for completed cache data
         if: always()
         id: checkpoint
         run: |
+          if [ -d "$RUNNER_TEMP/tube-rgds-downloads" ]; then
+            # Retain only completed, independently hash-verified source archives.
+            # Failed partial downloads are not cached.
+            python3 - "$RUNNER_TEMP/tube-rgds-downloads" <<'PYTHON'
+          import hashlib, json, pathlib, sys
+          root=pathlib.Path(sys.argv[1]).resolve()
+          expected=json.load(open('banana/rgds/archive-plan.json'))['archives']
+          for p in root.rglob('*'):
+              if p.is_dir() and not p.is_symlink():
+                  continue
+              hashes=expected.get(p.relative_to(root).as_posix(), {})
+              valid=bool(hashes) and p.is_file() and not p.is_symlink()
+              if valid:
+                  for algo,digest in hashes.items():
+                      with p.open('rb') as stream:
+                          if hashlib.file_digest(stream,algo).hexdigest()!=digest:
+                              valid=False
+              if not valid:
+                  p.unlink(missing_ok=True)
+          PYTHON
+            echo 'sources=true' >> "$GITHUB_OUTPUT"
+          fi
           if [ -d "$RUNNER_TEMP/tube-rgds-ccache" ]; then echo 'ccache=true' >> "$GITHUB_OUTPUT"; fi
           if [ -s "$RUNNER_TEMP/tube-rgds-sdk/sdk.tar.zst.sha256" ]; then echo 'sdk=true' >> "$GITHUB_OUTPUT"; fi
           if [ -s "$RUNNER_TEMP/rgds-tube-runtime/evidence/staged-runtime-ready.txt" ]; then echo 'ready=true' >> "$GITHUB_OUTPUT"; fi
@@ -63,6 +94,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/tube-rgds-ccache
           key: ${{ steps.objects.outputs.cache-primary-key }}
+      - name: Save source archives (all hashes rechecked on every build)
+        if: always() && steps.sdk.outputs.cache-hit != 'true' && steps.checkpoint.outputs.sources == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-rgds-downloads
+          key: ${{ steps.sources.outputs.cache-primary-key }}
       - name: Upload text evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
