@@ -4,7 +4,7 @@
 // hardware device, captured audio or external content is accessed here.
 #include "audio_client.hpp"
 #include <alsa/asoundlib.h>
-#include <alsa/pcm_ioplug.h>
+#include <alsa/pcm_external.h>
 #include <new>
 #include <poll.h>
 
