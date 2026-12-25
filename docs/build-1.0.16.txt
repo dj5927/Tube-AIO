@@ -1,0 +1,6 @@
+Tube AIO 1.0.16 / code72
+APK bytes: 77841625
+SHA256: 08A2355D26EB3F9C29C9193185AA9EBCB5446E805628987A4A8616AA2E08D988
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+assembleDebug / lintDebug / PlaybackAccessPolicySmoke / PlaybackDiagnosticsSmoke / PlaybackStabilitySmoke / PrivateUpdatesSmoke (23 checks) PASS.
+Keep the v1.0.11 ordinary connection/stall recovery, current position, requested playback, bounded attempts and backoff. Correct the v1.0.15 coupled counters so ordinary transport retry does not consume the single known-expiry renewal opportunity. Explicit authentication/access refusals remain blocked; no extractor or access-policy bypass. Keep speed-aware buffer priority and diagnostic logging. Actual remote playback and physical device unverified.

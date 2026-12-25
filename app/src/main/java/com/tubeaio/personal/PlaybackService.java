@@ -171,6 +171,7 @@ public class PlaybackService extends Service {
  private Future<?> recoveryJob;
  private long recoveryTicket,retryAt,healthySince;
  private int recoveryAttempts;
+ private final PlaybackAccessPolicy.ExpiryRenewalBudget expiryRenewal=new PlaybackAccessPolicy.ExpiryRenewalBudget();
  private long diagnosticSession,diagnosticBufferAt=-1,diagnosticRecoveryAt=-1;
  private boolean diagnosticEverPlayed;
  private void diagnostic(String event){
@@ -211,7 +212,7 @@ public class PlaybackService extends Service {
  private void releaseRecoveryWake(){if(recoveryWake!=null&&recoveryWake.isHeld())recoveryWake.release();}
  private void cancelRecovery(){
   ++recoveryTicket;if(recoveryJob!=null)recoveryJob.cancel(true);
-  recoveryJob=null;recoveryAttempts=0;retryAt=0;healthySince=0;recoveryFailed=false;accessBlocked=false;stallPolicy.reset();releaseRecoveryWake();
+  recoveryJob=null;recoveryAttempts=0;expiryRenewal.resetForNewSession();retryAt=0;healthySince=0;recoveryFailed=false;accessBlocked=false;stallPolicy.reset();releaseRecoveryWake();
  }
  private void retryCurrent(){
   if(activePlay==null||bookmark==null||player==null||!mayPlay()||accessBlocked)return;
@@ -231,11 +232,11 @@ public class PlaybackService extends Service {
   long now=SystemClock.elapsedRealtime();
   if(player.isPlaying()){
    if(healthySince==0)healthySince=now;
-   if(now-healthySince>=20_000){recoveryAttempts=0;recoveryFailed=false;retryAt=0;}
+   if(now-healthySince>=20_000){recoveryAttempts=0;expiryRenewal.resetAfterHealthyPlayback();recoveryFailed=false;retryAt=0;}
   }else healthySince=0;
   var error=player.getPlayerError();
   if(PlaybackRecovery.accessDenied(error)){blockAccess(error,"refused");return;}
-  if(PlaybackAccessPolicy.oneExpiryRenewalUsed(PlaybackRecovery.status(error),recoveryAttempts)){blockAccess(error,"expiry_renewal_used");return;}
+  if(expiryRenewal.usedFor(PlaybackRecovery.status(error))){blockAccess(error,"expiry_renewal_used");return;}
   boolean buffering=player.getPlaybackState()==Player.STATE_BUFFERING;
   if(error==null&&!buffering){stallPolicy.reset();releaseRecoveryWake();return;}
   if(error!=null&&!PlaybackRecovery.transport(error)){stallPolicy.reset();releaseRecoveryWake();return;}
@@ -248,12 +249,15 @@ public class PlaybackService extends Service {
   if(recoveryJob!=null||activePlay==null||bookmark==null||player==null||accessBlocked)return;
   var error=player.getPlayerError();
   if(PlaybackRecovery.accessDenied(error)){blockAccess(error,"refused");return;}
-  if(PlaybackAccessPolicy.oneExpiryRenewalUsed(PlaybackRecovery.status(error),recoveryAttempts)){blockAccess(error,"expiry_renewal_used");return;}
+  if(expiryRenewal.usedFor(PlaybackRecovery.status(error))){blockAccess(error,"expiry_renewal_used");return;}
+  final int code=PlaybackRecovery.status(error);
+  if(!expiryRenewal.begin(code,PlaybackRecovery.requestExpiry(error),System.currentTimeMillis())){
+   blockAccess(error,"expiry_renewal_ineligible");return;
+  }
   final Intent previous=activePlay;
   final PlaybackBookmark from=bookmark;
   final long ticket=++recoveryTicket,position=player.getCurrentPosition(),buffered=player.getBufferedPosition();
   final int quality=previous.getIntExtra("quality",from.shorts()?VideoModes.SHORT_DEFAULT:VideoModes.HIGHEST);
-  final int code=PlaybackRecovery.status(player.getPlayerError());
   recoveryAttempts++;healthySince=0;stallPolicy.reset();holdRecoveryWake();PlayerBytes.cancel();
   diagnosticRecoveryAt=SystemClock.elapsedRealtime();diagnostic("REFRESH_REQUEST reason="+(manual?"manual":code==0?"stall_or_transport":"http_error")+" http="+code+" attempt="+recoveryAttempts+expiry(previous));
   android.util.Log.d("TubeRecovery","service refresh attempt="+recoveryAttempts+" foreground="+appResumed+" http="+code+" position="+position);
@@ -505,7 +509,7 @@ public class PlaybackService extends Service {
     diagnostic("PLAYER_ERROR code="+error.errorCode+" http="+PlaybackRecovery.status(error)+" segmented="+segmentedActive+expiry(activePlay));
     android.util.Log.w("TubeRecovery","player error="+error.errorCode+" http="+PlaybackRecovery.status(error)+" segmented="+segmentedActive);
     if(PlaybackRecovery.accessDenied(error)){blockAccess(error,"refused");return;}
-    if(PlaybackAccessPolicy.oneExpiryRenewalUsed(PlaybackRecovery.status(error),recoveryAttempts)){blockAccess(error,"expiry_renewal_used");return;}
+    if(expiryRenewal.usedFor(PlaybackRecovery.status(error))){blockAccess(error,"expiry_renewal_used");return;}
     if(activePlay!=null&&PlaybackRecovery.status(error)==0&&PlaybackRecovery.transport(error)&&PlayerBytes.useLegacyAfterFailure()){
      diagnostic("TRANSPORT_FALLBACK legacy_http");
      Intent failed=activePlay;long at=player.getCurrentPosition();
