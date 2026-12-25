@@ -1,0 +1,3 @@
+# Minimal firmware support (no full WPE runtime in the immutable system partition).
+BR2_PACKAGE_BUBBLEWRAP=y
+BR2_PACKAGE_XDG_DBUS_PROXY=y

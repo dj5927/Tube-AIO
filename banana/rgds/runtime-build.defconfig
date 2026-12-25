@@ -1,0 +1,4 @@
+# Source/SDK build candidate for an independent SD app bundle, not a system image.
+BR2_PACKAGE_WPEWEBKIT=y
+BR2_PACKAGE_WPEWEBKIT_SANDBOX=y
+BR2_PACKAGE_WPEWEBKIT_MULTIMEDIA=y

@@ -10,7 +10,9 @@ WORKDIR /work
 COPY banana/ /work/banana/
 RUN PYTHONPATH=banana python3 -m unittest discover -s banana/tests -v \
  && g++ -std=c++17 -Wall -Wextra -Werror banana/tests/audio_mix_test.cpp -o /tmp/tube-mix-test \
- && /tmp/tube-mix-test
+ && /tmp/tube-mix-test \
+ && g++ -std=c++17 -pthread -Wall -Wextra -Werror banana/tests/mix_bus_test.cpp -o /tmp/tube-mix-bus-test \
+ && /tmp/tube-mix-bus-test
 RUN make -C banana/native \
  && file banana/native/tube-rgds-wpe \
  && readelf -h banana/native/tube-rgds-wpe | grep AArch64 \

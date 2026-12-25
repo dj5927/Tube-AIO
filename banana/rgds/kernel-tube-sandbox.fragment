@@ -1,0 +1,11 @@
+# Source-only RG DS candidate. Append to the existing board's kernel fragments;
+# do not alter the base ROCKNIX config or auto-deploy a firmware/OTA.
+# WPE bubblewrap subprocess sandbox needs namespaces, including user namespace.
+CONFIG_NAMESPACES=y
+CONFIG_USER_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y

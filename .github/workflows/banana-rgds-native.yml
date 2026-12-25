@@ -28,3 +28,21 @@ jobs:
             --env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
             --env LIBGL_ALWAYS_SOFTWARE=1 --env WEBKIT_DISABLE_DMABUF_RENDERER=1 \
             tube-rgds-qa:local sh -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"; exec /work/banana/native/tube-rgds-wpe --self-test'
+      - name: Preserve compiled host and ABI evidence only
+        run: |
+          mkdir -p qa-host
+          cid=$(docker create tube-rgds-qa:local)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          docker cp "$cid:/work/banana/native/tube-rgds-wpe" qa-host/tube-rgds-wpe
+          cp LICENSE banana/README.md qa-host/
+          printf '%s\n' 'ARM64 development host only; NOT a standalone RG DS install, no WPE runtime, no firmware support or device validation.' > qa-host/NOT-INSTALLABLE.txt
+          readelf -h -d --version-info qa-host/tube-rgds-wpe > qa-host/elf-abi.txt
+          printf '%s\n' "$GITHUB_SHA" > qa-host/source-commit.txt
+          (cd qa-host && sha256sum tube-rgds-wpe > tube-rgds-wpe.sha256)
+      - name: Upload development host evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rgds-host-binary-development-only
+          path: qa-host/
+          retention-days: 14
+          if-no-files-found: error

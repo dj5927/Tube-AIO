@@ -1,0 +1,30 @@
+# RG DS 실제 연결 순서 (Duo 메인 변경 금지)
+
+근거: RGDS 사용자 저장소 `dj5927/BananaLinux`의 main tree `68c50cf057f88a7c596839e26c0acea32e3a907c` 읽기 전용 확인. 새 Tube-AIO의 `banana-linux` 브랜치에서 먼저 확인한다. 실제 사용자 펌웨어를 아직 수정하지 않는다.
+
+## 하단 패널 소유권
+
+- `ui/src/main.cpp`: `runGame()`만 game panel 소유권과 `BottomIdle`을 관리한다. 기존 F 메뉴·저장·로드·게임 세션 복구 우선.
+- `ui/src/settings_gamepanel.cpp`: `Settings::gameTouch()`는 640×480 논리 좌표, 5/6개 메뉴 타일, 게임 companion 및 키보드 전용 입력 경로를 갖고 있다. 새 영상 버튼은 기존 타일 hit box를 바꾸지 않는 별도 작은 진입점/닫기 진입점으로 계획한다. 게임 소유 정보가 없거나 양쪽 화면 게임이면 숨긴다.
+- `system/rootfs/usr/libexec/banana/run-retroarch`: `BANANA_DRM_LEASE_FD`가 있을 때 상단 독점 lease로 플레이, 기존 `BANANA_RA_CMD` FIFO가 하단 메뉴 명령을 처리한다. 그래서 일반 `run-store-app`이나 양쪽 SDL 창 구동을 게임 도중 재사용하면 안 된다. BananaUI가 하단 canvas에 WPE offscreen 의 프레임을 표시하는 방법을 우선한다. 프로세스 종료 또는 F 메뉴 진입 시 기존 하단 프레임/입력 복구, 게임 lease 유지. DMA-BUF를 검증할 때까지 bounded SHM을 고정 해상도로만 사용한다.
+- `native/rgds_wpe.cpp`는 독립 앱 전용이며 게임 중 창 생성 요청을 거부한다. Linux supervisor protocol (`host_control.py`)은 same UID/root Unix socket으로 mode/close/snapshot을 받고 앱은 상단 게임 프레임·패드를 잡지 않는다. 실제 BananaUI에서 하단 framebuffer/IPC 제어를 붙이기 전까지 in-game은 프리뷰뿐이다.
+
+## 오디오 경로
+
+RGDS `system/bananad/bananad.c`의 1150–1190 근처에서 `/run/banana/asound.conf`를 갱신한다. 기본 재생은 `hw:<card>`, `banana_eq`를 거친 `hw:<card>` 또는 BlueALSA이며 48kHz S16 stereo. **두 프로세스가 이 장치를 각각 열면 실패할 수 있으므로 단순한 마스터 볼륨 제어로 해결하지 않는다.**
+
+목표: 단일 PCM 소유자, 게임·유튜브 두 입력을 별도 stream으로 받아 48kHz stereo로 정규화, 10ms 정도 gain 승하강을 거쳐 둘 다 동시 출력. 유튜브 음량은 공식 플레이어 제어, 하드웨어 믹서에서 소스를 분리해 추가 gain이 필요하면 각 stream의 기준 음량 정책을 명확히 한다. `AudioMix` 및 `MixBus`는 C++17 순수 로직으로 회귀시험 가능한 부분이다. `MixBus`는 두 독립 bounded SPSC ring, single output consumer, 한 atomic gain pair, zero-fill/underrun+overrun 카운터, output thread에서 메모리 할당 0을 제공한다. 실제 PCM capture/ALSA plug는 아직 연결되지 않았다.
+
+실행 단계:
+1. 프로그램 실행 전부터 game PCM을 소유자/브로커로 라우팅할 준비. 게임 측 프로세스의 격리된 config 또는 emulator-specific audio device 설정을 사용, 전역 `/etc/asound.conf`/route를 바꾸지 않는다. 영상 측 WebKit/GStreamer 역시 별도 stream.
+2. 브로커만 현행 bananad가 정한 output PCM 및 speaker EQ를 소유. 헤드폰/스피커/BT route change를 감지하면 한 소유자만 정리하고 재연다. 실패하면 게임 소리를 유지/복구하고 영상 소리 동시 재생만 중단.
+3. `게임만 / 유튜브만 / 둘 다`는 source gain pair, 별도 슬라이더, 부드러운 ramp. 테스트 순서: 빈 input으로 silence, 게임만/영상만/둘 다, overrun/underrun, 각 stream 음량 분리, pause/return, 포화, 녹음 비간섭. 실제 48kHz 각 게임·GStreamer clock 동기 상태 및 하드웨어 latency, sleep/resume 확인.
+4. 게임 중 영상 해상도·프레임은 RGDS Mali/RK3566 성능으로 실측한다. 프레임 드랍이나 RAM 부족 시 영상 360p/480p 또는 기능 비활성, 기존 게임의 속도를 유지. 사용자 동시 화면이 필요한 목적이므로 하단이 숨겨지면 영상도 중단한다.
+
+다음 실제 코드 이식 대상은 독립 네이티브 호스트 검증이 통과한 후 따로 review branch를 사용한다. 다른 계정이 진행 중인 Duo 펌웨어 및 RGDS 기존 안정 OTA를 자동 변경하지 않는다.
+
+## RG DS 보안상 실제 런타임 선행 조건 (2026-12-25)
+
+- 실제 native ARM64 compile + isolated offline WPE frame (`TUBE_RGDS_HEADLESS_FRAME_OK 2 160x120 pink=18235`) 성공: Tube-AIO Actions 51716784670, source c5d16f4. 7개 policy/IPC tests 전부 통과. 실제 RGDS 패널/방송/소리는 아직 미확인.
+- RGDS `buildroot/board/rgds/linux-rocknix.config`는 `CONFIG_USER_NS` 비활성, `linux-banana.fragment`는 `CONFIG_MEDIA_SUPPORT` 비활성. WPE의 안전한 bubblewrap sandbox는 사용자 네임스페이스를 필요로 하므로 기존 시스템에서 실행된다고 주장하거나 sandbox를 끄지 않는다. `rgds/kernel-tube-sandbox.fragment`를 별도 시험 커널 후보로 추가하고, actual kernel config/boot 후 비특권 프로세스 실행, 정확한 `/usr/bin/bwrap`와 `/usr/bin/xdg-dbus-proxy`, render/DRM 입력 권한을 검증한다. 기존 시스템 전체 sysctl 및 권한 글로벌 변경 금지. 하드웨어 비디오 decode도 아직 지원 근거 없음, 초기는 360p/480p 소프트웨어 성능을 측정한다.
+- Buildroot 2026.02.3 (679b9ead)의 RGDS 정확 소스(68c50cf)에서 실제 defconfig/show-info: baseline 170 packages, minimal sandbox support 174 (bubblewrap, libcap, xdg-dbus-proxy, host-gperf), WPE multimedia sandbox runtime 209 packages (39 추가, 기존 제거 없음), WPE 2.50.5, bubblewrap 0.11.2, xdg-dbus-proxy 0.1.7. 다운로드/패키지 compile 없이 실제 옵션 활성화 확인. 런타임 덩치가 커 immutable RGDS 시스템 파티션에 전부 추가하지 않고 SD 앱 번들 목표. 실제 빌드/라이선스/ABI 및 사이즈 별도 확인. `rgds/prepare_runtime.py`는 같은 정확한 metadata 결과를 깨끗한 output으로 재현하며 소스나 firmware partition은 수정하지 않는다.
