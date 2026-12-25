@@ -70,3 +70,7 @@ ARM64 run 51731096945에서 공식 ALSA ioplug API로 실제 두 playback handle
 ### RG DS 기존 KMS API 연결 어댑터
 
 `native/rgds_lower_adapter.hpp`는 RGDS 정확한 소스 68c50cf...의 `Display::present(scr, dmg)`, `leasedScreen()`, `flipPending()`, 640×480 크기, `Damage{x0,y0,x1,y1}` 및 backend `pixels()/invalidate()` 계약에 맞춘 source-only 어댑터다. 실제 원본 `kms.h` (SHA256 54c6112f...)와 `colors.h` (28636f2c...)를 사용한 template compile-only 시험 통과. 자체 mock 시험에서도 상단 damage 0/하단 전체, 첫 flip 중 터치 억제, 하단 touch 전용, F 메뉴·앱 닫기·flip 실패 시 기존 렌더러 invalidate/복귀 확인. 현재 RGDS main/펌웨어에는 호출 추가 안 함. 다음 `gamePanel`의 실제 소유자에게 연결할 때 page/companion/focus/lease/lid 정책, 앱 close signal, runtime process 및 별도 PCM 경로를 한 세션으로 묶는다. hardware의 실제 frame/poll/복귀 검증 전에는 기능 활성화하지 않는다.
+
+### 실제 네이티브 소유자 제어 연결
+
+`preview.py --owner-managed --mode in-game --game-panels single --control-socket ...`는 브라우저 HTTP의 open을 거부하고 실제 UI owner의 private root peer control만 내장 launch를 허용한다. 닫기는 앱도 요청할 수 있지만 다시 열 수 없다. `native_control.hpp`는 신뢰된 로컬 socket identity/0600/peer UID 확인, 최대 80ms I/O (UI가 아닌 supervisor thread에서만), 영상 ID를 포함하지 않는 revision/open/gain 4개 숫자 receipt를 파싱한다. close 후 game 100/video 0으로 정상 경로 복구 의도를 반환. `native_begin`은 이미 single game context일 때만 허용, dual-game은 거부. local C++ parse와 Python policy pass, 실제 Python→C++ Unix/HTTP owner-managed cross-language 시험은 ARM64 CI에서 실행한다. 이 API는 별도 UI 로컬 정책을 대체하지 않는다. 실제 owner orchestration/worker launch 및 UI hook은 후속.

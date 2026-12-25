@@ -14,6 +14,18 @@ class HostControlTest(unittest.TestCase):
         self.assertTrue(dispatch_host({'op':'close'},s,lock,uid,uid)['ok']);self.assertEqual(s.gains,{'game':100,'video':0})
         self.assertTrue(dispatch_host({'op':'configure','mode':'in-game','game_panels':'dual'},s,lock,uid,uid)['ok']);self.assertFalse(s.available)
         self.assertFalse(dispatch_host({'op':'open'},s,lock,uid,uid)['ok'])
+    def test_native_owner_policy(self):
+        s=Session();lock=Lock();s.configure('in-game','single')
+        self.assertFalse(dispatch_host({'op':'native_begin'},s,lock,1000,1000,True)['ok'])
+        self.assertFalse(s.opened)
+        r=dispatch_host({'op':'native_begin'},s,lock,0,1000,True)
+        self.assertTrue(r['ok']);self.assertEqual(r['native'][1:],(1,100,100))
+        s.action('game_volume',35);s.action('audio','video')
+        self.assertEqual(dispatch_host({'op':'native_state'},s,lock,0,1000,True)['native'][1:],(1,0,100))
+        s.action('close')
+        self.assertEqual(dispatch_host({'op':'native_state'},s,lock,0,1000,True)['native'][1:],(0,100,0))
+        s.configure('in-game','dual')
+        self.assertFalse(dispatch_host({'op':'native_begin'},s,lock,0,1000,True)['ok'])
     def test_unix_transport(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'tube.sock';s=Session()

@@ -10,22 +10,35 @@ from pathlib import Path
 from threading import Thread
 
 
-def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int) -> dict:
+def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int, owner_managed: bool = False) -> dict:
     if peer_uid not in (0, owner_uid):
         return {'ok':False,'error':'unauthorized host peer'}
     try:
         op=req['op']
+        if owner_managed and peer_uid != 0:
+            raise ValueError('native owner only')
         with lock:
-            if op=='configure':session.configure(req['mode'],req['game_panels'])
+            if op=='native_begin':
+                if not owner_managed or session.mode!='in-game' or session.game_panels!='single':
+                    raise ValueError('explicit single-screen owner session required')
+                session.action('open')
+            elif op=='native_close':session.action('close')
+            elif op=='native_state':pass
+            elif op=='configure':session.configure(req['mode'],req['game_panels'])
             elif op=='close':session.action('close')
             elif op!='snapshot':raise ValueError('unsupported host operation')
+            if op.startswith('native_'):
+                g=session.gains
+                # Native caller needs only a bounded control receipt, never
+                # video IDs, names or any account information.
+                return {'ok':True,'native':(session.revision,int(session.opened and session.available),100 if session.mode=='in-game' and not session.opened else g['game'],g['video'])}
             return {'ok':True,'state':session.snapshot()}
     except (ValueError,TypeError,KeyError) as exc:
         return {'ok':False,'error':str(exc)}
 
 
 class HostControl:
-    def __init__(self, path: Path, session, lock):
+    def __init__(self, path: Path, session, lock, owner_managed=False):
         path=path.absolute(); parent=path.parent
         if not parent.exists(): parent.mkdir(mode=0o700, parents=False)
         info=parent.lstat()
@@ -41,9 +54,11 @@ class HostControl:
                 try:
                     line=self.rfile.readline(4097)
                     if not line or len(line)>4096 or not line.endswith(b'\n'):raise ValueError('bounded JSON line required')
-                    response=dispatch_host(json.loads(line),session,lock,peer_uid,uid)
+                    response=dispatch_host(json.loads(line),session,lock,peer_uid,uid,owner_managed)
                 except (ValueError,TypeError,KeyError) as exc:response={'ok':False,'error':str(exc)}
-                self.wfile.write(json.dumps(response,ensure_ascii=False).encode()+b'\n')
+                if 'native' in response:
+                    self.wfile.write(('TUBE1 %d %d %d %d\n' % tuple(response['native'])).encode('ascii'))
+                else:self.wfile.write(json.dumps(response,ensure_ascii=False).encode()+b'\n')
         self.server=socketserver.ThreadingUnixStreamServer(str(path),Handler);self.server.daemon_threads=True
         path.chmod(0o600); self.path=path; self.identity=path.lstat().st_ino
         self.thread=Thread(target=self.server.serve_forever,daemon=True);self.thread.start()

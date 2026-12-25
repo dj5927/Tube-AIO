@@ -13,7 +13,9 @@ from host_control import HostControl
 WEB = Path(__file__).resolve().parent / 'web'
 
 
-def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None):
+def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False):
+    if owner_managed and (preview or mode!="in-game" or game_panels!="single" or control_socket is None):
+        raise ValueError("owner-managed mode requires explicit single-screen game and private control socket")
     session = Session(); session.configure(mode, game_panels)
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
@@ -48,6 +50,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                     if name == 'preview_mode':
                         if not preview: raise ValueError('host owns display policy')
                         session.configure(value['mode'], value['game_panels'])
+                    elif name == 'open' and owner_managed: raise ValueError('native owner owns display launch')
                     else: session.action(name, value)
                     result = session.snapshot()
                 self.reply(200, {**result,'preview':preview})
@@ -55,7 +58,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 self.reply(400, {'error':str(exc)})
     server = ThreadingHTTPServer(('127.0.0.1',port), Handler)
     print(f'Tube-AIO Banana preview: http://127.0.0.1:{server.server_port}/?panel=preview', flush=True)
-    host = HostControl(control_socket, session, lock) if control_socket else None
+    host = HostControl(control_socket, session, lock, owner_managed) if control_socket else None
     try: server.serve_forever()
     finally:
         server.server_close()
@@ -63,5 +66,5 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
 
 if __name__ == '__main__':
     p=argparse.ArgumentParser(); p.add_argument('--port', type=int, default=8765); p.add_argument('--preview',action='store_true')
-    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path)
-    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket)
+    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true')
+    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed)
