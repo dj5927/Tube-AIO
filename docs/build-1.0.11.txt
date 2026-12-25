@@ -1,0 +1,5 @@
+Tube AIO 1.0.11 / code67
+APK bytes: 77840393
+SHA256: 3D848D3AB415CCCD135B51AF681A13B59A7E0F4A3216CF40EBAAF07C561A65E8
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Final assembleDebug / lintDebug / emulator upgrade / PlaybackDiagnosticsSmoke PASS. Live public test playback produced persistent source start, metadata age (4s), video/audio expiry (21594s), buffering start, ready, playing, rebuffer and resumed events. No raw source URL in observed diagnostic records. ADB launch was initially delayed; playback was subsequently confirmed. Diagnostic menu/share/clear, actual recovery-trigger recording, physical device and natural long-duration expiry not runtime verified. C archive used due prior R I/O error. Playback/recovery policy unchanged.

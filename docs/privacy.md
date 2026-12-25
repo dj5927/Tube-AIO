@@ -6,3 +6,6 @@ Local subscriptions, likes, history and recommendation signals are stored on the
 
 맞춤 추천은 동의 후 앱 내부 검색, 실제 시청 시간, 좋아요를 반영합니다. 관심 키워드가 영상 검색 서비스에 전달될 수 있습니다. 다른 앱의 기록은 접근하지 않습니다. 설정에서 철회하면 추천 프로필을 지우며 일반 시청 기록은 중복 방지에 사용합니다.
 Personalized recommendations are opt-in and use in-app searches, actual viewing time and likes. Topic keywords may be sent to the media search service. No other app history is accessed. Opt-out clears the profile; ordinary watch history is retained for duplicate avoidance.
+
+재생 진단 로그는 기기에만 최근 24시간 최대 600개 기술 이벤트를 저장합니다. 영상 제목, 영상 주소 원문, 인증 정보는 기록하지 않으며 자동 전송하지 않습니다. 설정에서 기록을 끄거나 지우고 직접 공유할 수 있습니다.
+Playback diagnostics retain up to 600 technical events for 24 hours on-device. No original media URLs, titles or credentials are recorded, and nothing is uploaded automatically. Recording can be disabled, cleared or manually shared in Settings.

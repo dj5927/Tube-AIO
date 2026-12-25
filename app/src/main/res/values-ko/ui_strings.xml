@@ -367,4 +367,10 @@
     <string name="recommend_yes">동의</string>
     <string name="recommend_no">동의 안 함</string>
     <string name="recommend_settings_detail">앱 내부 활동을 추천에 활용</string>
+    <string name="diagnostics_record">재생 진단 기록</string>
+    <string name="diagnostics_record_detail">기기에만 기술 로그를 저장하며 자동 전송하지 않음</string>
+    <string name="diagnostics_title">재생 진단 로그</string>
+    <string name="diagnostics_detail">최근 24시간, 최대 600개 기록. 시간과 버퍼는 밀리초, 주소 만료는 초 단위입니다. 주소 원문과 영상 제목은 저장하지 않습니다.</string>
+    <string name="diagnostics_empty">아직 재생 진단 기록이 없어요.</string>
+    <string name="diagnostics_clear_confirm">재생 진단 기록을 지울까요?</string>
 </resources>

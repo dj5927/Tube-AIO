@@ -367,4 +367,10 @@
     <string name="recommend_yes">同意</string>
     <string name="recommend_no">不同意</string>
     <string name="recommend_settings_detail">使用应用内活动改善推荐</string>
+    <string name="diagnostics_record">记录播放诊断</string>
+    <string name="diagnostics_record_detail">仅在本机保存技术日志，不自动上传</string>
+    <string name="diagnostics_title">播放诊断日志</string>
+    <string name="diagnostics_detail">最近24小时，最多600条。时间和缓冲以毫秒计，链接有效期以秒计。不记录原始链接或视频标题。</string>
+    <string name="diagnostics_empty">暂无播放诊断记录。</string>
+    <string name="diagnostics_clear_confirm">清除播放诊断记录？</string>
 </resources>

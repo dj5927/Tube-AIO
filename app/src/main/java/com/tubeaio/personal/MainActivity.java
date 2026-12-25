@@ -1874,6 +1874,8 @@ public class MainActivity extends Activity {
   toneRow[0]=settingsRow(playback,NavIcon.AUDIO,UiText.t(R.string.music_tone),tones[StableAudio.tone(this)],()->{
    PanelUi.menu(this,UiText.t(R.string.music_tone),tones,StableAudio.tone(this),next->{PlaybackService.setMusicTone(this,next);toneRow[0].setText(tones[next]);},null);
   });
+  settingsToggle(playback,NavIcon.HISTORY,UiText.t(R.string.diagnostics_record),UiText.t(R.string.diagnostics_record_detail),PlaybackDiagnostics.enabled(this),on->PlaybackDiagnostics.setEnabled(this,on));
+  settingsRow(playback,NavIcon.HISTORY,UiText.t(R.string.diagnostics_title),UiText.t(R.string.diagnostics_detail),this::showPlaybackDiagnostics);
   LinearLayout subtitle=settingsSection(body,UiText.t(R.string.cc_title));
   settingsToggle(subtitle,NavIcon.CAPTIONS,UiText.t(R.string.cc_enable),UiText.t(R.string.cc_enable_detail),captions.enabled(),captions::setEnabled);
   final TextView[] captionLanguage={null};
@@ -1902,6 +1904,24 @@ public class MainActivity extends Activity {
   ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];
   for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
   return new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8);
+ }
+ private void showPlaybackDiagnostics(){
+  LinearLayout body=column();body.setPadding(dp(12),dp(4),dp(12),dp(8));
+  TextView info=label(UiText.t(R.string.diagnostics_detail),12,muted);body.addView(info);
+  LinearLayout buttons=row();body.addView(buttons);
+  ScrollView logScroll=new ScrollView(this);
+  TextView log=label("",11,ink);log.setTypeface(Typeface.MONOSPACE);log.setTextIsSelectable(true);log.setPadding(dp(4),dp(8),dp(4),dp(8));
+  logScroll.addView(log,new ScrollView.LayoutParams(-1,-2));
+  body.addView(logScroll,new LinearLayout.LayoutParams(-1,dp(Math.min(420,Math.max(140,getResources().getConfiguration().screenHeightDp/2)))));
+  Runnable refresh=()->{String text=PlaybackDiagnostics.snapshot(this);log.setText(text.isEmpty()?UiText.t(R.string.diagnostics_empty):text);logScroll.post(()->logScroll.fullScroll(View.FOCUS_DOWN));};
+  button(buttons,UiText.t(R.string.ui_refresh),refresh,true);
+  button(buttons,UiText.t(R.string.ui_share_19143),()->{
+   String text=PlaybackDiagnostics.snapshot(this);if(text.isEmpty()){refresh.run();return;}
+   startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),UiText.t(R.string.diagnostics_title)));
+  },true);
+  button(buttons,UiText.t(R.string.ui_clear),()->new AlertDialog.Builder(this).setTitle(UiText.t(R.string.diagnostics_clear_confirm))
+   .setNegativeButton(UiText.t(R.string.ui_cancel),null).setPositiveButton(UiText.t(R.string.ui_clear),(d,w)->{PlaybackDiagnostics.clear(this);refresh.run();}).show(),true);
+  new AlertDialog.Builder(this).setTitle(UiText.t(R.string.diagnostics_title)).setView(body).setPositiveButton(UiText.t(R.string.ui_close),null).show();refresh.run();
  }
  private void showLicenses(){
   try(InputStream in=getAssets().open("licenses/THIRD_PARTY_NOTICES.md")){

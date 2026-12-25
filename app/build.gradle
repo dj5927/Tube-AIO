@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.tubeaio.personal'
  compileSdk 36
- defaultConfig { applicationId 'com.tubeaio.personal'; minSdk 26; targetSdk 35; versionCode 66; versionName '1.0.10'; testInstrumentationRunner 'com.tubeaio.personal.RecoveryProbe' }
+ defaultConfig { applicationId 'com.tubeaio.personal'; minSdk 26; targetSdk 35; versionCode 67; versionName '1.0.11'; testInstrumentationRunner 'com.tubeaio.personal.RecoveryProbe' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  buildTypes { release { minifyEnabled false } }
 }

@@ -367,4 +367,10 @@
     <string name="recommend_yes">同意する</string>
     <string name="recommend_no">同意しない</string>
     <string name="recommend_settings_detail">アプリ内の活動を推薦に利用</string>
+    <string name="diagnostics_record">再生診断の記録</string>
+    <string name="diagnostics_record_detail">端末内に技術ログを保存し、自動送信しません</string>
+    <string name="diagnostics_title">再生診断ログ</string>
+    <string name="diagnostics_detail">直近24時間、最大600件。時間とバッファはミリ秒、URLの有効期限は秒です。URLの原文と動画タイトルは記録しません。</string>
+    <string name="diagnostics_empty">再生診断の記録はありません。</string>
+    <string name="diagnostics_clear_confirm">再生診断ログを削除しますか？</string>
 </resources>

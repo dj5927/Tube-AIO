@@ -367,4 +367,10 @@
     <string name="recommend_yes">Allow</string>
     <string name="recommend_no">Do not allow</string>
     <string name="recommend_settings_detail">Use in-app activity for recommendations</string>
+    <string name="diagnostics_record">Record playback diagnostics</string>
+    <string name="diagnostics_record_detail">Keep technical events on this device; no automatic upload</string>
+    <string name="diagnostics_title">Playback diagnostics</string>
+    <string name="diagnostics_detail">Last 24 hours, up to 600 events. Times and buffer are in milliseconds; URL expiry is in seconds. URLs and titles are not recorded.</string>
+    <string name="diagnostics_empty">No playback events recorded yet.</string>
+    <string name="diagnostics_clear_confirm">Clear playback diagnostics?</string>
 </resources>

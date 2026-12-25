@@ -34,7 +34,7 @@ final class Extractor {
  static List<InfoItem> search(String query, boolean music)throws Exception {
   return SearchInfo.getInfo(ContentLocale.YOUTUBE,ContentLocale.YOUTUBE.getSearchQHFactory().fromQuery(query,Collections.singletonList(music?"music_songs":"videos"),"")).getRelatedItems();
  }
- static StreamInfo info(String url)throws Exception { return StreamInfo.getInfo(ContentLocale.YOUTUBE,url); }
+ static StreamInfo info(String url)throws Exception { StreamInfo info=StreamInfo.getInfo(ContentLocale.YOUTUBE,url);PlaybackDiagnostics.acquired(info);return info; }
  static boolean direct(Stream s){return s.isUrl()&&s.getContent()!=null&&s.getContent().startsWith("https://")&&s.getDeliveryMethod()==DeliveryMethod.PROGRESSIVE_HTTP;}
  static int height(VideoStream s){
   // The quality label is based on the vertical video's short edge (144x256 is 144p).
