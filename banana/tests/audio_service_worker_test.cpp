@@ -46,11 +46,22 @@ int main(){
     assert(worker.videoSession(0));close(vfd);assert(!worker.videoSession(72));
     assert(game.write(samples.data(),audioPeriod)==audioPeriod);
     waitFor([&]{assert(game.refresh());return game.outstanding()==0;});
-    close(gameFd);waitFor([&]{return worker.state()==AudioWorkerState::gameEnded;});
-    worker.stop();assert(access(gp.c_str(),F_OK)<0&&access(vp.c_str(),F_OK)<0);
+    // Closing PCM (e.g. game menu or device re-open) is not process exit.
+    assert(worker.videoSession(73));int continuationFd=connectAt(vp);AudioClient continuation(continuationFd,73);
+    assert(continuation.write(samples.data(),audioPeriod)==audioPeriod);
+    waitFor([&]{assert(continuation.refresh());return continuation.outstanding()==0;});
+    close(gameFd);waitFor([&]{return worker.state()==AudioWorkerState::waiting;});
+    assert(continuation.write(samples.data(),audioPeriod)==audioPeriod);
+    waitFor([&]{assert(continuation.refresh());return continuation.outstanding()==0;});
+    assert(access(gp.c_str(),F_OK)==0&&access(vp.c_str(),F_OK)==0);
+    auto newGameFd=connectAt(gp);AudioClient newGame(newGameFd,71);
+    assert(newGame.write(samples.data(),audioPeriod)==audioPeriod);
+    waitFor([&]{return worker.state()==AudioWorkerState::playing;});
+    waitFor([&]{assert(newGame.refresh());return newGame.outstanding()==0;});
+    close(continuationFd);close(newGameFd);worker.stop();assert(worker.state()==AudioWorkerState::stopped);assert(access(gp.c_str(),F_OK)<0&&access(vp.c_str(),F_OK)<0);
     AudioServiceWorker<Sink> stopped(81,82);
     assert(stopped.start({gp,geteuid(),getegid()},{vp,geteuid(),getegid()},"null"));
     stopped.stop();assert(stopped.state()==AudioWorkerState::stopped);
     assert(access(gp.c_str(),F_OK)<0&&access(vp.c_str(),F_OK)<0);assert(rmdir(dir.c_str())==0);
-    std::puts("TUBE_AUDIO_WORKER_OK paced owner, pre-game ready, late video, independent credits, stop and cleanup");
+    std::puts("TUBE_AUDIO_WORKER_OK paced owner, pre-game ready, late video, game PCM reconnect, independent credits, stop and cleanup");
 }

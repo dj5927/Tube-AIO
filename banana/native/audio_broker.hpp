@@ -31,7 +31,8 @@ class AudioBroker {
 public:
     AudioBroker(int gameFd,int videoFd,std::uint64_t generation):game_(gameFd),video_(videoFd),generation_(generation),videoGeneration_(generation){}
     // Broker output thread only. Endpoints are owned/closed by the supervisor.
-    bool attachGame(int fd){if(game_>=0||fd<0)return false;game_=fd;return true;}
+    bool attachGame(int fd){if(pending_||game_>=0||fd<0)return false;bus_.discardGame();gameCommitted_=0;game_=fd;return true;}
+    bool detachGame(){if(pending_)return false;game_=-1;bus_.discardGame();gameCommitted_=0;return true;}
     bool attachVideo(int fd,std::uint64_t gen){if(pending_||video_>=0||fd<0||!gen)return false;bus_.discardVideo();video_=fd;videoGeneration_=gen;videoCommitted_=0;return true;}
     bool detachVideo(){if(pending_)return false;video_=-1;videoGeneration_=0;bus_.discardVideo();videoCommitted_=0;bus_.setGains({100,0});return true;}
     bool policyGain(int gamePercent,int videoPercent){if(gamePercent<0||gamePercent>100||videoPercent<0||videoPercent>100)return false;bus_.setGains({gamePercent,videoPercent});return true;}

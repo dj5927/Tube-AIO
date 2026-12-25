@@ -64,13 +64,14 @@ class AudioService {
     std::uint64_t activeVideoGeneration_=0;
     std::atomic<std::uint64_t> latestVideoGeneration_,requestedVideoGeneration_{0};
     std::atomic<uint32_t> desired_{100u<<16};
-    bool started_=false,used_=false,gameValid_=false;
+    bool started_=false,used_=false,gameValid_=false,reconnectGame_=false;
     std::array<int16_t,audioPeriod*2> output_{};
+    void closeGame(){if(game_>=0){::close(game_);game_=-1;broker_.detachGame();}}
     void closeVideo(){
         if(video_>=0){::close(video_);video_=-1;activeVideoGeneration_=0;broker_.detachVideo();}
     }
 public:
-    AudioService(std::uint64_t gameGeneration,std::uint64_t videoGeneration):broker_(-1,-1,gameGeneration),latestVideoGeneration_(videoGeneration?videoGeneration-1:UINT64_MAX),gameValid_(gameGeneration!=0){}
+    AudioService(std::uint64_t gameGeneration,std::uint64_t videoGeneration,bool reconnectGame=false):broker_(-1,-1,gameGeneration),latestVideoGeneration_(videoGeneration?videoGeneration-1:UINT64_MAX),gameValid_(gameGeneration!=0),reconnectGame_(reconnectGame){}
     ~AudioService(){stop();}
     bool start(const AudioEndpoint& game,const AudioEndpoint& video,const std::string& originalRoute){
         if(started_||used_||!gameValid_||latestVideoGeneration_==UINT64_MAX||game.path==video.path)return false;
@@ -92,7 +93,7 @@ public:
     // for an absent video client. Game remains on the same physical route.
     AudioTick tick(){
         if(!started_)return AudioTick::outputFailed;
-        if(game_<0){game_=gameListener_.acceptPeer();if(game_<0)return AudioTick::idle;if(!broker_.attachGame(game_))return AudioTick::outputFailed;}
+        if(game_<0){game_=gameListener_.acceptPeer();if(game_>=0&&!broker_.attachGame(game_))return AudioTick::outputFailed;}
         auto gen=requestedVideoGeneration_.load(std::memory_order_acquire);
         if(video_>=0&&activeVideoGeneration_!=gen)closeVideo();
         if(!gen){
@@ -101,18 +102,23 @@ public:
             int fd=videoListener_.acceptPeer();
             if(fd>=0){if(broker_.attachVideo(fd,gen)){video_=fd;activeVideoGeneration_=gen;}else ::close(fd);}
         }
-        if(!broker_.drain(AudioSource::game)){stop();return AudioTick::gameEnded;}
+        if(game_>=0&&!broker_.drain(AudioSource::game)){
+            closeGame();if(!reconnectGame_){stop();return AudioTick::gameEnded;}
+        }
         if(video_>=0&&!broker_.drain(AudioSource::video)){closeVideo();}
+        if(game_<0&&video_<0)return AudioTick::idle;
         auto pair=desired_.load(std::memory_order_acquire);
         broker_.policyGain(video_>=0?static_cast<int>(pair>>16):100,video_>=0?static_cast<int>(pair&65535U):0);
         if(!broker_.prepare(output_.data(),audioPeriod)||sink_.write(output_.data(),audioPeriod)<0||!broker_.commit()){
             stop();return AudioTick::outputFailed;
         }
-        if(!broker_.credit(AudioSource::game)){stop();return AudioTick::gameEnded;}
+        if(game_>=0&&!broker_.credit(AudioSource::game)){
+            closeGame();if(!reconnectGame_){stop();return AudioTick::gameEnded;}
+        }
         if(video_>=0&&!broker_.credit(AudioSource::video))closeVideo();
-        return AudioTick::playing;
+        return game_>=0?AudioTick::playing:AudioTick::idle;
     }
-    void stop(){closeVideo();if(game_>=0){::close(game_);game_=-1;}gameListener_.close();videoListener_.close();sink_.close();started_=false;}
+    void stop(){closeVideo();closeGame();gameListener_.close();videoListener_.close();sink_.close();started_=false;}
     const auto& lastBlockForTest()const{return output_;}
 };
 }

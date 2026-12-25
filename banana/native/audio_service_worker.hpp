@@ -40,12 +40,14 @@ class AudioServiceWorker {
         state_.store(AudioWorkerState::stopped,std::memory_order_release);
     }
 public:
-    AudioServiceWorker(uint64_t gameGen,uint64_t videoGen):service_(gameGen,videoGen){}
+    AudioServiceWorker(uint64_t gameGen,uint64_t videoGen):service_(gameGen,videoGen,true){}
     AudioServiceWorker(const AudioServiceWorker&)=delete;
     AudioServiceWorker& operator=(const AudioServiceWorker&)=delete;
     ~AudioServiceWorker(){stop();}
     // One trusted owner invokes start/stop, before the game is launched and
-    // after it ends. Start returns only when both listener sockets and PCM
+    // after the GAME PROCESS ends, not merely when its PCM handle is closed.
+    // A temporarily closed game PCM may reconnect to the same private listener.
+    // Start returns only when both listener sockets and PCM
     // have opened; do not redirect the game on failure.
     bool start(const AudioEndpoint& game,const AudioEndpoint& video,const std::string& route){
         if(state()!=AudioWorkerState::newSession)return false;

@@ -72,6 +72,7 @@ public:
         while(frames){auto n=std::min(frames,PeriodFrames);game_.pull(g_.data(),n);video_.pull(v_.data(),n);
             mixer_.mix(g_.data(),v_.data(),out,n,2);frames-=n;out+=n*2;}
     }
+    void discardGame(){game_.discard();}
     void discardVideo(){video_.discard();}
     uint32_t gameConsumed()const{return game_.consumed();} uint32_t videoConsumed()const{return video_.consumed();}
     uint32_t gameDropped()const{return game_.dropped();} uint32_t videoDropped()const{return video_.dropped();}
