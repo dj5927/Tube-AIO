@@ -1,0 +1,22 @@
+Tube AIO 1.0.20 / code 76
+APK bytes 77960309
+SHA-256 11109d9b5818227e95a76f8c287a6e6be7c6c764552a2826c13af57e15b1d45c
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+Shorts: separate title and view-count lines, including zero views.
+Fullscreen controls: local like/follow, share, comments, and Music-only album add.
+Long-form/Music comments: compact bottom sheet, approximately one third of the
+display, no video-frame resize, native scroll and downward drag.
+My Albums: device-local metadata, names, add to existing/new, rename/remove/delete,
+play all, shuffle, finite queue in foreground/background, artwork and track list.
+
+Built offline with cached Gradle 9.9.2. assembleDebug, assembleDebugAndroidTest and
+lintDebug passed. 113 JVM album model checks passed. On Android 16 emulator (offline,
+synthetic data), app updated in place; UI verified Music album shelf/detail, stored
+add/duplicate/remove/rename, play-all and shuffle buttons, Shorts title and count
+including zero, finite queue, fullscreen icons, same video size with one-third
+scrolling comment sheet, real downward pointer gesture dismissal, and the previous
+Korean view-count fixture passed for all six Android listing paths.
+No real music streaming was tested. Physical phone layout, actual online comments,
+and continuous real source playback remain unverified. Existing media access,
+playback recovery and OTA signing policies retained.

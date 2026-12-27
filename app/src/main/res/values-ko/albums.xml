@@ -1,0 +1,23 @@
+<resources>
+    <string name="full_follow">구독하기 (앱 내)</string>
+    <string name="full_unfollow">구독 취소 (앱 내)</string>
+    <string name="my_albums">마이앨범</string>
+    <string name="album_add">마이앨범에 추가</string>
+    <string name="album_new">새 앨범 만들기</string>
+    <string name="album_name">앨범 이름</string>
+    <string name="album_create">만들기</string>
+    <string name="album_play_all">전체 듣기</string>
+    <string name="album_shuffle">랜덤 재생</string>
+    <string name="album_empty">아직 앨범이 없어요</string>
+    <string name="album_tracks_empty">아직 곡이 없어요</string>
+    <string name="album_added">앨범에 추가했어요</string>
+    <string name="album_exists">이미 앨범에 있는 곡이에요</string>
+    <string name="album_rename">앨범 이름 변경</string>
+    <string name="album_remove">앨범에서 제거</string>
+    <string name="album_delete">앨범 삭제</string>
+    <string name="album_delete_confirm">이 앨범을 삭제할까요?</string>
+    <string name="album_choose">앨범 선택</string>
+    <string name="album_queue">앨범 재생목록</string>
+    <string name="album_count">%1$d곡</string>
+    <string name="album_bad_name">앨범 이름이 비었거나 이미 있어요</string>
+</resources>

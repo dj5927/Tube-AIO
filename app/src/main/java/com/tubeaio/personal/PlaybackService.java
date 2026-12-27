@@ -48,7 +48,7 @@ public class PlaybackService extends Service {
  private boolean resumeShortAfterHome;
  private static WeakReference<MainActivity> controls=new WeakReference<>(null);
  private static Navigation offered;
- record Navigation(String url,List<String> items,int index,int quality) {
+ record Navigation(String url,List<String> items,int index,int quality,String albumId) {
   boolean has(int delta){return index+delta>=0&&index+delta<items.size();}
  }
  private final java.util.concurrent.ExecutorService navigationIO=Executors.newSingleThreadExecutor();
@@ -56,9 +56,9 @@ public class PlaybackService extends Service {
  private long navigationTicket;
  static void registerControls(MainActivity a){controls=new WeakReference<>(a);}
  static void unregisterControls(MainActivity a){if(controls.get()==a)controls.clear();}
- static void offerNavigation(String url,List<String> items,int index,int quality){
+ static void offerNavigation(String url,List<String> items,int index,int quality,String albumId){
   if(url==null||index<0||index>=items.size()||!url.equals(items.get(index)))return;
-  Navigation n=new Navigation(url,List.copyOf(items),index,quality);
+  Navigation n=new Navigation(url,List.copyOf(items),index,quality,albumId);
   if(n.equals(offered))return;
   offered=n;
   if(running!=null)running.update();
@@ -103,7 +103,7 @@ public class PlaybackService extends Service {
     var source=warmSource!=null?warmSource:PlaybackSelection.choose(info,from.music(),from.audioOnly(),null,n.quality());
     if(source==null)throw new IllegalArgumentException();
     List<String> queue=new ArrayList<>(n.items());
-    if(index==queue.size()-1)for(var related:info.getRelatedItems()){
+    if(n.albumId()==null&&index==queue.size()-1)for(var related:info.getRelatedItems()){
      if(!(related instanceof StreamInfoItem row)||row.isShortFormContent()
          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM
@@ -111,7 +111,7 @@ public class PlaybackService extends Service {
      String next=PlaybackBookmark.publicUrl(row.getUrl(),false,from.music());
      if(next!=null&&!queue.contains(next)){queue.add(next);break;}
     }
-    if(from.music()&&index==queue.size()-1){
+    if(n.albumId()==null&&from.music()&&index==queue.size()-1){
      for(var candidate:LandingSnapshot.read(this,2)){
       if(!(candidate instanceof StreamInfoItem row)||row.isShortFormContent()||MusicSearchRank.likelyNonMusic(row.getName())
           ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
@@ -126,7 +126,7 @@ public class PlaybackService extends Service {
      boolean resume=requestedPlay;
      artist=info.getUploaderName()==null?"":info.getUploaderName();artwork="";
      var point=new PlaybackBookmark(url,info.getName(),0,false,from.music(),source.audioOnly(),bookmark.full(),null);
-     offered=new Navigation(url,List.copyOf(queue),index,n.quality());
+     offered=new Navigation(url,List.copyOf(queue),index,n.quality(),n.albumId());
      if(source.liveUrl()!=null)playLive(this,point,info,point.title(),source.liveUrl(),resume);
      else play(this,point,info,point.title(),source.video(),source.audio(),source.height(),0,point.music(),
        source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),resume,false,n.quality());

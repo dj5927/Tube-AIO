@@ -1,0 +1,23 @@
+<resources>
+    <string name="full_follow">关注频道（本地）</string>
+    <string name="full_unfollow">取消关注（本地）</string>
+    <string name="my_albums">我的专辑</string>
+    <string name="album_add">添加到我的专辑</string>
+    <string name="album_new">新建专辑</string>
+    <string name="album_name">专辑名称</string>
+    <string name="album_create">创建</string>
+    <string name="album_play_all">全部播放</string>
+    <string name="album_shuffle">随机播放</string>
+    <string name="album_empty">暂无专辑</string>
+    <string name="album_tracks_empty">暂无歌曲</string>
+    <string name="album_added">已添加到专辑</string>
+    <string name="album_exists">已在专辑中</string>
+    <string name="album_rename">重命名专辑</string>
+    <string name="album_remove">从专辑移除</string>
+    <string name="album_delete">删除专辑</string>
+    <string name="album_delete_confirm">删除此专辑？</string>
+    <string name="album_choose">选择专辑</string>
+    <string name="album_queue">专辑播放队列</string>
+    <string name="album_count">%1$d首</string>
+    <string name="album_bad_name">名称为空或已存在</string>
+</resources>

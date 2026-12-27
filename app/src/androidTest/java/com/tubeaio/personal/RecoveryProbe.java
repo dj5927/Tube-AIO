@@ -12,7 +12,7 @@ import java.util.Collections;
 /** Emulator-only integration probe. No test hook in the production APK. */
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
- private boolean music,screenOff,denied,ota,metadata,metadataFixture,viewCountFixture;
+ private boolean music,screenOff,denied,ota,metadata,metadataFixture,viewCountFixture,albumUiFixture;
  private String candidate,locale;
  @Override public void onCreate(Bundle args){
   super.onCreate(args);
@@ -21,6 +21,7 @@ public final class RecoveryProbe extends Instrumentation {
   metadata="true".equals(args.getString("metadata"));locale=args.getString("locale","ko-KR");
   metadataFixture="true".equals(args.getString("metadataFixture"));
   viewCountFixture="true".equals(args.getString("viewCountFixture"));
+  albumUiFixture="true".equals(args.getString("albumUiFixture"));
   candidate=args.getString("candidate");
   start();
  }
@@ -87,6 +88,114 @@ public final class RecoveryProbe extends Instrumentation {
    result.putString("stream","PASS: six Android list renderers, Korean 1.5만회 and actual 1회");
   }finally{contextField.set(null,previous);}
  }
+ private static Object field(Object o,String name)throws Exception{
+  var f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);
+ }
+ private static void put(Object o,String name,Object value)throws Exception{
+  var f=o.getClass().getDeclaredField(name);f.setAccessible(true);f.set(o,value);
+ }
+ private static Object invoke(Object o,String name,Class<?>[] types,Object... args)throws Exception{
+  var m=o.getClass().getDeclaredMethod(name,types);m.setAccessible(true);return m.invoke(o,args);
+ }
+ private void mainCheck(Checked action)throws Exception{
+  Throwable[] error={null};runOnMainSync(()->{try{action.run();}catch(Throwable t){error[0]=t;}});
+  if(error[0]!=null)throw new AssertionError("UI check: "+error[0],error[0]);
+ }
+ private interface Checked{void run()throws Exception;}
+ private static android.view.View findText(android.view.View root,String text){
+  if(root instanceof android.widget.TextView t&&text.contentEquals(t.getText()))return t;
+  if(root instanceof android.view.ViewGroup g)for(int i=0;i<g.getChildCount();i++){var hit=findText(g.getChildAt(i),text);if(hit!=null)return hit;}
+  return null;
+ }
+ private static android.widget.ScrollView findScroll(android.view.View root){
+  if(root instanceof android.widget.ScrollView s)return s;
+  if(root instanceof android.view.ViewGroup g)for(int i=0;i<g.getChildCount();i++){var hit=findScroll(g.getChildAt(i));if(hit!=null)return hit;}
+  return null;
+ }
+ private void verifyAlbumUi(Bundle result)throws Exception{
+  Context c=getTargetContext();
+  // Offline synthetic content only; do not start a real media stream.
+  c.getSharedPreferences("MainActivity",0).edit().putBoolean(InterestProfile.CONSENT,false).apply();
+  var songs=java.util.List.of(new MusicAlbums.Track("qaAlbum0001","QA 곡 하나","QA 가수","",180),new MusicAlbums.Track("qaAlbum0002","QA 곡 둘","QA 가수","",200),new MusicAlbums.Track("qaAlbum0003","QA 곡 셋","QA 가수","",220));
+  var album=MusicAlbums.create(c,"QA 마이앨범 "+SystemClock.elapsedRealtime(),songs.get(0));
+  check(album!=null,"album create");check(MusicAlbums.add(c,album.id(),songs.get(1)),"add");check(!MusicAlbums.add(c,album.id(),songs.get(1)),"duplicate");check(MusicAlbums.add(c,album.id(),songs.get(2)),"add third");
+  check(MusicAlbums.find(c,album.id()).tracks().equals(songs),"persist tracks");
+  MainActivity a=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  try{
+   SystemClock.sleep(7500);
+   mainCheck(()->{
+    invoke(a,"selectTab",new Class<?>[]{int.class},2);
+    var topics=(android.view.View)field(a,"topics");check(findText(topics,UiText.t(R.string.my_albums))!=null,"Music tab album button");
+    invoke(a,"showAlbums",new Class<?>[]{String.class},album.id());
+    var resultsView=(android.view.View)field(a,"results");
+    check(findText(resultsView,album.name())!=null,"album name visible");
+    check(findText(resultsView,songs.get(0).title())!=null,"song visible");
+    check(findText(resultsView,UiText.t(R.string.album_play_all))!=null&&findText(resultsView,UiText.t(R.string.album_shuffle))!=null,"play/shuffle buttons");
+    // Verify the actual Shorts poster view, including zero counts.
+    var row=new org.schabi.newpipe.extractor.stream.StreamInfoItem(0,"https://www.youtube.com/shorts/qaAlbum0001","QA Shorts title",org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM);
+    row.setShortFormContent(true);row.setViewCount(15000);
+    var tile=(android.view.View)invoke(a,"shortTile",new Class<?>[]{org.schabi.newpipe.extractor.stream.StreamInfoItem.class,Runnable.class},row,(Runnable)()->{});
+    check(findText(tile,"QA Shorts title")!=null,"Shorts title");
+    check(findText(tile,UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(15000)+UiText.t(R.string.ui_views))!=null,"Shorts count below title");
+    row.setViewCount(0);tile=(android.view.View)invoke(a,"shortTile",new Class<?>[]{org.schabi.newpipe.extractor.stream.StreamInfoItem.class,Runnable.class},row,(Runnable)()->{});
+    check(findText(tile,UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(0)+UiText.t(R.string.ui_views))!=null,"zero views visible");
+    // Populate the normal navigation path with an album and verify the terminal item cannot advance.
+    PlaybackService.offerNavigation(songs.get(2).url(),songs.stream().map(MusicAlbums.Track::url).toList(),2,0,album.id());
+    var mark=new PlaybackBookmark(songs.get(2).url(),songs.get(2).title(),0,false,true,true,false,null);
+    var nav=PlaybackService.navigationFor(mark);check(nav!=null&&album.id().equals(nav.albumId())&&!nav.has(1)&&nav.has(-1),"finite album navigation");
+    // Synthetic video and comments, injected only into the test process.
+    String url="https://www.youtube.com/watch?v=qaAlbum0001";
+    var info=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA video",0);
+    info.setUploaderName("QA 가수");info.setViewCount(15000);info.setLikeCount(7);info.setDuration(180);
+    put(a,"current",info);put(a,"currentUrl",url);put(a,"shortPlayback",false);put(a,"musicContext",true);put(a,"playingMusic",false);
+    invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
+    invoke(a,"setFull",new Class<?>[]{boolean.class},true);
+    invoke(a,"updateFullscreenActions",new Class<?>[]{});
+   });
+   check(await(()->{try{var scene=(android.view.View)field(a,"scene");return scene.getWidth()>scene.getHeight()&&scene.getHeight()>0;}catch(Exception e){return false;}},8000),"landscape");
+   int[] before={0};String url="https://www.youtube.com/watch?v=qaAlbum0001";
+   mainCheck(()->{
+    var frame=(android.view.View)field(a,"videoFrame");before[0]=frame.getHeight();
+    var controls=field(a,"watchControls");invoke(controls,"show",new Class<?>[]{});
+    var bar=(android.view.ViewGroup)field(controls,"socialBar");check(bar.isShown()&&bar.getChildCount()==5,"fullscreen social buttons");check(bar.getChildAt(4).isShown(),"music add action");
+    var cls=org.schabi.newpipe.extractor.comments.CommentsInfo.class;
+    var link=new org.schabi.newpipe.extractor.linkhandler.ListLinkHandler(url,url,"qaAlbum0001",java.util.List.of(),"");
+    var constructor=cls.getDeclaredConstructor(int.class,org.schabi.newpipe.extractor.linkhandler.ListLinkHandler.class,String.class);constructor.setAccessible(true);
+    var info=constructor.newInstance(0,link,"QA");
+    java.util.ArrayList<org.schabi.newpipe.extractor.comments.CommentsInfoItem> comments=new java.util.ArrayList<>();
+    for(int i=0;i<16;i++){
+     var item=new org.schabi.newpipe.extractor.comments.CommentsInfoItem(0,url,"QA "+i);
+     item.setCommentId("qa"+i);item.setUploaderName("QA "+i);item.setCommentText(new org.schabi.newpipe.extractor.stream.Description("QA local synthetic comment "+i,org.schabi.newpipe.extractor.stream.Description.Type.PLAIN_TEXT));comments.add(item);
+    }
+    info.setCommentsCount(comments.size());info.setRelatedItems(comments);
+    var cachedClass=Class.forName("com.tubeaio.personal.WatchSocial$CachedComments");var cachedCtor=cachedClass.getDeclaredConstructor(cls);cachedCtor.setAccessible(true);
+    var cacheField=WatchSocial.class.getDeclaredField("commentCache");cacheField.setAccessible(true);
+    @SuppressWarnings("unchecked") android.util.LruCache<String,Object> cache=(android.util.LruCache<String,Object>)cacheField.get(null);cache.put(url,cachedCtor.newInstance(info));
+    bar.getChildAt(3).performClick();
+   });
+   SystemClock.sleep(600);int[] gesture={0,0,0};
+   mainCheck(()->{
+    var sheet=(android.view.View)field(a,"commentSheet");var frame=(android.view.View)field(a,"videoFrame");var scene=(android.view.View)field(a,"scene");
+    check(sheet!=null&&Boolean.TRUE.equals(field(a,"fullscreenComments")),"fullscreen comment opens");
+    check(Math.abs(frame.getHeight()-before[0])<=2,"video does not resize");
+    check(sheet.getHeight()>=scene.getHeight()*.30f&&sheet.getHeight()<=scene.getHeight()*.43f,"one-third sheet height");
+    var scroll=findScroll(sheet);check(scroll!=null&&scroll.getHeight()>0&&scroll.canScrollVertically(1),"comments scroll");
+    scroll.scrollBy(0,Math.max(1,scroll.getHeight()/2));check(scroll.getScrollY()>0,"actual scroll moves");
+    var grip=((android.view.ViewGroup)sheet).getChildAt(0);int[] at=new int[2];grip.getLocationOnScreen(at);
+    gesture[0]=at[0]+grip.getWidth()/2;gesture[1]=at[1]+grip.getHeight()/2;
+    gesture[2]=Math.round(65*a.getResources().getDisplayMetrics().density);
+   });
+   long down=SystemClock.uptimeMillis();
+   sendPointerSync(android.view.MotionEvent.obtain(down,down,android.view.MotionEvent.ACTION_DOWN,gesture[0],gesture[1],0));
+   for(int i=1;i<=5;i++){SystemClock.sleep(35);sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,gesture[0],gesture[1]+gesture[2]*i/5,0));}
+   sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,gesture[0],gesture[1]+gesture[2],0));
+   SystemClock.sleep(450);
+   mainCheck(()->{check(field(a,"commentSheet")==null&&Boolean.TRUE.equals(field(a,"full")),"drag dismissal keeps fullscreen");});
+   MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
+   check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
+   result.putString("stream","PASS: actual album UI, persistent add/duplicate/remove/rename, Shorts title/count incl zero, finite queue, full-screen buttons, one-third scrollable comments and dismissal");
+  }finally{MusicAlbums.delete(c,album.id());runOnMainSync(a::finish);}
+ }
  private void verifyMetadata(Bundle result)throws Exception{
   Extractor.init();
   ContentLocale.use(java.util.Locale.forLanguageTag(locale));
@@ -138,6 +247,7 @@ public final class RecoveryProbe extends Instrumentation {
   Bundle result=new Bundle();
   try{
    if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
+   if(albumUiFixture){verifyAlbumUi(result);finish(Activity.RESULT_OK,result);return;}
    if(viewCountFixture){verifyViewCount(result);finish(Activity.RESULT_OK,result);return;}
    if(metadataFixture){verifyMetadataFixture(result);finish(Activity.RESULT_OK,result);return;}
    if(metadata){verifyMetadata(result);finish(Activity.RESULT_OK,result);return;}

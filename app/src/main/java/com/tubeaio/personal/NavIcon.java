@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable;
 
 final class NavIcon extends Drawable {
  static final int BACK=4, SEARCH=5, MORE=6, PLAY=7, PAUSE=8, CLOSE=9, SETTINGS=10, EXPAND=11, SHRINK=12, MENU=13, GAME=14, FILM=15, PODCAST=16, LIVE=17, HISTORY=18, DOWNLOAD=19, AUDIO=20, QUEUE=21, SHARE=22, LIKE=23, COPY=24, PICTURE_IN_PICTURE=25, HYPE=26, FOLLOWS=27, TRASH=28, PREVIOUS=29, NEXT=30,GLOBE=31,CAPTIONS=32;
- static final int BELL=33,BELL_OFF=34,SPEED=35;
+ static final int BELL=33,BELL_OFF=34,SPEED=35,ALBUM=36,ADD_ALBUM=37,SHUFFLE=38,COMMENTS=39,FOLLOW=40,FOLLOWED=41;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final int kind, offsetY;
  NavIcon(int kind,int color){this(kind,color,0);}
@@ -15,6 +15,23 @@ final class NavIcon extends Drawable {
   c.translate(b.left,b.top+offsetY);c.scale(b.width()/24f,b.height()/24f);
   p.setStyle(Paint.Style.STROKE);Path path=new Path();
   switch(kind){
+   case ALBUM:
+   case ADD_ALBUM:
+    c.drawRoundRect(3,4,20,20,3,3,p);c.drawCircle(11,12,4,p);
+    if(kind==ADD_ALBUM){int old=p.getColor();p.setStyle(Paint.Style.FILL);c.drawCircle(20,19,5,p);p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);c.drawLine(17.5f,19,22.5f,19,p);c.drawLine(20,16.5f,20,21.5f,p);p.setColor(old);}
+    break;
+   case SHUFFLE:
+    c.drawLine(3,5,6,5,p);c.drawLine(6,5,18,19,p);c.drawLine(18,19,21,19,p);
+    c.drawLine(3,19,6,19,p);c.drawLine(6,19,18,5,p);c.drawLine(18,5,21,5,p);
+    c.drawLine(18,2,21,5,p);c.drawLine(18,8,21,5,p);c.drawLine(18,16,21,19,p);c.drawLine(18,22,21,19,p);break;
+   case COMMENTS:
+    path.moveTo(5,4);path.lineTo(19,4);path.quadTo(21,4,21,6);path.lineTo(21,15);path.quadTo(21,17,19,17);path.lineTo(10,17);path.lineTo(5,21);path.lineTo(5,17);path.quadTo(3,17,3,15);path.lineTo(3,6);path.quadTo(3,4,5,4);c.drawPath(path,p);
+    c.drawLine(7,9,17,9,p);c.drawLine(7,12,14,12,p);break;
+   case FOLLOW:
+   case FOLLOWED:
+    c.drawCircle(9,7,3.5f,p);c.drawArc(2,11,16,23,180,180,false,p);
+    if(kind==FOLLOWED){c.drawLine(15,12,18,15,p);c.drawLine(18,15,22,9,p);}
+    else{c.drawLine(15,12,22,12,p);c.drawLine(18.5f,8.5f,18.5f,15.5f,p);}break;
    case SPEED:
     c.drawCircle(12,12,9,p);c.drawLine(12,6.5f,12,12,p);c.drawLine(12,12,16,14.5f,p);break;
    case BELL:

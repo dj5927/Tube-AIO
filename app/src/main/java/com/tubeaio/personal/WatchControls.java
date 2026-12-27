@@ -14,7 +14,8 @@ final class WatchControls {
  private final FrameLayout layer;
  private final TextView resolution,elapsed,duration;
  private final ImageButton play,previous,next,expand,audio,speed;
- private final LinearLayout topBar,bottomBar;
+ private final LinearLayout topBar,bottomBar,socialBar;
+ private ImageButton likeAction,followAction,albumAction;
  private final SeekBar seek;
  private final Runnable retry;
  private Player player;
@@ -60,6 +61,11 @@ final class WatchControls {
   expand=action(c,NavIcon.EXPAND,UiText.t(R.string.ui_fullscreen),fullscreen);
   bottom.addView(expand,new LinearLayout.LayoutParams(dp(45),dp(46)));
   layer.addView(bottom,new FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM));
+  socialBar=row(c);socialBar.setPadding(dp(7),0,dp(3),0);
+  socialBar.setBackground(PanelUi.round(c,0xa5202020,20));
+  FrameLayout.LayoutParams socialPlace=new FrameLayout.LayoutParams(-2,dp(44),Gravity.BOTTOM|Gravity.LEFT);
+  socialPlace.leftMargin=dp(10);socialPlace.bottomMargin=dp(47);layer.addView(socialBar,socialPlace);
+  socialBar.setVisibility(View.GONE);
   seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
    public void onStartTrackingTouch(SeekBar b){dragging=true;layer.removeCallbacks(hide);}
    public void onProgressChanged(SeekBar b,int progress,boolean fromUser){
@@ -74,6 +80,32 @@ final class WatchControls {
     dragging=false;show();
    }
   });
+ }
+ void bindSocial(Runnable like,Runnable follow,Runnable share,Runnable comments,Runnable addAlbum){
+  Context c=layer.getContext();
+  likeAction=action(c,NavIcon.LIKE,UiText.t(R.string.local_like),()->{show();like.run();});
+  followAction=action(c,NavIcon.FOLLOW,UiText.t(R.string.full_follow),()->{show();follow.run();});
+  albumAction=action(c,NavIcon.ADD_ALBUM,UiText.t(R.string.album_add),()->{show();addAlbum.run();});
+  for(ImageButton b:new ImageButton[]{likeAction,followAction,action(c,NavIcon.SHARE,UiText.t(R.string.ui_share_19143),()->{show();share.run();}),
+    action(c,NavIcon.COMMENTS,UiText.t(R.string.ui_view_comments),comments),albumAction}){
+   b.setPadding(dp(10),dp(10),dp(10),dp(10));socialBar.addView(b,new LinearLayout.LayoutParams(dp(44),dp(44)));
+  }
+  albumAction.setVisibility(View.GONE);
+ }
+ void socialState(boolean ready,boolean liked,boolean followReady,boolean followed,boolean album){
+  if(likeAction==null)return;
+  int selected=0xffff5369;
+  likeAction.setImageDrawable(new NavIcon(NavIcon.LIKE,liked?selected:Color.WHITE));
+  likeAction.setContentDescription(UiText.t(liked?R.string.local_unlike:R.string.local_like));likeAction.setSelected(liked);
+  likeAction.setEnabled(ready);likeAction.setAlpha(ready?1f:.4f);
+  followAction.setImageDrawable(new NavIcon(followed?NavIcon.FOLLOWED:NavIcon.FOLLOW,followed?selected:Color.WHITE));
+  followAction.setContentDescription(UiText.t(followed?R.string.full_unfollow:R.string.full_follow));
+  followAction.setEnabled(followReady);followAction.setAlpha(followReady?1f:.4f);
+  albumAction.setVisibility(album?View.VISIBLE:View.GONE);albumAction.setEnabled(ready);albumAction.setAlpha(ready?1f:.4f);
+ }
+ boolean hitsSocial(float x,float y){
+  if(!visible()||socialBar.getVisibility()!=View.VISIBLE)return false;
+  android.graphics.Rect r=new android.graphics.Rect();return socialBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y);
  }
  private int dp(int x){return PanelUi.dp(layer.getContext(),x);}
  private static LinearLayout row(Context c){LinearLayout l=new LinearLayout(c);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
@@ -114,7 +146,7 @@ final class WatchControls {
  boolean hitsControls(float x,float y){
   if(!visible())return false;
   android.graphics.Rect r=new android.graphics.Rect();
-  return hitsPlaybackButton(x,y)||(topBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y))||(bottomBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y));
+  return hitsSocial(x,y)||hitsPlaybackButton(x,y)||(topBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y))||(bottomBar.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y));
  }
  void hideForGesture(){setVisible(false);}
  boolean visible(){return enabled&&layer.getVisibility()==View.VISIBLE;}
@@ -122,6 +154,7 @@ final class WatchControls {
   boolean became=show&&!enabled;
   enabled=show;
   if(large!=fullscreen){large=fullscreen;icon(expand,large?NavIcon.SHRINK:NavIcon.EXPAND,large?UiText.t(R.string.ui_exit_fullscreen):UiText.t(R.string.ui_fullscreen));}
+  socialBar.setVisibility(show&&fullscreen?View.VISIBLE:View.GONE);
   if(!show){dragging=false;wasPlaying=false;setVisible(false);}
   else if(became)show();
  }

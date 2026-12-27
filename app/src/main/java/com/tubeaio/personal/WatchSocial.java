@@ -188,27 +188,33 @@ final class WatchSocial {
   host.addView(sheet,new FrameLayout.LayoutParams(-1,height,Gravity.BOTTOM));sheet.setTranslationY(height);
   sheet.animate().translationY(0).setDuration(220).start();return sheet;
  }
- static View comments(Activity activity,FrameLayout host,Executor jobs,String url,int height,Runnable close,java.util.function.BiConsumer<ImageView,String> photos){
+ static View comments(Activity activity,FrameLayout host,Executor jobs,String url,int height,boolean compact,Runnable close,java.util.function.BiConsumer<ImageView,String> photos){
   LinearLayout root=stack(activity);
   root.setBackground(PanelUi.sheet(activity));root.setClipToOutline(true);root.setElevation(dp(activity,14));
   root.setClickable(true);
-  root.setPadding(dp(activity,16),dp(activity,6),dp(activity,16),dp(activity,12));
+  root.setPadding(dp(activity,16),dp(activity,compact?4:6),dp(activity,16),dp(activity,compact?4:12));
   View handle=new View(activity);
   android.graphics.drawable.GradientDrawable rail=new android.graphics.drawable.GradientDrawable();rail.setColor(0xff666271);rail.setCornerRadius(dp(activity,3));handle.setBackground(rail);
   LinearLayout.LayoutParams handleBox=new LinearLayout.LayoutParams(dp(activity,42),dp(activity,4));
   handleBox.gravity=Gravity.CENTER_HORIZONTAL;handleBox.bottomMargin=dp(activity,4);root.addView(handle,handleBox);
   LinearLayout top=new LinearLayout(activity);top.setGravity(Gravity.CENTER_VERTICAL);root.addView(top);
-  TextView title=text(activity,UiText.t(R.string.ui_comments_3ae2d),22,Color.WHITE);title.setTypeface(null,android.graphics.Typeface.BOLD);
-  top.addView(title,new LinearLayout.LayoutParams(0,dp(activity,45),1));title.setGravity(Gravity.CENTER_VERTICAL);
-  top.addView(PanelUi.close(activity,UiText.t(R.string.ui_close_comments),close));
-  TextView state=text(activity,UiText.t(R.string.ui_loading_comments),14,0xffbdbdbd);
-  root.addView(state);
+  TextView title=text(activity,UiText.t(R.string.ui_comments_3ae2d),compact?16:22,Color.WHITE);title.setTypeface(null,android.graphics.Typeface.BOLD);
+  TextView state=text(activity,UiText.t(R.string.ui_loading_comments),compact?11:14,0xffbdbdbd);
   Switch autoTranslate=new Switch(activity);
-  autoTranslate.setText(UiText.t(R.string.ui_auto_translate)+" · "+CommentTranslation.targetName(activity));
-  autoTranslate.setTextColor(Color.WHITE);
-  autoTranslate.setTextSize(14);
-  autoTranslate.setPadding(0,dp(activity,5),0,dp(activity,5));
-  root.addView(autoTranslate,new LinearLayout.LayoutParams(-1,-2));
+  autoTranslate.setText(UiText.t(R.string.ui_auto_translate)+(compact?"":" · "+CommentTranslation.targetName(activity)));
+  autoTranslate.setTextColor(Color.WHITE);autoTranslate.setTextSize(compact?12:14);
+  autoTranslate.setPadding(0,dp(activity,compact?0:5),0,dp(activity,compact?0:5));
+  ImageButton closeButton=PanelUi.close(activity,UiText.t(R.string.ui_close_comments),close);
+  if(compact){
+   LinearLayout labels=stack(activity);labels.addView(title);state.setSingleLine(true);state.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(state);
+   top.addView(labels,new LinearLayout.LayoutParams(0,-2,1));autoTranslate.setSingleLine(true);
+   top.addView(autoTranslate,new LinearLayout.LayoutParams(-2,dp(activity,38)));
+   closeButton.setPadding(dp(activity,9),dp(activity,9),dp(activity,9),dp(activity,9));
+   top.addView(closeButton,new LinearLayout.LayoutParams(dp(activity,38),dp(activity,38)));
+  }else{
+   top.addView(title,new LinearLayout.LayoutParams(0,dp(activity,45),1));title.setGravity(Gravity.CENTER_VERTICAL);
+   top.addView(closeButton);root.addView(state);root.addView(autoTranslate,new LinearLayout.LayoutParams(-1,-2));
+  }
   CommentTranslationPanel translation=new CommentTranslationPanel(activity,root,autoTranslate,url);
   ScrollView scroll=new ScrollView(activity);
   root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));

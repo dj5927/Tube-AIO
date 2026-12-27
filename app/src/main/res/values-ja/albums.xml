@@ -1,0 +1,23 @@
+<resources>
+    <string name="full_follow">チャンネル登録（アプリ内）</string>
+    <string name="full_unfollow">登録解除（アプリ内）</string>
+    <string name="my_albums">マイアルバム</string>
+    <string name="album_add">マイアルバムに追加</string>
+    <string name="album_new">新規アルバム</string>
+    <string name="album_name">アルバム名</string>
+    <string name="album_create">作成</string>
+    <string name="album_play_all">すべて再生</string>
+    <string name="album_shuffle">シャッフル再生</string>
+    <string name="album_empty">アルバムがありません</string>
+    <string name="album_tracks_empty">曲がありません</string>
+    <string name="album_added">アルバムに追加しました</string>
+    <string name="album_exists">追加済みです</string>
+    <string name="album_rename">アルバム名を変更</string>
+    <string name="album_remove">アルバムから削除</string>
+    <string name="album_delete">アルバムを削除</string>
+    <string name="album_delete_confirm">このアルバムを削除しますか？</string>
+    <string name="album_choose">アルバムを選択</string>
+    <string name="album_queue">アルバムの再生リスト</string>
+    <string name="album_count">%1$d曲</string>
+    <string name="album_bad_name">名前が空か既に存在します</string>
+</resources>
