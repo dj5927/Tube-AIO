@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
-#include <linux/stat.h>
+#include <sys/sysmacros.h>
 #include <pwd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -46,12 +46,33 @@ inline bool ownerAwake(){
     auto text=rootText("/run/banana/away",0644);
     return text&&parseAwake(*text);
 }
+// Linux's fdinfo mount ID predates statx mount-ID UAPI. The exact
+// Bootlin SDK has older UAPI headers than the running 7.2.7 kernel.
+inline std::optional<std::uint64_t> fdinfoMountId(const std::string& text){
+    std::istringstream stream(text);std::string line;std::optional<std::uint64_t> found;
+    while(std::getline(stream,line)){
+        if(line.rfind("mnt_id:",0)!=0)continue;
+        std::istringstream value(line.substr(7));std::string token,extra;
+        if(found||!(value>>token)||(value>>extra))return {};
+        std::uint64_t id=0;auto parsed=std::from_chars(token.data(),token.data()+token.size(),id);
+        if(parsed.ec!=std::errc{}||parsed.ptr!=token.data()+token.size()||!id)return {};
+        found=id;
+    }
+    return found;
+}
 inline bool sameRuntime(const MountIdentity& id){
-    struct statx st{};
-    return statx(AT_FDCWD,"/run/banana/tube-runtime",AT_SYMLINK_NOFOLLOW,
-                 STATX_TYPE|STATX_MNT_ID,&st)==0&&(st.stx_mask&STATX_MNT_ID)&&
-        (st.stx_mode&S_IFMT)==S_IFDIR&&st.stx_mnt_id==id.id&&
-        st.stx_dev_major==id.major&&st.stx_dev_minor==id.minor;
+    int fd=open("/run/banana/tube-runtime",O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if(fd<0)return false;
+    struct stat st{};bool ok=fstat(fd,&st)==0&&S_ISDIR(st.st_mode)&&
+        major(st.st_dev)==id.major&&minor(st.st_dev)==id.minor;
+    std::array<char,512> buffer{};
+    int info=ok?open(("/proc/self/fdinfo/"+std::to_string(fd)).c_str(),O_RDONLY|O_CLOEXEC):-1;
+    auto n=info>=0?read(info,buffer.data(),buffer.size()):-1;
+    if(info>=0)close(info);
+    close(fd);
+    if(n<=0||static_cast<std::size_t>(n)==buffer.size())return false;
+    auto mid=fdinfoMountId(std::string(buffer.data(),static_cast<std::size_t>(n)));
+    return mid&&*mid==id.id;
 }
 class TrialSessionPaths {
     bool ready_=false;
