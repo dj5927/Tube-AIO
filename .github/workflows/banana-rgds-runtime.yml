@@ -2,7 +2,7 @@ name: Tube-AIO RG DS target runtime qualification
 on:
   push:
     branches: [banana-linux]
-    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/sdk_checkpoint.py','banana/rgds/test_sdk_checkpoint.py','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','banana/native/rgds_wpe.cpp','banana/rgds/qualify_runtime_closure.py','banana/rgds/test_runtime_closure.py','banana/rgds/stage_runtime.py','banana/rgds/qualify_tls_module.sh','banana/rgds/qualify_pcm_module.sh','banana/rgds/qualify_verity.sh','banana/rgds/qualify_image.py','.github/workflows/banana-rgds-runtime.yml']
+    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/sdk_checkpoint.py','banana/rgds/test_sdk_checkpoint.py','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','banana/native/**', 'banana/preview.py', 'banana/session.py', 'banana/library_store.py', 'banana/metadata_api.py', 'banana/host_control.py', 'banana/web/**', 'banana/rgds/runtime-env.sh', 'banana/rgds/standalone-launch.sh', 'banana/rgds/lower-launch.sh','banana/rgds/qualify_runtime_closure.py','banana/rgds/test_runtime_closure.py','banana/rgds/stage_runtime.py','banana/rgds/qualify_tls_module.sh','banana/rgds/qualify_pcm_module.sh','banana/rgds/qualify_verity.sh','banana/rgds/qualify_image.py','.github/workflows/banana-rgds-runtime.yml']
 permissions:
   contents: read
 concurrency:
