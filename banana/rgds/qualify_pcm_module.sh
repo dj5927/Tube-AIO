@@ -38,3 +38,6 @@ grep -q '^TUBE_GAME_LAUNCH_GATE_OK' "$work/evidence/rgds-game-launch-gate-probe.
 "$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror "$repo/banana/tests/rgds_game_launch_owner_test.cpp" -o "$work/rgds-game-launch-owner-test"
 qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-game-launch-owner-test" | tee "$work/evidence/rgds-game-launch-owner-probe.txt"
 grep -q '^TUBE_RGDS_GAME_LAUNCH_OWNER_OK' "$work/evidence/rgds-game-launch-owner-probe.txt"
+"$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror "$repo/banana/tests/runtime_profile_test.cpp" -o "$work/rgds-runtime-profile-test"
+qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-runtime-profile-test" | tee "$work/evidence/rgds-runtime-profile-probe.txt"
+grep -q '^TUBE_RUNTIME_PROFILE_CONTRACT_OK' "$work/evidence/rgds-runtime-profile-probe.txt"

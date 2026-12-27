@@ -83,7 +83,7 @@ class PreviewHost {
                              "--clear-groups","--no-new-privs","--"};
         for(const auto& arg:std::vector<std::string>{"/usr/bin/python3","-B",script,"--port",std::to_string(port),
             "--mode","in-game","--game-panels","single","--owner-managed","--control-socket",control_,
-            "--ready-file",receipt_})args.push_back(arg);
+            "--ready-file",receipt_,"--sd-library"})args.push_back(arg);
         std::vector<std::string> env={"PATH=/usr/bin:/bin","LANG=C.UTF-8","HOME="+p.home,"XDG_RUNTIME_DIR="+p.runtime};
         std::vector<char*> av,ev;for(auto& s:args)av.push_back(s.data());av.push_back(nullptr);
         for(auto& s:env)ev.push_back(s.data());

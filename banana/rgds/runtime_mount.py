@@ -18,6 +18,7 @@ from runtime_owner_check import MAP_NAME, immutable_pin, inspect, decode_verity_
 DATA = Path("/data/banana/tube-runtime")
 IMAGE = DATA / "tube-rgds-runtime-candidate.squashfs"
 TREE = DATA / "tube-rgds-runtime-candidate.verity"
+RECEIPT = Path("/run/banana/tube-runtime-qualified")
 
 
 def build_table(pin, data_dev, tree_dev):
@@ -101,7 +102,7 @@ def prepare():
         raise ValueError("untrusted runtime parent")
     # Do not touch existing mounts, mapping names or directories.
     point=Path(POINT)
-    if point.exists() or point.is_symlink() or Path("/dev/mapper",MAP_NAME).exists():
+    if point.exists() or point.is_symlink() or Path("/dev/mapper",MAP_NAME).exists() or RECEIPT.exists() or RECEIPT.is_symlink():
         raise ValueError("runtime already provisioned or obstructed")
     point.mkdir(mode=0o755)
     loops=[];fds=[];mapped=False;mounted=False
@@ -117,7 +118,17 @@ def prepare():
         mapped=True
         command([mount,"-t","squashfs","-o","ro,nosuid,nodev",f"/dev/mapper/{MAP_NAME}",POINT])
         mounted=True
-        return inspect()
+        observed=inspect()
+        major,minor=observed["device"].split(":")
+        receipt=f"TUBE1 {observed['mount_id']} {major} {minor}\n".encode("ascii")
+        fd=os.open(RECEIPT,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_CLOEXEC|os.O_NOFOLLOW,0o600)
+        try:
+            if os.write(fd,receipt)!=len(receipt):raise OSError("incomplete runtime receipt")
+        except BaseException:
+            RECEIPT.unlink(missing_ok=True)
+            raise
+        finally:os.close(fd)
+        return observed
     except BaseException:
         # Never detach backing devices while any dependent mapping remains.
         if mounted or any(r[3]==POINT for r in parse_mountinfo(Path("/proc/self/mountinfo").read_text())):

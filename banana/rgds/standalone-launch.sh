@@ -20,7 +20,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 # Use system Python environment before adding the app's private runtime libs.
 set -- --port 8765 --mode standalone --game-panels none --ready-file "$run/ready"
-if [ -n "${TUBE_LIBRARY_FILE:-}" ]; then set -- "$@" --library-file "$TUBE_LIBRARY_FILE"; fi
+if [ -n "${TUBE_LIBRARY_FILE:-}" ]; then set -- "$@" --library-file "$TUBE_LIBRARY_FILE"; else set -- "$@" --sd-library; fi
 python3 "$D/../preview.py" "$@" &
 server=$!
 # API credentials belong only to the local metadata host, not the WPE worker.

@@ -1,0 +1,19 @@
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -53,6 +53,7 @@
+ #include "menumem.h"
+ #include "tube/rgds_game_binding.hpp"
+ #include "tube/rgds_game_launch_owner.hpp"
++#include "tube/rgds_runtime_profile.hpp"
+ #include "tube/alsa_sink.hpp"
+ 
+ #include <algorithm>
+@@ -4588,7 +4589,7 @@
+ 	};
+ 
+ 	// Firmware-owned provisioner only; absent until an authenticated runtime is installed.
+-	std::function<std::optional<tube::RgdsGameLaunchProfile>()> tubeProvisioner;
++	std::function<std::optional<tube::RgdsGameLaunchProfile>()> tubeProvisioner = []{ return tube::verifiedTrialProfile(); };
+ 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
+ 	{
+ 		if (parental::on(o.data) && (pspTool || !parental::games(o.data).count(lib.gameKey(game))))

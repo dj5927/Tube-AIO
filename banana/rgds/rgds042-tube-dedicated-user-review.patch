@@ -1,0 +1,13 @@
+--- a/buildroot/configs/banana_rgds_defconfig
++++ b/buildroot/configs/banana_rgds_defconfig
+@@ -177,5 +177,6 @@
+ BR2_PACKAGE_XDG_DBUS_PROXY=y
+ BR2_PACKAGE_UTIL_LINUX_SETPRIV=y
+ BR2_PACKAGE_UTIL_LINUX_LOSETUP=y
++BR2_ROOTFS_USERS_TABLES="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/tube-users.txt"
+ BR2_PACKAGE_LVM2=y
+ # BR2_PACKAGE_LVM2_STANDARD_INSTALL is not set
+--- /dev/null
++++ b/buildroot/board/rgds/tube-users.txt
+@@ -0,0 +1 @@
++banana-tube -1 banana-tube -1 * - - - Tube runtime non-login account

@@ -8,19 +8,27 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit, parse_qs
 from session import Session
-from library_store import LibraryStore
+from library_store import LibraryStore, SdLibraryStore
 from metadata_api import MetadataAPI
 from host_control import HostControl
 
 WEB = Path(__file__).resolve().parent / 'web'
 
 
-def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None, library_file: Path | None = None):
+def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None, library_file: Path | None = None, sd_library: bool = False):
     if owner_managed and (preview or mode!="in-game" or game_panels!="single" or control_socket is None):
         raise ValueError("owner-managed mode requires explicit single-screen game and private control socket")
     session = Session(); session.configure(mode, game_panels)
-    store = LibraryStore(library_file) if library_file else None
-    if store:store.load(session)
+    store = None
+    try:
+        store = LibraryStore(library_file) if library_file else SdLibraryStore() if sd_library else None
+        if store:store.load(session)
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+        # Preserve an unreadable/corrupt SD library. Playback still works
+        # with session-only data, without overwriting the existing file.
+        if isinstance(store,SdLibraryStore):store.close()
+        store=None
+        print("Tube local library unavailable; session-only", flush=True)
     key=os.environ.get('TUBE_YOUTUBE_DATA_API_KEY')
     metadata=MetadataAPI(key) if key and not preview else None
     requests={'search':0}
@@ -119,5 +127,5 @@ if __name__ == '__main__':
         raise SystemExit(0)
     signal.signal(signal.SIGTERM, terminate)
     p=argparse.ArgumentParser(); p.add_argument('--port', type=int, default=8765); p.add_argument('--preview',action='store_true')
-    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true');p.add_argument('--ready-file',type=Path);p.add_argument('--library-file',type=Path)
-    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed,args.ready_file,args.library_file)
+    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true');p.add_argument('--ready-file',type=Path);p.add_argument('--library-file',type=Path);p.add_argument('--sd-library',action='store_true')
+    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed,args.ready_file,args.library_file,args.sd_library)
