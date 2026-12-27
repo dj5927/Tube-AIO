@@ -2,7 +2,7 @@ name: Tube-AIO RG DS target runtime qualification
 on:
   push:
     branches: [banana-linux]
-    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/sdk_checkpoint.py','banana/rgds/test_sdk_checkpoint.py','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','banana/native/rgds_wpe.cpp','banana/rgds/qualify_runtime_closure.py','banana/rgds/test_runtime_closure.py','banana/rgds/stage_runtime.py','banana/rgds/qualify_tls_module.sh','banana/rgds/qualify_image.py','.github/workflows/banana-rgds-runtime.yml']
+    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/sdk_checkpoint.py','banana/rgds/test_sdk_checkpoint.py','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','banana/native/rgds_wpe.cpp','banana/rgds/qualify_runtime_closure.py','banana/rgds/test_runtime_closure.py','banana/rgds/stage_runtime.py','banana/rgds/qualify_tls_module.sh','banana/rgds/qualify_pcm_module.sh','banana/rgds/qualify_verity.sh','banana/rgds/qualify_image.py','.github/workflows/banana-rgds-runtime.yml']
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
       - name: Standard Buildroot prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3-dev swig libncurses-dev libssl-dev libelf-dev libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk unzip util-linux bsdextrautils zstd patchelf qemu-user squashfs-tools
+          sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3-dev swig libncurses-dev libssl-dev libelf-dev libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk unzip util-linux bsdextrautils zstd patchelf qemu-user squashfs-tools cryptsetup-bin
       - name: Target-only SDK checkpoint fixtures
         run: |
           python3 -B banana/rgds/test_sdk_checkpoint.py
@@ -93,7 +93,9 @@ jobs:
         run: |
           bash banana/rgds/qualify_host.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/tube-rgds-sdk"
           bash banana/rgds/qualify_tls_module.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/rgds-tube-runtime/metadata/runtime"
+          bash banana/rgds/qualify_pcm_module.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/rgds-tube-runtime" "$RUNNER_TEMP/rgds-tube-runtime/metadata/runtime"
           python3 -B banana/rgds/qualify_image.py --repo "$GITHUB_WORKSPACE" --work "$RUNNER_TEMP/rgds-tube-runtime" --out "$RUNNER_TEMP/rgds-tube-runtime/metadata/runtime"
+          bash banana/rgds/qualify_verity.sh "$RUNNER_TEMP/rgds-tube-runtime"
       - name: Save compiler cache even if a later verification fails
         if: always() && steps.sdk.outputs.cache-hit != 'true' && steps.checkpoint.outputs.ccache == 'true'
         continue-on-error: true

@@ -1,0 +1,56 @@
+--- a/buildroot/configs/banana_rgds_defconfig
++++ b/buildroot/configs/banana_rgds_defconfig
+@@ -38,7 +38,7 @@
+ BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="https://github.com/gregkh/linux/archive/refs/tags/v7.2.7.tar.gz"
+ BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
+ BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-rocknix.config"
+-BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-banana.fragment"
++BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-banana.fragment $(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-tube-sandbox.fragment $(BR2_EXTERNAL_BANANA_PATH)/board/rgds/linux-tube-integrity.fragment"
+ BR2_LINUX_KERNEL_DTS_SUPPORT=y
+ BR2_LINUX_KERNEL_INTREE_DTS_NAME="rockchip/rk3568-anbernic-rg-ds rockchip/rk3568-anbernic-rg-ds-plus"
+ BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+@@ -171,3 +171,10 @@
+ BR2_PACKAGE_BANANA_SCUMMVM=y
+ 
+ BR2_PACKAGE_BANANA_NANODS=y
++
++# Tube optional SD runtime trial support only; no automatic enable or OTA.
++BR2_PACKAGE_BUBBLEWRAP=y
++BR2_PACKAGE_XDG_DBUS_PROXY=y
++BR2_PACKAGE_UTIL_LINUX_SETPRIV=y
++BR2_PACKAGE_LVM2=y
++# BR2_PACKAGE_LVM2_STANDARD_INSTALL is not set
+--- a/buildroot/external.mk
++++ b/buildroot/external.mk
+@@ -70,3 +70,9 @@
+ ifeq ($(BR2_PACKAGE_BLUEZ_ALSA),y)
+ BLUEZ_ALSA_CONF_OPTS += --enable-faststream
+ endif
++
++# Keep the WPE process sandbox non-setuid and require user namespaces.
++ifeq ($(BR2_PACKAGE_BUBBLEWRAP),y)
++BUBBLEWRAP_CONF_OPTS := $(filter-out -Drequire_userns=% -Dsupport_setuid=%,$(BUBBLEWRAP_CONF_OPTS)) -Drequire_userns=true -Dsupport_setuid=false
++BUBBLEWRAP_PERMISSIONS := /usr/bin/bwrap f 0755 0 0 - - - - -
++endif
+--- /dev/null
++++ b/buildroot/board/rgds/linux-tube-sandbox.fragment
+@@ -0,0 +1,9 @@
++# Optional Tube app sandbox trial source only.
++CONFIG_NAMESPACES=y
++CONFIG_USER_NS=y
++CONFIG_UTS_NS=y
++CONFIG_IPC_NS=y
++CONFIG_PID_NS=y
++CONFIG_NET_NS=y
++CONFIG_SECCOMP=y
++CONFIG_SECCOMP_FILTER=y
+--- /dev/null
++++ b/buildroot/board/rgds/linux-tube-integrity.fragment
+@@ -0,0 +1,7 @@
++# Optional integrity-only device mapper for an SD runtime; do not enable full MD/LVM userspace.
++CONFIG_MD=y
++# CONFIG_BLK_DEV_MD is not set
++CONFIG_BLK_DEV_DM=y
++CONFIG_DM_BUFIO=y
++CONFIG_DM_VERITY=y
++CONFIG_CRYPTO_SHA256=y
