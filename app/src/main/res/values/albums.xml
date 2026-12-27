@@ -35,4 +35,7 @@
     <string name="album_lyrics_missing">No lyrics or captions were provided. You can enter your own lyrics.</string>
     <string name="album_lyrics_add">Enter or edit my lyrics</string>
     <string name="album_lyrics_caption">Captions provided by this video (may not be lyrics)</string>
+    <string name="music_now_playing">Now playing</string>
+    <string name="music_lyrics_unavailable">No timed lyrics · Hold Lyrics to enter</string>
+    <string name="music_lyrics_lrc_hint">Enter lyrics or timed LRC [01:23.45] text</string>
 </resources>

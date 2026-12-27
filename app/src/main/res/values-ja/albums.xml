@@ -35,4 +35,7 @@
     <string name="album_lyrics_missing">歌詞・字幕はありません。歌詞を入力できます。</string>
     <string name="album_lyrics_add">歌詞を入力・編集</string>
     <string name="album_lyrics_caption">動画の字幕です（歌詞とは限りません）</string>
+    <string name="music_now_playing">再生中</string>
+    <string name="music_lyrics_unavailable">歌詞がありません · 長押しして入力</string>
+    <string name="music_lyrics_lrc_hint">歌詞または時間付き LRC [01:23.45] を入力</string>
 </resources>

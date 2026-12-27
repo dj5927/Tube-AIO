@@ -1,0 +1,32 @@
+Tube AIO 1.0.23 / code 79
+APK bytes 78340176
+SHA-256 ceb7b1144d3e1886e75938e847874476380f36cc819d2fdd5484bbf61a97cf21
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+Music feed and search: flat compact aligned rows, small square thumbnail,
+title max two lines, creator and duration, trailing add-to-album icon.
+Compact matching loading placeholders; list order preserved. General Music
+opens the same dedicated player used by My Albums: slides over the intact
+feed, defaults to Song mode, has inline Video mode, and drag down or X
+minimizes to the mini bar while playback continues. General Music queue,
+shuffle, repeat and selected media mode remain distinct from album membership.
+If a stream has no separate audio track, select its available muxed presentation
+at metadata preflight (not as a response to denied access). Denied items are
+not retried by automatic navigation; select the next distinct queue item.
+
+Lyrics toggle uses existing supplied timed captions or locally entered LRC
+to render at most two high-contrast lines over the same artwork or video.
+The overlay polls media position on the UI thread; seek updates the active
+cue. No separate lyric sheet. Untimed manually entered text is static; hold
+Lyrics to edit. No lyrics inferred from audio and no alternate lyrics service.
+
+Gradle 9.9.2 offline assembleDebug, assembleDebugAndroidTest and lintDebug passed.
+Android 16 offline actual compact list with 8 synthetic rows, actual row click
+and slide, real downward gesture and X minimization retaining the local
+player's playback intent, mini re-expansion, local synthetic inline video,
+provided timed caption changes after real seeks, no extra lyrics sheet,
+music source capability selection, album queue/repeat/shuffle, prior Shorts
+counts and longform fullscreen comment regression. LRC/two-line unit smoke,
+1950 album transition checks and access refusal/expiry separation passed.
+Physical phone and live service playback remain unverified.
+Screenshots are synthetic test art and metadata.

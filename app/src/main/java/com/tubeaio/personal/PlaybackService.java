@@ -51,8 +51,8 @@ public class PlaybackService extends Service {
  private boolean resumeShortAfterHome;
  private static WeakReference<MainActivity> controls=new WeakReference<>(null);
  private static Navigation offered;
- record Navigation(String url,List<String> items,int index,int quality,String albumId,int repeat,boolean shuffled,boolean audioPreferred) {
-  int target(int delta){return AlbumQueuePolicy.target(items.size(),index,delta,albumId==null?AlbumQueuePolicy.OFF:repeat);}
+ record Navigation(String url,List<String> items,int index,int quality,String albumId,int repeat,boolean shuffled,boolean audioPreferred,boolean musicQueue) {
+  int target(int delta){return AlbumQueuePolicy.target(items.size(),index,delta,musicQueue?repeat:AlbumQueuePolicy.OFF);}
   boolean has(int delta){return target(delta)>=0;}
  }
  private final java.util.concurrent.ExecutorService navigationIO=Executors.newSingleThreadExecutor();
@@ -64,16 +64,16 @@ public class PlaybackService extends Service {
  static void registerControls(MainActivity a){controls=new WeakReference<>(a);}
  static void unregisterControls(MainActivity a){if(controls.get()==a)controls.clear();}
  static void offerNavigation(String url,List<String> items,int index,int quality,String albumId){
-  offerNavigation(url,items,index,quality,albumId,AlbumQueuePolicy.OFF,false,true);
+  offerNavigation(url,items,index,quality,albumId,AlbumQueuePolicy.OFF,false,true,albumId!=null);
  }
- static void offerNavigation(String url,List<String> items,int index,int quality,String albumId,int repeat,boolean shuffled,boolean audioPreferred){
+ static void offerNavigation(String url,List<String> items,int index,int quality,String albumId,int repeat,boolean shuffled,boolean audioPreferred,boolean musicQueue){
   if(url==null||index<0||index>=items.size()||!url.equals(items.get(index)))return;
-  Navigation n=new Navigation(url,List.copyOf(items),index,quality,albumId,repeat,shuffled,audioPreferred);
+  Navigation n=new Navigation(url,List.copyOf(items),index,quality,albumId,repeat,shuffled,audioPreferred,musicQueue);
   if(n.equals(offered))return;
   offered=n;
   if(running!=null){
-   running.scopeAlbumRefusals(albumId);
-   if(albumId!=null&&navigationFor(running.bookmark)!=null&&player!=null&&!running.accessBlocked)
+   running.scopeAlbumRefusals(musicQueue?albumId==null?"#music":albumId:null);
+   if(musicQueue&&navigationFor(running.bookmark)!=null&&player!=null&&!running.accessBlocked)
     player.setRepeatMode(AlbumQueuePolicy.loopCurrent(items.size(),repeat)?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);
    running.update();
   }
@@ -102,9 +102,9 @@ public class PlaybackService extends Service {
   if(!canSkip(delta))return;
   Navigation n=navigationFor(bookmark);
   int index=n.target(delta);
-  if(n.albumId()!=null&&!manual&&delta>0)
+  if(n.musicQueue()&&!manual&&delta>0)
    index=AlbumQueuePolicy.nextPlayable(n.items(),n.index(),refusedAlbumTracks,!afterRefusal&&n.repeat()==AlbumQueuePolicy.ALL);
-  if(index<0||afterRefusal&&(!accessBlocked||!refusalAdvancePending||n.albumId()==null)){
+  if(index<0||afterRefusal&&(!accessBlocked||!refusalAdvancePending||!n.musicQueue())){
    if(afterRefusal){refusalAdvancePending=false;update();}return;
   }
   if(!afterRefusal)cancelRecovery();
@@ -123,7 +123,7 @@ public class PlaybackService extends Service {
   long started=SystemClock.elapsedRealtime();
   navigationJob=navigationIO.submit(()->{
    try{
-    boolean audioMode=n.albumId()!=null?n.audioPreferred():from.audioOnly();
+    boolean audioMode=n.musicQueue()?n.audioPreferred():from.audioOnly();
     var warmSource=prefetched==null?null:PlaybackSelection.choose(prefetched,from.music(),audioMode,null,n.quality());
     final StreamInfo info=warmSource==null?Extractor.info(url):prefetched;
     if(manual)android.util.Log.d("TubeMediaKeys","skip source warm="+(warmSource!=null)+" resolve="+(SystemClock.elapsedRealtime()-started)+"ms");
@@ -131,7 +131,7 @@ public class PlaybackService extends Service {
     var source=warmSource!=null?warmSource:PlaybackSelection.choose(info,from.music(),audioMode,null,n.quality());
     if(source==null)throw new IllegalArgumentException();
     List<String> queue=new ArrayList<>(n.items());
-    if(n.albumId()==null&&nextIndex==queue.size()-1)for(var related:info.getRelatedItems()){
+    if(n.albumId()==null&&n.repeat()!=AlbumQueuePolicy.ALL&&!afterRefusal&&nextIndex==queue.size()-1)for(var related:info.getRelatedItems()){
      if(!(related instanceof StreamInfoItem row)||row.isShortFormContent()
          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
          ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM
@@ -139,7 +139,7 @@ public class PlaybackService extends Service {
      String next=PlaybackBookmark.publicUrl(row.getUrl(),false,from.music());
      if(next!=null&&!queue.contains(next)){queue.add(next);break;}
     }
-    if(n.albumId()==null&&from.music()&&nextIndex==queue.size()-1){
+    if(n.albumId()==null&&n.repeat()!=AlbumQueuePolicy.ALL&&!afterRefusal&&from.music()&&nextIndex==queue.size()-1){
      for(var candidate:LandingSnapshot.read(this,2)){
       if(!(candidate instanceof StreamInfoItem row)||row.isShortFormContent()||MusicSearchRank.likelyNonMusic(row.getName())
           ||row.getStreamType()==org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
@@ -156,7 +156,7 @@ public class PlaybackService extends Service {
      if(afterRefusal&&!resume){update();return;}
      artist=info.getUploaderName()==null?"":info.getUploaderName();artwork="";
      var point=new PlaybackBookmark(url,info.getName(),0,false,from.music(),source.audioOnly(),bookmark.full(),null);
-     offered=new Navigation(url,List.copyOf(queue),nextIndex,n.quality(),n.albumId(),n.repeat(),n.shuffled(),n.audioPreferred());
+     offered=new Navigation(url,List.copyOf(queue),nextIndex,n.quality(),n.albumId(),n.repeat(),n.shuffled(),n.audioPreferred(),n.musicQueue());
      if(source.liveUrl()!=null)playLive(this,point,info,point.title(),source.liveUrl(),resume);
      else play(this,point,info,point.title(),source.video(),source.audio(),source.height(),0,point.music(),
        source.kbps(),source.dash(),source.audioDash(),source.adaptive(),source.ladder(),resume,false,n.quality());
@@ -170,7 +170,7 @@ public class PlaybackService extends Service {
     if(afterRefusal){refusalAdvancePending=false;requestedPlay=false;diagnostic("ALBUM_NEXT_UNAVAILABLE");update();return;}
     update();
     android.util.Log.w("TubeMediaKeys","skip unavailable");
-    if(n.albumId()==null&&!manual&&from.music()&&delta>0&&delta<3&&requestedPlay&&from.matches(bookmark)&&player!=null
+    if(!n.musicQueue()&&n.albumId()==null&&!manual&&from.music()&&delta>0&&delta<3&&requestedPlay&&from.matches(bookmark)&&player!=null
         &&player.getPlaybackState()==Player.STATE_ENDED&&n.has(delta+1))skip(delta+1,false);
    });}
   });
@@ -235,8 +235,8 @@ public class PlaybackService extends Service {
   ++recoveryTicket;if(recoveryJob!=null)recoveryJob.cancel(true);recoveryJob=null;
   accessBlocked=true;recoveryFailed=true;requestedPlay=false;diagnosticRecoveryAt=-1;stallPolicy.reset();releaseRecoveryWake();
   if(player!=null)player.setPlayWhenReady(false);checkpoint(true);
-  if(nav!=null&&nav.albumId()!=null){
-   scopeAlbumRefusals(nav.albumId());refusedAlbumTracks.add(stopped.url());
+  if(nav!=null&&nav.musicQueue()){
+   scopeAlbumRefusals(nav.albumId()==null?"#music":nav.albumId());refusedAlbumTracks.add(stopped.url());
    if(wasPlaying&&AlbumQueuePolicy.nextPlayable(nav.items(),nav.index(),refusedAlbumTracks,false)>=0){
     refusalAdvancePending=true;diagnostic("ALBUM_ADVANCE_AFTER_REFUSAL");
     handler.post(()->{
@@ -676,7 +676,7 @@ public class PlaybackService extends Service {
   diagnostic("SOURCE_START metadata_age_s="+PlaybackDiagnostics.age(streamInfo,System.currentTimeMillis())+" start_ms="+at+" segmented="+segmentedActive+" adaptive="+adaptiveActive+" fallback="+fallback+" height="+height+expiry(i));
   if(i.getBooleanExtra("autoQuality",false)&&!dashActive&&video!=null)
    android.util.Log.d("TubeQuality","single rendition fallback "+height+"p");
-  openingAt=SystemClock.elapsedRealtime();requestedPlay=resume&&mayPlay();if(!fallback){Navigation nav=navigationFor(bookmark);boolean loop=i.getBooleanExtra("loopShort",false)||nav!=null&&nav.albumId()!=null&&AlbumQueuePolicy.loopCurrent(nav.items().size(),nav.repeat());player.setRepeatMode(loop?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);}player.setMediaSource(source);player.setPlaybackSpeed(live?1f:chosenSpeed(this));
+  openingAt=SystemClock.elapsedRealtime();requestedPlay=resume&&mayPlay();if(!fallback){Navigation nav=navigationFor(bookmark);boolean loop=i.getBooleanExtra("loopShort",false)||nav!=null&&nav.musicQueue()&&AlbumQueuePolicy.loopCurrent(nav.items().size(),nav.repeat());player.setRepeatMode(loop?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);}player.setMediaSource(source);player.setPlaybackSpeed(live?1f:chosenSpeed(this));
   if(!live)player.seekTo(Math.max(0,at));
   player.prepare();player.setPlayWhenReady(resume&&mayPlay());requestedPlay=resume&&mayPlay();
  }

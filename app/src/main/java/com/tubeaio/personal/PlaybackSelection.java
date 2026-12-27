@@ -32,6 +32,7 @@ record PlaybackSelection(String liveUrl,String video,String audio,int height,int
   }
   var a=AudioTracks.pick(info,track);
   if(music&&a!=null&&Extractor.qualities(info).isEmpty())audioOnly=true;
+  else if(music&&audioOnly&&a==null)audioOnly=false;
   var choice=audioOnly?null:videoChoice(info,quality,shorts);
   boolean adaptive=choice!=null&&choice.adaptive();
   var v=choice==null?null:choice.video();

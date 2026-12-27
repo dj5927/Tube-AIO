@@ -35,4 +35,7 @@
     <string name="album_lyrics_missing">제공된 가사나 자막이 없어요. 직접 가사를 입력할 수 있어요.</string>
     <string name="album_lyrics_add">내 가사 입력·편집</string>
     <string name="album_lyrics_caption">영상에서 제공한 자막입니다 (가사가 아닐 수 있어요)</string>
+    <string name="music_now_playing">지금 재생 중</string>
+    <string name="music_lyrics_unavailable">제공된 가사 없음 · 길게 눌러 입력</string>
+    <string name="music_lyrics_lrc_hint">가사 또는 시간 정보가 있는 LRC [01:23.45] 입력</string>
 </resources>

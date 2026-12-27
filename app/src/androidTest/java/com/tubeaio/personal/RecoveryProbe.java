@@ -164,7 +164,7 @@ public final class RecoveryProbe extends Instrumentation {
     String url="https://www.youtube.com/watch?v=qaAlbum0001";
     var info=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA video",0);
     info.setUploaderName("QA 가수");info.setViewCount(15000);info.setLikeCount(7);info.setDuration(180);
-    put(a,"current",info);put(a,"currentUrl",url);put(a,"shortPlayback",false);put(a,"musicContext",true);put(a,"playingMusic",false);
+    put(a,"current",info);put(a,"currentUrl",url);put(a,"shortPlayback",false);put(a,"musicContext",false);put(a,"playingMusic",false);
     invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
     invoke(a,"setFull",new Class<?>[]{boolean.class},true);
     invoke(a,"updateFullscreenActions",new Class<?>[]{});
@@ -174,7 +174,7 @@ public final class RecoveryProbe extends Instrumentation {
    mainCheck(()->{
     var frame=(android.view.View)field(a,"videoFrame");before[0]=frame.getHeight();
     var controls=field(a,"watchControls");invoke(controls,"show",new Class<?>[]{});
-    var bar=(android.view.ViewGroup)field(controls,"socialBar");check(bar.isShown()&&bar.getChildCount()==5,"fullscreen social buttons");check(bar.getChildAt(4).isShown(),"music add action");
+    var bar=(android.view.ViewGroup)field(controls,"socialBar");check(bar.isShown()&&bar.getChildCount()==5,"fullscreen social buttons");check(!bar.getChildAt(4).isShown(),"long form has no music-only add action");
     var cls=org.schabi.newpipe.extractor.comments.CommentsInfo.class;
     var link=new org.schabi.newpipe.extractor.linkhandler.ListLinkHandler(url,url,"qaAlbum0001",java.util.List.of(),"");
     var constructor=cls.getDeclaredConstructor(int.class,org.schabi.newpipe.extractor.linkhandler.ListLinkHandler.class,String.class);constructor.setAccessible(true);
@@ -210,7 +210,56 @@ public final class RecoveryProbe extends Instrumentation {
    mainCheck(()->{check(field(a,"commentSheet")==null&&Boolean.TRUE.equals(field(a,"full")),"drag dismissal keeps fullscreen");});
    mainCheck(()->{
     invoke(a,"setFull",new Class<?>[]{boolean.class},false);
-    put(a,"albumPlaybackId",album.id());put(a,"playingMusic",true);put(a,"longIndex",0);
+    invoke(a,"displayWatch",new Class<?>[]{boolean.class},false);
+    invoke(a,"selectTab",new Class<?>[]{int.class},2);
+    // Prevent an offline landing result from replacing this synthetic data.
+    put(a,"request",((Long)field(a,"request"))+1L);
+    ((android.widget.TextView)field(a,"status")).setText(UiText.t(R.string.ui_recommended_music));
+    var resultList=(android.widget.LinearLayout)field(a,"results");resultList.removeAllViews();
+    java.util.ArrayList<org.schabi.newpipe.extractor.InfoItem> musicRows=new java.util.ArrayList<>();
+    var examples=new java.util.ArrayList<>(songs);
+    for(int i=1;i<=5;i++)examples.add(new MusicAlbums.Track(String.format(java.util.Locale.ROOT,"qaMusic%04d",i),i==2?"QA 긴 음악 제목 - 두 줄까지만 표시되는 노래 목록 디자인 확인용 테스트 제목":"QA 추천 곡 "+i,"QA 아티스트 "+i,"",150+i*17));
+    for(var song:examples){
+     var item=new org.schabi.newpipe.extractor.stream.StreamInfoItem(0,song.url(),song.title(),org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM);
+     item.setUploaderName(song.artist());item.setDuration(song.seconds());item.setThumbnails(java.util.List.of());musicRows.add(item);
+    }
+    invoke(a,"render",new Class<?>[]{android.widget.LinearLayout.class,java.util.List.class,java.util.List.class,boolean.class,boolean.class},resultList,musicRows,null,true,true);
+    check(resultList.getChildCount()==8,"music list direct rows not cards");
+   });
+   check(await(()->{try{var scene=(android.view.View)field(a,"scene");return scene.getWidth()>0&&scene.getHeight()>scene.getWidth();}catch(Exception e){return false;}},8000),"portrait Music list");
+   SystemClock.sleep(900);
+   mainCheck(()->{
+    var list=(android.view.ViewGroup)field(a,"results");var row=(android.view.ViewGroup)((android.view.ViewGroup)list.getChildAt(0)).getChildAt(0);
+    var thumb=row.getChildAt(0);var title=(android.widget.TextView)((android.view.ViewGroup)row.getChildAt(1)).getChildAt(0);
+    check(thumb.getWidth()==thumb.getHeight()&&thumb.getWidth()<list.getWidth()*.2f&&title.getMaxLines()==2&&row.getChildAt(2) instanceof android.widget.ImageButton,"compact square art, two-line title, trailing add");
+    for(int i=0;i<list.getChildCount();i++){
+     var line=(android.view.ViewGroup)((android.view.ViewGroup)list.getChildAt(i)).getChildAt(0);
+     var bmp=android.graphics.Bitmap.createBitmap(112,112,android.graphics.Bitmap.Config.ARGB_8888);
+     var cv=new android.graphics.Canvas(bmp);var paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+     int[] palette={0xff597e9b,0xffbf7454,0xff688b66,0xff9b728f,0xff607387,0xffc6a45b,0xff8b574c,0xff46666d};
+     paint.setShader(new android.graphics.LinearGradient(0,0,112,112,palette[i%palette.length],0xff1e2934,android.graphics.Shader.TileMode.CLAMP));cv.drawRect(0,0,112,112,paint);
+     paint.setShader(null);paint.setColor(0x88ffffff);cv.drawCircle(56,56,31,paint);paint.setColor(palette[i%palette.length]);cv.drawCircle(56,56,24,paint);paint.setColor(0xfff0f0f0);cv.drawCircle(56,56,5,paint);
+     ((android.widget.ImageView)line.getChildAt(0)).setImageBitmap(bmp);
+    }
+   });
+   var musicShot=getUiAutomation().takeScreenshot();
+   if(musicShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-list-1.0.23.png"))){musicShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   mainCheck(()->{
+    var list=(android.view.ViewGroup)field(a,"results");list.getChildAt(0).performClick();
+    check(Boolean.TRUE.equals(field(a,"musicContext"))&&Boolean.TRUE.equals(field(a,"playingMusic"))&&field(a,"albumPlaybackId")==null,"general music starts in music player audio mode");
+    var watch=(android.view.View)field(a,"watch");check(watch.getParent()==field(a,"scene")&&watch.getTranslationY()>0,"player slides above list");
+    var job=(java.util.concurrent.Future<?>)field(a,"playbackJob");if(job!=null)job.cancel(true);
+    put(a,"series",((Long)field(a,"series"))+1L);
+    var info=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA video",0);
+    info.setUploaderName("QA 가수");info.setDuration(180);put(a,"current",info);put(a,"currentUrl",url);put(a,"watching",true);
+    check(((java.util.List<?>)field(a,"longQueue")).size()==8,"general list queue");
+    // Test capability-only source choice with synthetic metadata, without fetching it.
+    var fallback=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA fallback",0);
+    var muxed=new org.schabi.newpipe.extractor.stream.VideoStream.Builder().setId("qa").setContent("https://example.invalid/qa.mp4",true).setMediaFormat(org.schabi.newpipe.extractor.MediaFormat.MPEG_4).setDeliveryMethod(org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP).setIsVideoOnly(false).setResolution("360p").build();
+    fallback.setVideoStreams(java.util.List.of(muxed));fallback.setVideoOnlyStreams(java.util.List.of());fallback.setAudioStreams(java.util.List.of());
+    var chosen=PlaybackSelection.choose(fallback,true,true,null,VideoModes.HIGHEST);
+    check(chosen!=null&&!chosen.audioOnly()&&chosen.video().equals("https://example.invalid/qa.mp4"),"no separate audio preflight fallback");
+    put(a,"albumPlaybackId",album.id());put(a,"musicContext",true);put(a,"playingMusic",true);put(a,"longIndex",0);
     var entry=Class.forName("com.tubeaio.personal.MainActivity$LongEntry").getDeclaredConstructor(String.class,boolean.class);entry.setAccessible(true);
     @SuppressWarnings("unchecked") java.util.List<Object> queue=(java.util.List<Object>)field(a,"longQueue");
     queue.clear();for(var song:songs)queue.add(entry.newInstance(song.url(),true));
@@ -223,7 +272,7 @@ public final class RecoveryProbe extends Instrumentation {
     var cover=(android.view.View)field(a,"albumCover");
     check(player.isShown()&&player.getHeight()>=scene.getHeight()*.9f,"dedicated album occupies player area");
     check(cover.getHeight()>scene.getHeight()*.36f&&cover.getWidth()>scene.getWidth()*.78f&&Math.abs(cover.getWidth()-cover.getHeight())<=2,"large square cover");
-    check(!((android.view.View)field(a,"header")).isShown()&&!((android.view.View)field(a,"watchScroll")).isShown(),"no regular video UI");
+    check(((android.view.View)field(a,"watch")).getParent()==field(a,"scene")&&!((android.view.View)field(a,"watchScroll")).isShown(),"player overlay hides regular video UI");
     check(((android.view.View)field(a,"albumSeek")).isShown()&&((android.view.View)field(a,"albumPlay")).isShown()&&((android.view.View)field(a,"albumNext")).isShown(),"seek and transport visible");
     var art=android.graphics.Bitmap.createBitmap(480,480,android.graphics.Bitmap.Config.ARGB_8888);
     var canvas=new android.graphics.Canvas(art);
@@ -246,7 +295,7 @@ public final class RecoveryProbe extends Instrumentation {
    });
    SystemClock.sleep(400);
    var screenshot=getUiAutomation().takeScreenshot();
-   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.22.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.23.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
    // Exercise the real bottom sheet and real drag on its handle.
    mainCheck(()->((android.view.View)field(a,"albumQueueTab")).performClick());
    SystemClock.sleep(850);
@@ -258,7 +307,7 @@ public final class RecoveryProbe extends Instrumentation {
     var grip=panel.getChildAt(0);int[] at=new int[2];grip.getLocationOnScreen(at);albumDrag[0]=at[0]+grip.getWidth()/2;albumDrag[1]=at[1]+grip.getHeight()/2;albumDrag[2]=Math.round(92*a.getResources().getDisplayMetrics().density);
    });
    var listShot=getUiAutomation().takeScreenshot();
-   if(listShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-queue-1.0.22.png"))){listShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   if(listShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-queue-1.0.23.png"))){listShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
    long adown=SystemClock.uptimeMillis();
    sendPointerSync(android.view.MotionEvent.obtain(adown,adown,android.view.MotionEvent.ACTION_DOWN,albumDrag[0],albumDrag[1],0));
    for(int i=1;i<=5;i++){SystemClock.sleep(30);sendPointerSync(android.view.MotionEvent.obtain(adown,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,albumDrag[0],albumDrag[1]+albumDrag[2]*i/5,0));}
@@ -272,15 +321,16 @@ public final class RecoveryProbe extends Instrumentation {
    });
    SystemClock.sleep(360);
    mainCheck(()->{
-    var sheet=(android.view.View)field(a,"albumSheet");check(sheet!=null&&findText(sheet,"QA original line one\nQA original line two")!=null,"local lyrics panel");
-    invoke(a,"closeAlbumSheet",new Class<?>[]{boolean.class},false);
+    var lyric=(android.widget.TextView)field(a,"albumLyricNow");
+    check(field(a,"albumSheet")==null&&lyric.isShown()&&lyric.getMaxLines()==2&&lyric.getText().toString().equals("QA original line one\nQA original line two"),"local lyrics overlay not sheet");
+    ((android.view.View)field(a,"albumLyricsTab")).performClick();check(!lyric.isShown(),"lyric off");
     c.getSharedPreferences("album_lyrics",0).edit().remove("qaAlbum0001").apply();
     var info=(org.schabi.newpipe.extractor.stream.StreamInfo)field(a,"current");
     var track=new org.schabi.newpipe.extractor.stream.SubtitlesStream.Builder().setId("qa").setContent("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"0s\" end=\"2s\">QA caption one</p><p begin=\"2s\" end=\"4s\">QA caption two</p></div></body></tt>",false).setMediaFormat(org.schabi.newpipe.extractor.MediaFormat.TTML).setLanguageCode("en").setAutoGenerated(false).build();
     info.setSubtitles(java.util.List.of(track));((android.view.View)field(a,"albumLyricsTab")).performClick();
    });
    check(await(()->{try{return field(a,"albumLyricsTimeline")!=null;}catch(Exception ex){return false;}},5000),"provided caption lyric text");
-   mainCheck(()->{invoke(a,"closeAlbumSheet",new Class<?>[]{boolean.class},false);});
+   mainCheck(()->{check(field(a,"albumSheet")==null,"caption lyric does not open sheet");});
    // Real local synthetic video (no audio, no network) on the same PlayerView.
    java.io.File clip=new java.io.File(c.getCacheDir(),"qa-album-inline.mp4");
    try(var in=getContext().getAssets().open("qa-album-inline.mp4");var out=new java.io.FileOutputStream(clip)){in.transferTo(out);}
@@ -294,6 +344,10 @@ public final class RecoveryProbe extends Instrumentation {
      local[0].setMediaItem(androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(clip)));local[0].setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_ONE);local[0].prepare();local[0].play();
     });
     check(await(()->firstFrame[0],8000),"real inline frame");
+    mainCheck(()->{local[0].pause();local[0].seekTo(500);});
+    check(await(()->{try{return "QA caption one".contentEquals(((android.widget.TextView)field(a,"albumLyricNow")).getText());}catch(Exception ex){return false;}},5000),"timed lyric at half second");
+    mainCheck(()->{local[0].seekTo(2200);});
+    check(await(()->{try{return "QA caption two".contentEquals(((android.widget.TextView)field(a,"albumLyricNow")).getText());}catch(Exception ex){return false;}},5000),"timed lyric after seek");
     mainCheck(()->{
      var pv=(android.view.View)field(a,"view");var slot=(android.view.View)field(a,"albumVideoSpace");var main=(android.view.View)field(a,"albumArtwork");
      check(pv.getParent()==slot&&slot.isShown()&&main.isShown(),"video stays in player");
@@ -301,12 +355,28 @@ public final class RecoveryProbe extends Instrumentation {
      check(((android.view.View)field(a,"albumVideoTab")).isSelected(),"video tab active");
     });
     var videoShot=getUiAutomation().takeScreenshot();
-    if(videoShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-video-1.0.22.png"))){videoShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+    if(videoShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-video-1.0.23.png"))){videoShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
     mainCheck(()->{
      put(a,"playingMusic",true);invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
      var pv=(android.view.View)field(a,"view");check(pv.getParent()==field(a,"videoFrame")&&((android.view.View)field(a,"albumCover")).isShown(),"audio cover restores");
+     PlaybackService.title="QA playing";PlaybackService.artist="QA singer";local[0].play();
     });
-   }finally{mainCheck(()->{PlaybackService.player=null;invoke(a,"setObservedPlayer",new Class<?>[]{androidx.media3.common.Player.class},(Object)null);if(local[0]!=null)local[0].release();put(a,"changedPlayback",false);});}
+    int[] swipe={0,0,0};
+    mainCheck(()->{var art=(android.view.View)field(a,"albumArtSpace");int[] spot=new int[2];art.getLocationOnScreen(spot);swipe[0]=spot[0]+art.getWidth()/2;swipe[1]=spot[1]+art.getHeight()/3;swipe[2]=Math.round(125*a.getResources().getDisplayMetrics().density);});
+    long mdown=SystemClock.uptimeMillis();sendPointerSync(android.view.MotionEvent.obtain(mdown,mdown,android.view.MotionEvent.ACTION_DOWN,swipe[0],swipe[1],0));
+    for(int i=1;i<=6;i++){SystemClock.sleep(35);sendPointerSync(android.view.MotionEvent.obtain(mdown,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,swipe[0],swipe[1]+swipe[2]*i/6,0));}
+    sendPointerSync(android.view.MotionEvent.obtain(mdown,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,swipe[0],swipe[1]+swipe[2],0));
+    SystemClock.sleep(520);
+    mainCheck(()->{check(Boolean.FALSE.equals(field(a,"watching"))&&((android.view.View)field(a,"mini")).isShown()&&local[0].getPlayWhenReady(),"drag minimizes with playback ongoing");});
+    SystemClock.sleep(250);
+    var miniShot=getUiAutomation().takeScreenshot();
+    if(miniShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-mini-1.0.23.png"))){miniShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+    mainCheck(()->invoke(a,"openMini",new Class<?>[]{}));
+    SystemClock.sleep(380);
+    mainCheck(()->{check(Boolean.TRUE.equals(field(a,"watching"))&&((android.view.View)field(a,"watch")).getParent()==field(a,"scene"),"mini reopens overlay");var top=(android.view.ViewGroup)((android.view.ViewGroup)field(a,"albumArtwork")).getChildAt(0);top.getChildAt(0).performClick();});
+    SystemClock.sleep(420);
+    mainCheck(()->{check(Boolean.FALSE.equals(field(a,"watching"))&&((android.view.View)field(a,"mini")).isShown()&&local[0].getPlayWhenReady(),"X minimizes without pausing");});
+   }finally{mainCheck(()->{PlaybackService.player=null;PlaybackService.title="";PlaybackService.artist="";invoke(a,"setObservedPlayer",new Class<?>[]{androidx.media3.common.Player.class},(Object)null);if(local[0]!=null)local[0].release();put(a,"changedPlayback",false);});}
    mainCheck(()->{
     var player=(android.view.View)field(a,"albumArtwork");
     invoke(a,"displayWatch",new Class<?>[]{boolean.class},false);
@@ -314,7 +384,7 @@ public final class RecoveryProbe extends Instrumentation {
    });
    MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
    check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
-   result.putString("stream","PASS: square icons and ripple, repeat 3 states, live shuffle, animated queue drag, local lyrics and caption text, actual inline local video frame, finite queue, Shorts counts and fullscreen comments");
+   result.putString("stream","PASS: compact Music rows, actual song click and slide, drag/X minimize with local playback, timed lyrics on seek without sheet, inline video, album playlist, repeat/shuffle, Shorts and fullscreen comments");
   }finally{MusicAlbums.delete(c,album.id());runOnMainSync(a::finish);}
  }
  private void verifyMetadata(Bundle result)throws Exception{

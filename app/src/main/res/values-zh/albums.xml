@@ -35,4 +35,7 @@
     <string name="album_lyrics_missing">未提供歌词或字幕，可以自行输入歌词。</string>
     <string name="album_lyrics_add">输入或编辑歌词</string>
     <string name="album_lyrics_caption">视频提供的字幕（不一定是歌词）</string>
+    <string name="music_now_playing">正在播放</string>
+    <string name="music_lyrics_unavailable">没有提供歌词 · 长按输入</string>
+    <string name="music_lyrics_lrc_hint">输入歌词或带时间的 LRC [01:23.45]</string>
 </resources>
