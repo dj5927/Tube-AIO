@@ -36,7 +36,8 @@ def assemble(repo,work,out):
     verified_copy(stage/"app/bin/tube-rgds-wpe",app/"bin/tube-rgds-wpe")
     for name in APP:verified_copy(repo/"banana"/name,app/name)
     (app/"rgds/standalone-launch.sh").chmod(0o755)
-    (app/"rgds/lower-launch.sh","rgds/dual-launch.sh").chmod(0o755)
+    (app/"rgds/lower-launch.sh").chmod(0o755)
+    (app/"rgds/dual-launch.sh").chmod(0o755)
     # The WPE launcher uses the fixed runtime prefix, with app config/data
     # still external to the read-only image. No root scripts inside the app.
     for req in ("libexec/wpe-webkit-2.0/WPEWebProcess","libexec/wpe-webkit-2.0/WPENetworkProcess",
