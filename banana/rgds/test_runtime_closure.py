@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from qualify_runtime_closure import closure, ROOT_DIRS, HELPERS, resolved
 from stage_runtime import destination, clean_rpath
+from qualify_image import inventory
 
 class ClosureTests(unittest.TestCase):
     def test_graph_and_system_abi(self):
@@ -29,6 +30,14 @@ class ClosureTests(unittest.TestCase):
         self.assertEqual(clean_rpath(["/work/metadata/runtime/host/aarch64-buildroot-linux-gnu/sysroot/usr/lib:/work/metadata/runtime/build/lib/.libs:$ORIGIN"],target),["$ORIGIN"])
         with self.assertRaises(ValueError):clean_rpath(["/unknown/lib"],target)
         with self.assertRaises(ValueError):destination("etc/passwd")
+    def test_image_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/"bin").mkdir();p=root/"bin/tool";p.write_bytes(b"QA")
+            (root/"bin/alias").symlink_to("tool")
+            report=inventory(root);self.assertEqual(report["aliases"],{"bin/alias":"tool"})
+            self.assertEqual(report["files"]["bin/tool"]["bytes"],2)
+            p.chmod(0o4755)
+            with self.assertRaises(ValueError):inventory(root)
     def test_symlink_bounds(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/"lib").mkdir();(root/"lib/real").write_bytes(b"data")
