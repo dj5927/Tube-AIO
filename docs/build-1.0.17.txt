@@ -1,0 +1,5 @@
+Tube AIO 1.0.17 / code73
+APK bytes: 77926856
+SHA256: 2B2BAB04F3CB51B11E3ED1CC3674907C384B936BAEEF1F9B238410280D85D524
+Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+Merged already-released v1.0.16 ordinary recovery budget improvements with head-unit compatibility. assembleDebug / assembleDebugAndroidTest / lintDebug / MetadataFailureSmoke / UpdateSignerPolicySmoke / PlaybackAccessPolicySmoke / PlaybackDiagnosticsSmoke / PlaybackStabilitySmoke PASS. APK v1/v2/v3 verified with same certificate (v1 checked with min-SDK override 23; actual minSdk26). Emulator package service unavailable in preliminary test; OTA probe compiled but runtime not executed. DUDU OS playback/OTA and exact root cause unverified. No change to access refusal policy. C archive used due prior R I/O error.
