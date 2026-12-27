@@ -21,3 +21,10 @@ qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-alsa-mo
 grep -q '^TUBE_ALSA_EXTERNAL_MODULE_OK' "$work/evidence/rgds-pcm-null-probe.txt"
 sha256sum "$module" > "$work/evidence/rgds-pcm-module.sha256"
 echo 'PASS exact RGDS PCM module + offline ARM64 scoped ALSA null fixture; physical mixer not tested.'
+# The real UI controller and pre-game paced service also link against this exact target SDK.
+"$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror "$repo/banana/tests/game_panel_controller_test.cpp" -o "$work/rgds-game-panel-controller-test"
+qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-game-panel-controller-test" | tee "$work/evidence/rgds-game-panel-controller-probe.txt"
+grep -q '^TUBE_GAME_PANEL_CONTROLLER_OK' "$work/evidence/rgds-game-panel-controller-probe.txt"
+"$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror -DTUBE_ALSA_NULL $(pkg-config --cflags alsa) "$repo/banana/tests/audio_service_worker_test.cpp" $(pkg-config --libs alsa) -o "$work/rgds-audio-worker-test"
+qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-audio-worker-test" | tee "$work/evidence/rgds-audio-worker-probe.txt"
+grep -q '^TUBE_AUDIO_WORKER_OK' "$work/evidence/rgds-audio-worker-probe.txt"

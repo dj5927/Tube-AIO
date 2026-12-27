@@ -20,6 +20,7 @@ struct WorkerProfile {
     // These are fixed installation settings, never browser or network input.
     std::string executable,home,runtime;
     uid_t uid=0;gid_t gid=0;
+    std::string audioConfig={}; // optional for offline tests; real lower launcher requires scoped route
 };
 class LowerOwner {
     LowerEndpoints ends_;
@@ -31,6 +32,12 @@ class LowerOwner {
     static bool absolute(const std::string& p){return !p.empty()&&p.front()=='/'&&p.find('\0')==std::string::npos;}
     static bool privateDir(const std::string& p,uid_t owner){
         struct stat s{};return absolute(p)&&lstat(p.c_str(),&s)==0&&S_ISDIR(s.st_mode)&&s.st_uid==owner&&(s.st_mode&0777)==0700;
+    }
+    static bool audioConfigAllowed(const WorkerProfile& p){
+        if(p.audioConfig.empty())return true;
+        struct stat s{};
+        return p.audioConfig==p.runtime+"/tube-video.conf"&&lstat(p.audioConfig.c_str(),&s)==0&&
+            S_ISREG(s.st_mode)&&s.st_uid==p.uid&&(s.st_mode&0777)==0600;
     }
     void pollChild() noexcept {
         if(pid_<0)return;
@@ -57,7 +64,7 @@ public:
     // Invoke only from a direct user tap on the UI's trusted launch button.
     bool start(const WorkerProfile& p) {
         pollChild();if(pid_>0||!policy_.allowed()||!absolute(p.executable)||!p.uid||!p.gid||
-            !privateDir(p.home,p.uid)||!privateDir(p.runtime,p.uid))return false;
+            !privateDir(p.home,p.uid)||!privateDir(p.runtime,p.uid)||!audioConfigAllowed(p))return false;
         if(geteuid()!=0&&(p.uid!=geteuid()||p.gid!=getegid()))return false;
         if(epoch_==UINT64_MAX||!ends_.create(++epoch_))return false;
         // Duplicate to >=5 first, so fd3/fd4 ordering cannot alias either end.
@@ -78,6 +85,7 @@ public:
         // Explicit clean environment: never inherit a DRM lease, game audio,
         // shell startup, LD_PRELOAD, or WebKit sandbox-disable variables.
         std::vector<std::string> env={"PATH=/usr/bin:/bin","LANG=C.UTF-8","HOME="+p.home,"XDG_RUNTIME_DIR="+p.runtime};
+        if(!p.audioConfig.empty())env.push_back("ALSA_CONFIG_PATH="+p.audioConfig);
         std::vector<char*> envp;for(auto& s:env)envp.push_back(s.data());envp.push_back(nullptr);
         pid_t child=-1;if(!rc)rc=posix_spawn(&child,argv[0],&actions,nullptr,argv.data(),envp.data());
         if(initialized)posix_spawn_file_actions_destroy(&actions);
