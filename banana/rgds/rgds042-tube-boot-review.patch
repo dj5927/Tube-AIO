@@ -1,0 +1,27 @@
+--- a/system/rootfs/usr/bin/banana-ui-session
++++ b/system/rootfs/usr/bin/banana-ui-session
+@@ -22,4 +22,11 @@
+     /usr/libexec/banana/gamepad-calibration load --boot >> /run/banana/gamepad-restore.log 2>&1 ||
+         logger -t banana "Gamepad calibration could not be restored; saved profile retained"
+ fi
++# Optional verified Tube SD runtime: never delay the home UI or retry on every respawn.
++if [ -f /etc/banana/tube-runtime-pin.json ] && [ ! -e /run/banana/data-failed ] && [ ! -e /run/banana/powering-off ] &&
++   [ -f /data/banana/tube-runtime/tube-rgds-runtime-candidate.squashfs ] &&
++   [ -f /data/banana/tube-runtime/tube-rgds-runtime-candidate.verity ]; then
++    (umask 077; set -C; : > /run/banana/tube-runtime-attempted) 2>/dev/null &&
++        /usr/bin/python3 -B -E -s /usr/libexec/banana/tube/runtime_mount.py </dev/null >> /run/banana/tube-runtime.log 2>&1 &
++fi
+ exec /usr/bin/banana-ui >> $LOG 2>&1
+--- a/system/rootfs/etc/init.d/rcK
++++ b/system/rootfs/etc/init.d/rcK
+@@ -84,6 +84,10 @@
+ fi
+ sync
+ [ ! -f /run/banana/psp-bios-bind ] || umount /data/bios/psp/PSP 2>/dev/null
++# Release verified Tube mapping before its SD backing partition.
++if [ -f /etc/banana/tube-runtime-pin.json ]; then
++    /usr/bin/python3 -B -E -s /usr/libexec/banana/tube/runtime_mount.py --release >> /run/banana/tube-runtime.log 2>&1 || :
++fi
+ umount /data 2>/dev/null || mount -o remount,ro /data
+ sync
+ # the LEDs off: switched off, the handheld shows nothing (bananad stopped above, so it doesn't put them back)

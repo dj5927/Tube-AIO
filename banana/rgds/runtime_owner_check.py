@@ -48,7 +48,8 @@ def decode_verity_table(text, blocks):
         raise ValueError("unsupported mapping geometry")
     return dict(verity_target=True, format=1, data_block_size=4096,
                 hash_block_size=4096, data_blocks=blocks, superblock=False,
-                algorithm=row[10], root_hash=row[11], salt=row[12])
+                algorithm=row[10], root_hash=row[11], salt=row[12],
+                data_device=row[4], hash_device=row[5])
 
 
 def immutable_pin(mountinfo):
@@ -101,6 +102,7 @@ def inspect():
     # Re-read actual mount identity after kernel table observation.
     verify(Path("/proc/self/mountinfo").read_text(), pin, observed)
     return {"mount_id": mid, "device": dev, "root_hash": pin["root_hash"],
+            "data_device": observed["data_device"], "hash_device": observed["hash_device"],
             "scope": "read-only kernel observation; caller must retain verified mount"}
 
 

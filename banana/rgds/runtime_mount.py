@@ -8,6 +8,8 @@ partition operations, writes to the SD/runtime image, or unverified fallback.
 Device execution is not qualified yet; fixtures test the pure table contract.
 """
 import os
+import fcntl
+import time
 import re
 import stat
 import subprocess
@@ -19,6 +21,7 @@ DATA = Path("/data/banana/tube-runtime")
 IMAGE = DATA / "tube-rgds-runtime-candidate.squashfs"
 TREE = DATA / "tube-rgds-runtime-candidate.verity"
 RECEIPT = Path("/run/banana/tube-runtime-qualified")
+POWERING_OFF = Path("/run/banana/powering-off")
 
 
 def build_table(pin, data_dev, tree_dev):
@@ -82,6 +85,7 @@ def dev_number(path):
 
 
 def prepare():
+    if POWERING_OFF.exists():raise ValueError("device shutting down")
     if os.geteuid()!=0:
         raise ValueError("native firmware owner required")
     model=Path("/proc/device-tree/compatible").read_bytes().split(b"\0")[0]
@@ -113,6 +117,7 @@ def prepare():
             if not re.fullmatch(r"/dev/loop[0-9]+",device) or device in loops:
                 raise ValueError("unexpected loop device response")
             loops.append(device);dev_number(device)
+        if POWERING_OFF.exists():raise ValueError("device shutting down")
         table=build_table(pin,dev_number(loops[0]),dev_number(loops[1]))
         command([dm,"create",MAP_NAME,"--readonly","--table",table])
         mapped=True
@@ -143,9 +148,66 @@ def prepare():
         for fd in fds:os.close(fd)
 
 
-if __name__=="__main__":
-    import json
+def release():
+    """Shutdown: only release the exact verified runtime owned this boot."""
+    if os.geteuid()!=0:
+        raise ValueError("native firmware owner required")
+    if not RECEIPT.exists():return
+    fd=os.open(RECEIPT,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
     try:
-        print(json.dumps(prepare(),sort_keys=True))
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or st.st_mode&0o077 or not 0<st.st_size<128:
+            raise ValueError("untrusted runtime receipt")
+        receipt=os.read(fd,128)
+    finally:os.close(fd)
+    observed=inspect()
+    major,minor=observed["device"].split(":")
+    if receipt!=f"TUBE1 {observed['mount_id']} {major} {minor}\n".encode("ascii"):
+        raise ValueError("runtime receipt mismatch")
+    devices=[]
+    for dev in (observed["data_device"],observed["hash_device"]):
+        name=(Path("/sys/dev/block")/dev).resolve(strict=True).name
+        if not re.fullmatch(r"loop[0-9]+",name):
+            raise ValueError("not an owned loop device")
+        path="/dev/"+name
+        if dev_number(path)!=dev:raise ValueError("loop identity changed")
+        devices.append(path)
+    loop=trusted_helper("losetup",("/usr/sbin","/sbin"))
+    if "util-linux" not in command([loop,"--version"],capture=True):
+        raise ValueError("full util-linux losetup required")
+    # No lazy unmount or forced removal: a live user prevents detaching.
+    command([trusted_helper("umount",("/bin","/usr/bin")),POINT])
+    command([dmsetup_path(),"remove",MAP_NAME])
+    for device in reversed(devices):command([loop,"--detach",device])
+    RECEIPT.unlink()
+    Path(POINT).rmdir()
+
+
+def run_locked(releasing):
+    if os.geteuid()!=0:raise ValueError("native firmware owner required")
+    st=Path("/run/banana").lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=0 or st.st_mode&0o022:
+        raise ValueError("untrusted runtime parent")
+    fd=os.open("/run/banana/tube-runtime.lock",os.O_CREAT|os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or st.st_mode&0o077:
+            raise ValueError("untrusted runtime lock")
+        deadline=time.monotonic()+5
+        while True:
+            try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);break
+            except BlockingIOError:
+                if not releasing or time.monotonic()>=deadline:raise ValueError("runtime transition busy")
+                time.sleep(.05)
+        return release() if releasing else prepare()
+    finally:os.close(fd)
+
+
+if __name__=="__main__":
+    import argparse, json
+    p=argparse.ArgumentParser();p.add_argument("--release",action="store_true");args=p.parse_args()
+    try:
+        result=run_locked(args.release)
+        if not args.release:print(json.dumps(result,sort_keys=True))
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
         raise SystemExit("Tube trial runtime unavailable: "+str(exc))
