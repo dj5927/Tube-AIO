@@ -33,7 +33,7 @@ struct Panel {
     wpe_view_backend_exportable_fdo* exporter = nullptr;
     wpe_view_backend* backend = nullptr;
     WebKitWebView* view = nullptr;
-    int w=640,h=480;
+    int w=640,h=480,windowW=640,windowH=480;
     uint32_t id=0;
     bool dirty=false, frame_pending=false, failed=false;
     unsigned frames=0;
@@ -82,12 +82,14 @@ bool createView(Panel& p){
     return true;
 }
 bool createPanel(Panel& p,int display,const char* title){
-    SDL_Rect b{};if(SDL_GetDisplayBounds(display,&b)!=0||b.w!=640||b.h!=480){
-        std::fprintf(stderr,"RG DS host requires the expected two 640x480 logical panels\n");return false;
+    SDL_Rect b{};if(SDL_GetDisplayBounds(display,&b)!=0||!((b.w==640&&b.h==480)||(b.w==1024&&b.h==768))){
+        std::fprintf(stderr,"RG DS host requires the expected 640x480 or 1024x768 panels\n");return false;
     }
-    p.window=SDL_CreateWindow(title,SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),p.w,p.h,SDL_WINDOW_FULLSCREEN_DESKTOP);
+    p.window=SDL_CreateWindow(title,SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),b.w,b.h,SDL_WINDOW_FULLSCREEN_DESKTOP);
     if(!p.window)return false;
     p.id=SDL_GetWindowID(p.window);
+    SDL_GetWindowSize(p.window,&p.windowW,&p.windowH);
+    if(p.windowW<=0||p.windowH<=0)return false;
     p.renderer=SDL_CreateRenderer(p.window,-1,SDL_RENDERER_ACCELERATED);
     if(!p.renderer)p.renderer=SDL_CreateRenderer(p.window,-1,SDL_RENDERER_SOFTWARE);
     if(!p.renderer)return false;
@@ -265,7 +267,7 @@ int main(int argc,char** argv){
                 pump();SDL_Event e;
                 while(SDL_PollEvent(&e)){
                     if(e.type==SDL_QUIT||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE)){running=false;break;}
-                    if(e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){uint32_t id=e.type==SDL_MOUSEMOTION?e.motion.windowID:e.button.windowID;Panel* p=id==top.id?&top:(id==bottom.id?&bottom:nullptr);if(!p)continue;if(e.type==SDL_MOUSEMOTION)pointer(*p,e.motion.x,e.motion.y,0);else if(e.button.button==SDL_BUTTON_LEFT)pointer(*p,e.button.x,e.button.y,e.type==SDL_MOUSEBUTTONDOWN?1:2);}
+                    if(e.type==SDL_MOUSEMOTION||e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){uint32_t id=e.type==SDL_MOUSEMOTION?e.motion.windowID:e.button.windowID;Panel* p=id==top.id?&top:(id==bottom.id?&bottom:nullptr);if(!p)continue;if(e.type==SDL_MOUSEMOTION)pointer(*p,e.motion.x*p->w/p->windowW,e.motion.y*p->h/p->windowH,0);else if(e.button.button==SDL_BUTTON_LEFT)pointer(*p,e.button.x*p->w/p->windowW,e.button.y*p->h/p->windowH,e.type==SDL_MOUSEBUTTONDOWN?1:2);}
                     if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP){Panel* p=e.tfinger.windowID==top.id?&top:(e.tfinger.windowID==bottom.id?&bottom:nullptr);if(!p)continue;pointer(*p,int(e.tfinger.x*p->w),int(e.tfinger.y*p->h),e.type==SDL_FINGERDOWN?1:(e.type==SDL_FINGERUP?2:0));}
                 }
                 present(top);present(bottom);SDL_Delay(4);

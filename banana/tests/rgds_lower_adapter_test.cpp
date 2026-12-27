@@ -16,8 +16,8 @@ struct MockDisplay {
  bool isOpen()const{return opened;}int leasedScreen()const{return lease;}int width()const{return w;}int height()const{return h;}bool flipPending()const{return pending;}
  bool present(const uint32_t* const scr[2],const Damage d[2]){
     assert(scr[0]&&scr[1]);assert(d[0].x0==0&&d[0].y0==0&&d[0].x1==0&&d[0].y1==0);
-    assert(d[1].x0==0&&d[1].y0==0&&d[1].x1==640&&d[1].y1==480);
-    assert(std::all_of(scr[1],scr[1]+lowerPixels,[](auto x){return x==0xff4157;}));++flips;return !fail;
+    assert(d[1].x0==0&&d[1].y0==0&&d[1].x1==w&&d[1].y1==h);
+    assert(std::all_of(scr[1],scr[1]+static_cast<size_t>(w)*h,[](auto x){return x==0xff4157;}));++flips;return !fail;
  }
 };
 struct MockOwner {
@@ -28,7 +28,8 @@ struct MockOwner {
  bool start(const WorkerProfile&){if(!enabled)return false;started=true;ready=true;return true;}
  void close(){started=false;ready=false;}
  bool read(uint32_t* data,size_t n){if(!visible()||!ready)return false;assert(n==lowerPixels);std::fill(data,data+n,0xff4157);ready=false;return true;}
- bool touch(TouchKind,int x,int y){return visible()&&x>=0&&x<640&&y>=0&&y<480;}
+ static inline int lastX=-1,lastY=-1;
+ bool touch(TouchKind,int x,int y){lastX=x;lastY=y;return visible()&&x>=0&&x<640&&y>=0&&y<480;}
 };
 int main(){
  RgdsLowerAdapter<MockOwner> bridge;MockDisplay disp;MockBackend be;WorkerProfile p{};
@@ -54,5 +55,10 @@ int main(){
  assert(bridge.launch(p,facts,disp,1));assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::presented);
  bridge.appRequestedClose();assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::restore&&be.invalidations==2);
  assert(bridge.launch(p,facts,disp,1));disp.fail=true;assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::restore&&be.invalidations==3);
+ disp.fail=false;disp.w=1024;disp.h=768;
+ assert(bridge.offer(facts,disp,1));assert(bridge.launch(p,facts,disp,1));
+ assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::presented);
+ assert(bridge.handleLowerTouch(TouchKind::down,160,160,1));assert(MockOwner::lastX==100&&MockOwner::lastY==100);
+ bridge.close();assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::restore);
  std::puts("TUBE_RGDS_UI_ADAPTER_OK upper damage empty, lower full, touch scope, menu/app-close/flip-fail restore");
 }
