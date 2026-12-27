@@ -1,0 +1,29 @@
+Tube AIO 1.0.24 / code 80
+APK bytes 78003690
+SHA-256 8ccb7e455c9ac360d8f4bad25f26d758d894470391049c767b01728de1177057
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+Music player: suppress both ordinary app caption overlay and native Media3
+subtitle view only during Music player presentation; retain the user's
+normal subtitle preference. Dedicated lyrics overlay remains independent.
+
+Album queue: horizontal scrolling tabs at the top, current playback plus
+every named local album. Tabs browse without interrupting the current song;
+choose a track, play all or shuffle to start that album directly in the
+same music player. Current track marker, empty albums and scrollable list.
+
+Music player horizontal gesture: right = next track; left = previous.
+Direction locks on clearly horizontal movement; commit threshold 20 percent
+of viewport clamped 72–110 dp. Short movement and ambiguous diagonals do
+not change songs. Seek bar and queue sheet retain their own gesture handling;
+vertical drag to minimize, taps and X remain independent.
+
+Verification: Gradle 9.9.2 offline assembleDebug, assembleDebugAndroidTest
+and lintDebug passed; gesture policy at 4 widths. Android 16 offline UI with
+8 album tabs and overflow, browse without track change, direct album song
+selection, right/left actual pointer gestures, short and seek-bar exclusion,
+vertical minimize and ongoing local synthetic video playback. Both ordinary
+subtitle layers hidden while lyrics remains visible and preference preserved.
+Existing full player, lyric timing, list, mini bar, Shorts and fullscreen
+comment regressions passed. Existing signing verified. Physical phone
+and actual online playback not verified. Screenshots show synthetic test data.

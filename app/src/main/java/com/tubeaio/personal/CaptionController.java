@@ -112,6 +112,7 @@ final class CaptionController {
    manual=key(tracks.get(index-3));prefs.edit().putBoolean("enabled",true).apply();refresh(true);
   },closedMenu);
  }
+ void hideOverlay(){visible=false;ui.removeCallbacks(tick);label.setVisibility(View.GONE);}
  void reset(){
   info=null;videoId="";manual="";tracks=List.of();visible=false;requested="";
   cancel();chosen=null;target=null;timeline=null;label.setVisibility(View.GONE);

@@ -112,13 +112,26 @@ public final class RecoveryProbe extends Instrumentation {
   if(root instanceof android.view.ViewGroup g)for(int i=0;i<g.getChildCount();i++){var hit=findScroll(g.getChildAt(i));if(hit!=null)return hit;}
   return null;
  }
+ private void sendMusicSwipe(int x,int y,int dx,int dy){
+  long down=SystemClock.uptimeMillis();
+  sendPointerSync(android.view.MotionEvent.obtain(down,down,android.view.MotionEvent.ACTION_DOWN,x,y,0));
+  for(int i=1;i<=6;i++){SystemClock.sleep(30);sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,x+dx*i/6,y+dy*i/6,0));}
+  sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,x+dx,y+dy,0));
+ }
  private void verifyAlbumUi(Bundle result)throws Exception{
   Context c=getTargetContext();
   // Offline synthetic content only; do not start a real media stream.
   c.getSharedPreferences("MainActivity",0).edit().putBoolean(InterestProfile.CONSENT,false).apply();
   var songs=java.util.List.of(new MusicAlbums.Track("qaAlbum0001","QA 곡 하나","QA 가수","",180),new MusicAlbums.Track("qaAlbum0002","QA 곡 둘","QA 가수","",200),new MusicAlbums.Track("qaAlbum0003","QA 곡 셋","QA 가수","",220));
   var album=MusicAlbums.create(c,"QA 마이앨범 "+SystemClock.elapsedRealtime(),songs.get(0));
-  check(album!=null,"album create");check(MusicAlbums.add(c,album.id(),songs.get(1)),"add");check(!MusicAlbums.add(c,album.id(),songs.get(1)),"duplicate");check(MusicAlbums.add(c,album.id(),songs.get(2)),"add third");
+  check(album!=null,"album create");
+  var extraAlbums=new java.util.ArrayList<MusicAlbums.Album>();
+  for(int i=1;i<=6;i++){
+   var track=new MusicAlbums.Track(String.format(java.util.Locale.ROOT,"qaOther%04d",i),"QA 앨범 전용 곡 "+i,"QA artist","",200);
+   var extra=MusicAlbums.create(c,"QA 마이앨범 "+i+" · "+SystemClock.elapsedRealtime(),track);
+   check(extra!=null,"extra album");extraAlbums.add(extra);
+  }
+  check(MusicAlbums.add(c,album.id(),songs.get(1)),"add");check(!MusicAlbums.add(c,album.id(),songs.get(1)),"duplicate");check(MusicAlbums.add(c,album.id(),songs.get(2)),"add third");
   check(MusicAlbums.find(c,album.id()).tracks().equals(songs),"persist tracks");
   MainActivity a=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   try{
@@ -243,7 +256,7 @@ public final class RecoveryProbe extends Instrumentation {
     }
    });
    var musicShot=getUiAutomation().takeScreenshot();
-   if(musicShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-list-1.0.23.png"))){musicShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   if(musicShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-list-1.0.24.png"))){musicShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
    mainCheck(()->{
     var list=(android.view.ViewGroup)field(a,"results");list.getChildAt(0).performClick();
     check(Boolean.TRUE.equals(field(a,"musicContext"))&&Boolean.TRUE.equals(field(a,"playingMusic"))&&field(a,"albumPlaybackId")==null,"general music starts in music player audio mode");
@@ -295,7 +308,7 @@ public final class RecoveryProbe extends Instrumentation {
    });
    SystemClock.sleep(400);
    var screenshot=getUiAutomation().takeScreenshot();
-   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.23.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.24.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
    // Exercise the real bottom sheet and real drag on its handle.
    mainCheck(()->((android.view.View)field(a,"albumQueueTab")).performClick());
    SystemClock.sleep(850);
@@ -303,11 +316,23 @@ public final class RecoveryProbe extends Instrumentation {
    mainCheck(()->{
     var sheet=(android.view.View)field(a,"albumSheet");var panel=(android.view.ViewGroup)field(a,"albumSheetPanel");var scene=(android.view.View)field(a,"scene");
     check(sheet!=null&&sheet.isShown()&&sheet.getAlpha()>.99f&&panel.getHeight()>scene.getHeight()*.5f&&Math.abs(panel.getTranslationY())<2,"queue slides up");
+    var tabs=(android.widget.HorizontalScrollView)field(a,"albumSheetTabScroll");
+    check(tabs.canScrollHorizontally(1)&&((android.view.ViewGroup)field(a,"albumSheetTabs")).getChildCount()>=8,"horizontal album tabs overflow and scroll");
+    @SuppressWarnings("unchecked") java.util.Map<String,android.widget.TextView> buttons=(java.util.Map<String,android.widget.TextView>)field(a,"albumSheetTabButtons");
+    check(buttons.get("").isSelected(),"current playing tab default");
+    String previous=(String)field(a,"currentUrl");int prior=(Integer)field(a,"longIndex");
+    buttons.get(extraAlbums.get(0).id()).performClick();
+    check(buttons.get(extraAlbums.get(0).id()).isSelected()&&!buttons.get("").isSelected(),"selected album tab");
+    check(findText(sheet,extraAlbums.get(0).tracks().get(0).title())!=null&&findText(sheet,UiText.t(R.string.album_play_all))!=null,"album tracks and play all inside sheet");
+    check(previous.equals(field(a,"currentUrl"))&&Integer.valueOf(prior).equals(field(a,"longIndex")),"browsing album does not interrupt track");
+    buttons.get("").performClick();
+    check(buttons.get("").isSelected()&&findText(sheet,songs.get(0).title())!=null,"back to current queue");
     check(findText(sheet,songs.get(0).title())!=null&&findText(sheet,songs.get(1).title())!=null,"queue track rows");
     var grip=panel.getChildAt(0);int[] at=new int[2];grip.getLocationOnScreen(at);albumDrag[0]=at[0]+grip.getWidth()/2;albumDrag[1]=at[1]+grip.getHeight()/2;albumDrag[2]=Math.round(92*a.getResources().getDisplayMetrics().density);
    });
+   SystemClock.sleep(500);
    var listShot=getUiAutomation().takeScreenshot();
-   if(listShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-queue-1.0.23.png"))){listShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   if(listShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-queue-1.0.24.png"))){listShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
    long adown=SystemClock.uptimeMillis();
    sendPointerSync(android.view.MotionEvent.obtain(adown,adown,android.view.MotionEvent.ACTION_DOWN,albumDrag[0],albumDrag[1],0));
    for(int i=1;i<=5;i++){SystemClock.sleep(30);sendPointerSync(android.view.MotionEvent.obtain(adown,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,albumDrag[0],albumDrag[1]+albumDrag[2]*i/5,0));}
@@ -315,6 +340,51 @@ public final class RecoveryProbe extends Instrumentation {
    SystemClock.sleep(370);
    mainCheck(()->{
     check(field(a,"albumSheet")==null,"queue drag closes");
+    ((android.view.View)field(a,"albumQueueTab")).performClick();
+   });
+   SystemClock.sleep(450);
+   mainCheck(()->{
+    @SuppressWarnings("unchecked") java.util.Map<String,android.widget.TextView> buttons=(java.util.Map<String,android.widget.TextView>)field(a,"albumSheetTabButtons");
+    buttons.get(extraAlbums.get(0).id()).performClick();
+   });
+   SystemClock.sleep(450);
+   var tabShot=getUiAutomation().takeScreenshot();
+   if(tabShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-tabs-1.0.24.png"))){tabShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   mainCheck(()->{
+    var rows=(android.view.ViewGroup)field(a,"albumSheetRows");rows.getChildAt(1).performClick();
+    check(extraAlbums.get(0).id().equals(field(a,"albumPlaybackId"))&&((java.util.List<?>)field(a,"longQueue")).size()==1,"choose album song from tabs");
+    var job=(java.util.concurrent.Future<?>)field(a,"playbackJob");if(job!=null)job.cancel(true);put(a,"series",((Long)field(a,"series"))+1L);
+    ((android.view.View)field(a,"albumQueueTab")).performClick();
+    @SuppressWarnings("unchecked") java.util.Map<String,android.widget.TextView> buttons=(java.util.Map<String,android.widget.TextView>)field(a,"albumSheetTabButtons");
+    buttons.get(album.id()).performClick();((android.view.ViewGroup)field(a,"albumSheetRows")).getChildAt(1).performClick();
+    check(album.id().equals(field(a,"albumPlaybackId"))&&((java.util.List<?>)field(a,"longQueue")).size()==3,"switch back to first album");
+    job=(java.util.concurrent.Future<?>)field(a,"playbackJob");if(job!=null)job.cancel(true);put(a,"series",((Long)field(a,"series"))+1L);
+    put(a,"currentUrl",url);
+    var info=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA video",0);
+    info.setUploaderName("QA 가수");info.setDuration(180);put(a,"current",info);
+   });
+   SystemClock.sleep(450);
+   int[] horizontal={0,0,0,0};
+   mainCheck(()->{
+    var art=(android.view.View)field(a,"albumArtSpace");int[] at=new int[2];art.getLocationOnScreen(at);
+    horizontal[0]=at[0]+art.getWidth()/2;horizontal[1]=at[1]+art.getHeight()/3;
+    horizontal[2]=Math.round(128*a.getResources().getDisplayMetrics().density);horizontal[3]=Math.round(32*a.getResources().getDisplayMetrics().density);
+   });
+   sendMusicSwipe(horizontal[0],horizontal[1],horizontal[3],0);
+   mainCheck(()->check(Integer.valueOf(0).equals(field(a,"longIndex")),"short swipe no skip"));
+   sendMusicSwipe(horizontal[0],horizontal[1],horizontal[2],0);
+   mainCheck(()->{
+    check(Integer.valueOf(1).equals(field(a,"longIndex")),"right swipe next");
+    var job=(java.util.concurrent.Future<?>)field(a,"playbackJob");if(job!=null)job.cancel(true);put(a,"series",((Long)field(a,"series"))+1L);
+   });
+   SystemClock.sleep(320);
+   sendMusicSwipe(horizontal[0],horizontal[1],-horizontal[2],0);
+   mainCheck(()->{
+    check(Integer.valueOf(0).equals(field(a,"longIndex")),"left swipe previous");
+    var job=(java.util.concurrent.Future<?>)field(a,"playbackJob");if(job!=null)job.cancel(true);put(a,"series",((Long)field(a,"series"))+1L);
+    put(a,"currentUrl",url);
+    var info=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA video",0);
+    info.setUploaderName("QA 가수");info.setDuration(180);put(a,"current",info);
     // Plain user-provided lyric text stays local and can be viewed without a service.
     c.getSharedPreferences("album_lyrics",0).edit().putString("qaAlbum0001","QA original line one\nQA original line two").apply();
     ((android.view.View)field(a,"albumLyricsTab")).performClick();
@@ -353,9 +423,26 @@ public final class RecoveryProbe extends Instrumentation {
      check(pv.getParent()==slot&&slot.isShown()&&main.isShown(),"video stays in player");
      check(Math.abs(slot.getWidth()*9f/16f-slot.getHeight())<3,"inline 16:9");
      check(((android.view.View)field(a,"albumVideoTab")).isSelected(),"video tab active");
+     var captions=(CaptionController)field(a,"captions");
+     boolean pref=captions.enabled();captions.setEnabled(true);
+     var caption=(android.view.View)field(captions,"label");
+     var nativeSubtitle=((androidx.media3.ui.PlayerView)pv).getSubtitleView();
+     caption.setVisibility(android.view.View.VISIBLE);if(nativeSubtitle!=null)nativeSubtitle.setVisibility(android.view.View.VISIBLE);
+     invoke(a,"updateAlbumArtwork",new Class<?>[]{});
+     check(captions.enabled()&&caption.getVisibility()==android.view.View.GONE&&(nativeSubtitle==null||nativeSubtitle.getVisibility()==android.view.View.GONE),"music hides ordinary subtitle layers without changing preference");
+     check(((android.view.View)field(a,"albumLyricNow")).isShown(),"separate lyrics remains visible");
+     captions.setEnabled(pref);
     });
+    int[] seekGesture={0,0,0};
+    mainCheck(()->{
+     var seek=(android.view.View)field(a,"albumSeek");int[] at=new int[2];seek.getLocationOnScreen(at);
+     seekGesture[0]=at[0]+seek.getWidth()/3;seekGesture[1]=at[1]+seek.getHeight()/2;seekGesture[2]=seek.getWidth()/3;
+    });
+    sendMusicSwipe(seekGesture[0],seekGesture[1],seekGesture[2],0);
+    mainCheck(()->{check(Integer.valueOf(0).equals(field(a,"longIndex")),"seek bar swipe never skips");local[0].seekTo(2200);});
+    SystemClock.sleep(280);
     var videoShot=getUiAutomation().takeScreenshot();
-    if(videoShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-video-1.0.23.png"))){videoShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+    if(videoShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-video-1.0.24.png"))){videoShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
     mainCheck(()->{
      put(a,"playingMusic",true);invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
      var pv=(android.view.View)field(a,"view");check(pv.getParent()==field(a,"videoFrame")&&((android.view.View)field(a,"albumCover")).isShown(),"audio cover restores");
@@ -370,7 +457,7 @@ public final class RecoveryProbe extends Instrumentation {
     mainCheck(()->{check(Boolean.FALSE.equals(field(a,"watching"))&&((android.view.View)field(a,"mini")).isShown()&&local[0].getPlayWhenReady(),"drag minimizes with playback ongoing");});
     SystemClock.sleep(250);
     var miniShot=getUiAutomation().takeScreenshot();
-    if(miniShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-mini-1.0.23.png"))){miniShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+    if(miniShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-mini-1.0.24.png"))){miniShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
     mainCheck(()->invoke(a,"openMini",new Class<?>[]{}));
     SystemClock.sleep(380);
     mainCheck(()->{check(Boolean.TRUE.equals(field(a,"watching"))&&((android.view.View)field(a,"watch")).getParent()==field(a,"scene"),"mini reopens overlay");var top=(android.view.ViewGroup)((android.view.ViewGroup)field(a,"albumArtwork")).getChildAt(0);top.getChildAt(0).performClick();});
@@ -384,8 +471,8 @@ public final class RecoveryProbe extends Instrumentation {
    });
    MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
    check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
-   result.putString("stream","PASS: compact Music rows, actual song click and slide, drag/X minimize with local playback, timed lyrics on seek without sheet, inline video, album playlist, repeat/shuffle, Shorts and fullscreen comments");
-  }finally{MusicAlbums.delete(c,album.id());runOnMainSync(a::finish);}
+   result.putString("stream","PASS: Music ordinary captions hidden, lyrics preserved, horizontal album tabs and direct album selection, actual right/left swipe, short/seek exclusion, vertical minimize, previous Music UI and Shorts regressions");
+  }finally{MusicAlbums.delete(c,album.id());for(var extra:extraAlbums)MusicAlbums.delete(c,extra.id());runOnMainSync(a::finish);}
  }
  private void verifyMetadata(Bundle result)throws Exception{
   Extractor.init();
