@@ -1,5 +1,6 @@
 Tube AIO 1.0.16 / code72
-APK bytes: 77926844
-SHA256: 568C216EED9F07E9C57B751F2CA0C1D02A3DE411F4329F8A8E0ED0659C6BD947
+APK bytes: 77841625
+SHA256: 08A2355D26EB3F9C29C9193185AA9EBCB5446E805628987A4A8616AA2E08D988
 Signer SHA256: 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
-assembleDebug / assembleDebugAndroidTest / lintDebug / MetadataFailureSmoke / UpdateSignerPolicySmoke PASS. Version and v1/v2/v3 signature verified with same certificate (v1 inspected with apksigner min SDK override 23; actual minSdk remains 26). Emulator package manager unavailable; install and OTA probe unverified. DUDU OS root cause and real-device playback/OTA unverified. Metadata retry limited to confirmed transient network exception with no HTTP failure; no TLS or refusal bypass. C archive used due prior R I/O error.
+assembleDebug / lintDebug / PlaybackAccessPolicySmoke / PlaybackDiagnosticsSmoke / PlaybackStabilitySmoke / PrivateUpdatesSmoke (23 checks) PASS.
+Keep the v1.0.11 ordinary connection/stall recovery, current position, requested playback, bounded attempts and backoff. Correct the v1.0.15 coupled counters so ordinary transport retry does not consume the single known-expiry renewal opportunity. Explicit authentication/access refusals remain blocked; no extractor or access-policy bypass. Keep speed-aware buffer priority and diagnostic logging. Actual remote playback and physical device unverified.
