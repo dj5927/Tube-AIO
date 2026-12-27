@@ -5,4 +5,9 @@ Tube AIO 1.0.25 (versionCode 81)
 - No playback-access policy or ordinary video subtitle settings changed.
 - Android 16 offline QA: MotionEvent up/down rotation, full viewport, paused position, same playing player on return, tap control, previous album/Shorts/view count regression. Synthetic silent video fixture only; real phone/online playback unverified.
 - Gradle assembleDebug/assembleDebugAndroidTest/lintDebug succeeded. Gesture JVM smoke passed. APK v2/v3 verification and signer unchanged.
-- APK SHA256 2b83d102c722697d7b041b2f90e69fe29aa2648c136dbfac0186e57c1eb15c89; size 78036261.
+- APK SHA256 0f1a1332fb3104095538dfbd7ca04cb32fda526ae3e0e96a881880b6a6cda18f; size 78459404.
+
+Combined follow-up:
+- One-track repeat ALL and ONE apply to the actual player even when the navigation object is unchanged. Healthy natural-end restart only; explicit access denial remains stopped with bounded next-distinct behavior.
+- Closing/stopping playback invalidates the shared metadata cache for long-form, Shorts and Music. A new selection uses fresh normal metadata, not a stale in-flight result. Miniplayer return retains its existing playback. No automatic retry after explicit server refusal.
+- Android 16: real local silent media loop BOTH modes, OFF ends, blocked restart denied, healthy ended restart, new selection across three URL forms, old prefetch race, full rotation and UI regressions, six localized view-count renderers and explicit LOGIN_REQUIRED/no auto retry fixture passed. JVM 1950 queue checks and gesture smoke; Gradle lint/build passed. No real stream or physical device test.

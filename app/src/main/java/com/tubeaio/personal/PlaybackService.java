@@ -69,14 +69,24 @@ public class PlaybackService extends Service {
  static void offerNavigation(String url,List<String> items,int index,int quality,String albumId,int repeat,boolean shuffled,boolean audioPreferred,boolean musicQueue){
   if(url==null||index<0||index>=items.size()||!url.equals(items.get(index)))return;
   Navigation n=new Navigation(url,List.copyOf(items),index,quality,albumId,repeat,shuffled,audioPreferred,musicQueue);
-  if(n.equals(offered))return;
-  offered=n;
+  boolean changed=!n.equals(offered);offered=n;
   if(running!=null){
    running.scopeAlbumRefusals(musicQueue?albumId==null?"#music":albumId:null);
-   if(musicQueue&&navigationFor(running.bookmark)!=null&&player!=null&&!running.accessBlocked)
-    player.setRepeatMode(AlbumQueuePolicy.loopCurrent(items.size(),repeat)?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);
-   running.update();
+   if(musicQueue&&navigationFor(running.bookmark)!=null)applyMusicRepeat(player,n,running.requestedPlay,running.accessBlocked||live);
+   if(changed)running.update();
   }
+ }
+ /** Apply the queue's repeat rule even when the metadata has not changed.
+     A finished-but-otherwise-healthy track can resume at zero; a refused one cannot. */
+ static boolean applyMusicRepeat(Player p,Navigation nav,boolean requested,boolean blocked){
+  if(p==null||nav==null||!nav.musicQueue()||blocked||p.getPlayerError()!=null)return false;
+  boolean loop=AlbumQueuePolicy.loopCurrent(nav.items().size(),nav.repeat());
+  int mode=loop?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF;
+  if(p.getRepeatMode()!=mode)p.setRepeatMode(mode);
+  if(loop&&requested&&p.getMediaItemCount()>0&&p.getPlaybackState()==Player.STATE_ENDED){
+   p.seekTo(0);p.play();
+  }
+  return loop;
  }
  static Navigation navigationFor(PlaybackBookmark point){
   return point!=null&&offered!=null&&point.url().equals(offered.url())?offered:null;
@@ -232,6 +242,7 @@ public class PlaybackService extends Service {
   PlaybackBookmark stopped=bookmark;
   Navigation nav=navigationFor(stopped);
   diagnostic("ACCESS_BLOCKED "+details);
+  MainActivity shown=controls.get();if(shown!=null&&stopped!=null)shown.discardPlaybackMetadata(stopped.url());
   ++recoveryTicket;if(recoveryJob!=null)recoveryJob.cancel(true);recoveryJob=null;
   accessBlocked=true;recoveryFailed=true;requestedPlay=false;diagnosticRecoveryAt=-1;stallPolicy.reset();releaseRecoveryWake();
   if(player!=null)player.setPlayWhenReady(false);checkpoint(true);
@@ -501,7 +512,7 @@ public class PlaybackService extends Service {
    @Override public void onPlay(){pauseOrPlay(true);}
    @Override public void onPause(){pauseOrPlay(false);}
    @Override public void onSeekTo(long pos){player.seekTo(pos);}
-   @Override public void onStop(){stopSelf();}
+   @Override public void onStop(){stopFromControls();}
    @Override public void onSkipToPrevious(){skip(-1);}
    @Override public void onSkipToNext(){skip(1);}
    @Override public boolean onMediaButtonEvent(Intent event){
@@ -553,8 +564,9 @@ public class PlaybackService extends Service {
     else if(state==Player.STATE_READY)diagnostic("BUFFER_READY elapsed_ms="+since(diagnosticBufferAt));
     else if(state==Player.STATE_ENDED){diagnostic("ENDED");diagnosticBufferAt=-1;}
     else if(state==Player.STATE_IDLE)diagnostic("IDLE");
-    if(state==Player.STATE_ENDED&&bookmark!=null&&!bookmark.shorts()&&!live&&requestedPlay&&!accessBlocked)
-     skip(1,false);
+    if(state==Player.STATE_ENDED&&bookmark!=null&&!bookmark.shorts()&&!live&&requestedPlay&&!accessBlocked){
+     if(!applyMusicRepeat(player,navigationFor(bookmark),true,false))skip(1,false);
+    }
     if(state==Player.STATE_BUFFERING&&player.getPlayWhenReady()&&player.getCurrentPosition()>0)
      android.util.Log.d("TubeBuffer","rebuffer at="+player.getCurrentPosition()+" ms, reservoir="+player.getTotalBufferedDuration()+" ms");
    }
@@ -617,10 +629,14 @@ public class PlaybackService extends Service {
    .setState(player.isPlaying()?PlaybackState.STATE_PLAYING:requestedPlay&&(recoveryJob!=null||!recoveryFailed&&player.getPlaybackState()==Player.STATE_BUFFERING)?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,player.getCurrentPosition(),player.isPlaying()?player.getPlaybackParameters().speed:0f).build());
   if(!title.isEmpty())getSystemService(NotificationManager.class).notify(17,notification());
  }
+ private void stopFromControls(){
+  MainActivity a=controls.get();if(a!=null&&bookmark!=null)a.discardPlaybackMetadata(bookmark.url());
+  clearPlayback(this);stopSelf();
+ }
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i==null)return START_NOT_STICKY;
   String a=i.getAction();
-  if("stop".equals(a)){stopSelf();return START_NOT_STICKY;}
+  if("stop".equals(a)){stopFromControls();return START_NOT_STICKY;}
   if("previous".equals(a)||"next".equals(a)){skip("next".equals(a)?1:-1);return START_NOT_STICKY;}
   if("toggle".equals(a)){pauseOrPlay(!requestedPlay||recoveryFailed);return START_NOT_STICKY;}
   if("play".equals(a)){

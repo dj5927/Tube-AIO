@@ -627,7 +627,9 @@ public class MainActivity extends Activity {
    }else open(pick.getUrl(),musicContext,null,-1);
   },this::restorePlaybackBars);
  }
+ void discardPlaybackMetadata(String url){if(url!=null)streamWarmup.invalidate(url);}
  private void stopPlaybackAndReturn(){
+  discardPlaybackMetadata(currentUrl);
   boolean wasWatching=watching;
   ++series;
   if(playbackJob!=null)playbackJob.cancel(true);
@@ -642,6 +644,7 @@ public class MainActivity extends Activity {
  }
  private void hideKeyboard(){if(searchOverlay!=null){closeSearch();return;}getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}
  private void displayWatch(boolean yes){
+  if(!yes&&watching)discardPlaybackMetadata(currentUrl);
   if(!yes&&watching&&returnRefresh){
    refreshTicket=request;
    if(returnLanding)landingRequest=request;
@@ -3797,7 +3800,12 @@ public class MainActivity extends Activity {
   pendingPlayback=null;restoring=resume;qualityOverride=-1;cancelMusicLyrics();if(albumLyricNow!=null)albumLyricNow.setVisibility(View.GONE);
   boolean attached=resume!=null&&resume.matches(PlaybackService.active());
   StreamInfo attachedInfo=attached?PlaybackService.activeInfo(resume):null;
-  if(resume==null)PlaybackService.clearPlayback(this);
+  if(resume==null){
+   // New explicit selections never reuse the stopped/failed session's metadata.
+   // Do not turn the current session's access refusal into an automatic retry.
+   if(PlaybackService.accessDenied()&&sameVideo(currentUrl,url))discardPlaybackMetadata(url);
+   PlaybackService.clearPlayback(this);
+  }
   shortQueue=reel;shortIndex=at>=0&&reel!=null?at:-1;
   shortPlayback=(reel!=null&&at>=0)||(u.getPath()!=null&&u.getPath().startsWith("/shorts/"))||Boolean.TRUE.equals(knownKind);
   currentHistoryKind=shortPlayback?Boolean.TRUE:knownKind;

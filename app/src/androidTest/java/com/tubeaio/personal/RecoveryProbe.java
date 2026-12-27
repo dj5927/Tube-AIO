@@ -118,8 +118,31 @@ public final class RecoveryProbe extends Instrumentation {
   for(int i=1;i<=6;i++){SystemClock.sleep(30);sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,x+dx*i/6,y+dy*i/6,0));}
   sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,x+dx,y+dy,0));
  }
+ private void verifyMetadataInvalidation()throws Exception{
+  String url="https://www.youtube.com/watch?v=qaAlbum0001";
+  String musicUrl="https://music.youtube.com/watch?v=qaAlbum0001";
+  String shortUrl="https://www.youtube.com/shorts/qaAlbum0001";
+  var old=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA old",0);
+  var fresh=new org.schabi.newpipe.extractor.stream.StreamInfo(0,url,url,org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA fresh",0);
+  var count=new java.util.concurrent.atomic.AtomicInteger();
+  var first=new java.util.concurrent.CountDownLatch(1);var finish=new java.util.concurrent.CountDownLatch(1);
+  var warmup=new StreamWarmup(u->{if(count.incrementAndGet()==1){first.countDown();if(!finish.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new java.io.IOException("fixture timeout");return old;}return fresh;},s->true);
+  var previous=java.util.concurrent.CompletableFuture.supplyAsync(()->{try{return warmup.get(url);}catch(Exception e){throw new java.util.concurrent.CompletionException(e);}});
+  try{
+   check(first.await(5,java.util.concurrent.TimeUnit.SECONDS),"old metadata prefetch started");
+   warmup.invalidate(musicUrl);
+   check(count.get()==1&&warmup.ready(url)==null,"invalidate does not request service or reuse old metadata");
+   check(warmup.loadForPlayback(getTargetContext(),shortUrl,false)==fresh&&count.get()==2,"new selection resolves independently across all video types");
+  }finally{finish.countDown();}
+  check(previous.get(5,java.util.concurrent.TimeUnit.SECONDS)==old&&warmup.ready(musicUrl)==fresh,"late old prefetch cannot overwrite fresh data");
+  check(warmup.loadForPlayback(getTargetContext(),url,false)==fresh&&count.get()==2,"uninterrupted cache reuse");
+  for(String target:java.util.List.of(url,musicUrl,shortUrl)){
+   int before=count.get();warmup.invalidate(target);check(count.get()==before,"stop alone has no request");
+   check(warmup.loadForPlayback(getTargetContext(),target,false)==fresh&&count.get()==before+1,"explicit reopen reloads metadata for "+target);
+  }
+ }
  private void verifyAlbumUi(Bundle result)throws Exception{
-  Context c=getTargetContext();
+  Context c=getTargetContext();verifyMetadataInvalidation();
   // Offline synthetic content only; do not start a real media stream.
   c.getSharedPreferences("MainActivity",0).edit().putBoolean(InterestProfile.CONSENT,false).apply();
   var songs=java.util.List.of(new MusicAlbums.Track("qaAlbum0001","QA 곡 하나","QA 가수","",180),new MusicAlbums.Track("qaAlbum0002","QA 곡 둘","QA 가수","",200),new MusicAlbums.Track("qaAlbum0003","QA 곡 셋","QA 가수","",220));
@@ -414,6 +437,25 @@ public final class RecoveryProbe extends Instrumentation {
      local[0].setMediaItem(androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(clip)));local[0].setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_ONE);local[0].prepare();local[0].play();
     });
     check(await(()->firstFrame[0],8000),"real inline frame");
+    String singleUrl=songs.get(0).url();
+    var all=new PlaybackService.Navigation(singleUrl,java.util.List.of(singleUrl),0,0,album.id(),AlbumQueuePolicy.ALL,false,false,true);
+    var one=new PlaybackService.Navigation(singleUrl,java.util.List.of(singleUrl),0,0,album.id(),AlbumQueuePolicy.ONE,false,false,true);
+    var off=new PlaybackService.Navigation(singleUrl,java.util.List.of(singleUrl),0,0,album.id(),AlbumQueuePolicy.OFF,false,false,true);
+    for(var repeat:java.util.List.of(all,one)){
+     mainCheck(()->{
+      check(PlaybackService.applyMusicRepeat(local[0],repeat,true,false)&&local[0].getRepeatMode()==Player.REPEAT_MODE_ONE,"single track loop set");
+      local[0].seekTo(Math.max(0,local[0].getDuration()-150));local[0].play();
+     });
+     check(await(()->local[0].isPlaying()&&local[0].getCurrentPosition()<1500,5000),"single track actually loops at end");
+    }
+    mainCheck(()->{PlaybackService.applyMusicRepeat(local[0],off,true,false);local[0].seekTo(Math.max(0,local[0].getDuration()-100));});
+    check(await(()->local[0].getPlaybackState()==Player.STATE_ENDED,5000),"repeat off reaches natural end");
+    mainCheck(()->{
+     check(!PlaybackService.applyMusicRepeat(local[0],one,true,true)&&local[0].getPlaybackState()==Player.STATE_ENDED,"blocked playback cannot restart through loop");
+     check(PlaybackService.applyMusicRepeat(local[0],all,true,false),"repeat after healthy natural end");
+    });
+    check(await(()->local[0].isPlaying()&&local[0].getCurrentPosition()<1500,5000),"repeat enabled after natural end resumes");
+    mainCheck(()->PlaybackService.applyMusicRepeat(local[0],one,true,false));
     mainCheck(()->{local[0].pause();local[0].seekTo(500);});
     check(await(()->{try{return "QA caption one".contentEquals(((android.widget.TextView)field(a,"albumLyricNow")).getText());}catch(Exception ex){return false;}},5000),"timed lyric at half second");
     mainCheck(()->{local[0].seekTo(2200);});
@@ -494,7 +536,7 @@ public final class RecoveryProbe extends Instrumentation {
    });
    MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
    check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
-   result.putString("stream","PASS: Music fullscreen up/down real rotation, full viewport and same paused/playing player, tap controls, ordinary captions hidden, lyrics retained, album tabs, right/left, short/seek exclusion, vertical minimize and Shorts regressions");
+   result.putString("stream","PASS: single track ALL/ONE actual looping, OFF ended and blocked no restart, fresh metadata after stop and stale in-flight exclusion for all video types; music fullscreen rotation, same player, captions/lyrics, album tabs, gestures and Shorts regressions");
   }finally{MusicAlbums.delete(c,album.id());for(var extra:extraAlbums)MusicAlbums.delete(c,extra.id());runOnMainSync(a::finish);}
  }
  private void verifyMetadata(Bundle result)throws Exception{
