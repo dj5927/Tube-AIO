@@ -32,7 +32,7 @@ final class StreamWarmup {
     return result;
    }catch(Exception failure){
     boolean retry=attempt==1&&!Thread.currentThread().isInterrupted()&&MetadataFailure.retryable(failure);
-    PlaybackDiagnostics.add(context,"METADATA_FAILED attempt="+attempt+" elapsed_ms="+(SystemClock.elapsedRealtime()-started)+" sdk="+android.os.Build.VERSION.SDK_INT+" http="+MetadataFailure.status(failure)+" error_type="+MetadataFailure.label(failure)+" retry="+retry);
+    PlaybackDiagnostics.add(context,"METADATA_FAILED attempt="+attempt+" elapsed_ms="+(SystemClock.elapsedRealtime()-started)+" sdk="+android.os.Build.VERSION.SDK_INT+" "+MetadataFailure.diagnostics(failure)+" retry="+retry);
     if(!retry)throw failure;
     Thread.sleep(500);
    }

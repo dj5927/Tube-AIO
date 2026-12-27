@@ -1,0 +1,11 @@
+<resources>
+    <string name="metadata_login">The service requires sign-in or account verification.</string>
+    <string name="metadata_age">The service indicates an age restriction.</string>
+    <string name="metadata_region">Playback is restricted in this region.</string>
+    <string name="metadata_private">This video is private.</string>
+    <string name="metadata_member">This video requires a membership or purchase.</string>
+    <string name="metadata_device">The service reports an app or device restriction.</string>
+    <string name="metadata_removed">This video has been removed.</string>
+    <string name="metadata_later">The service asks you to try again later.</string>
+    <string name="metadata_unavailable">The service reports that playback is unavailable.</string>
+</resources>

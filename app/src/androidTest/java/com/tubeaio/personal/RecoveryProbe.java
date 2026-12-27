@@ -12,8 +12,17 @@ import java.util.Collections;
 /** Emulator-only integration probe. No test hook in the production APK. */
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
- private boolean music,screenOff,denied,ota;
- @Override public void onCreate(Bundle args){super.onCreate(args);music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));denied="true".equals(args.getString("denied"));ota="true".equals(args.getString("ota"));start();}
+ private boolean music,screenOff,denied,ota,metadata,metadataFixture;
+ private String candidate,locale;
+ @Override public void onCreate(Bundle args){
+  super.onCreate(args);
+  music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));
+  denied="true".equals(args.getString("denied"));ota="true".equals(args.getString("ota"));
+  metadata="true".equals(args.getString("metadata"));locale=args.getString("locale","ko-KR");
+  metadataFixture="true".equals(args.getString("metadataFixture"));
+  candidate=args.getString("candidate");
+  start();
+ }
  private void check(boolean value,String message){if(!value)throw new AssertionError(message);}
  private boolean await(java.util.function.BooleanSupplier condition,long timeout){
   long end=SystemClock.elapsedRealtime()+timeout;
@@ -35,12 +44,66 @@ public final class RecoveryProbe extends Instrumentation {
   catch(java.lang.reflect.InvocationTargetException expected){
    check(UiText.t(R.string.ui_this_version_is_not_newer_than_the_installed_app).equals(expected.getCause().getMessage()),"real APK verified before equal-version rejection");
   }
-  result.putString("stream","PASS: real installed APK legacy signature lookup and strict OTA identity/version check");
+  if(candidate!=null){
+   var newer=new java.io.File(c.getCacheDir(),"qa-update.apk");
+   check(newer.isFile(),"missing staged QA archive");
+   verify.invoke(null,c,newer,candidate);
+   result.putString("stream","PASS: installed app validated staged upgrade and rejected equal version");
+  }else result.putString("stream","PASS: real installed APK legacy signature lookup and strict OTA identity/version check");
+ }
+ private void verifyMetadata(Bundle result)throws Exception{
+  Extractor.init();
+  ContentLocale.use(java.util.Locale.forLanguageTag(locale));
+  String url="https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+  StreamWarmup warmup=new StreamWarmup();
+  var info=warmup.loadForPlayback(getTargetContext(),url,false);
+  check("aqz-KE-bpKQ".equals(info.getId()),"metadata identity");
+  check(Extractor.audio(info)!=null&&!Extractor.qualities(info).isEmpty(),"playable tracks");
+  check(warmup.ready(url)==info,"warm cache");
+  result.putString("stream","PASS: cold metadata, audio + video tracks and warm cache, sdk="+Build.VERSION.SDK_INT+" locale="+locale);
+ }
+ private void verifyMetadataFixture(Bundle result)throws Exception{
+  // An isolated downloader drives the real extractor on Android without contacting a service.
+  var url=new java.net.URL("https://example.invalid/");
+  var previous=url.openConnection();
+  previous.setRequestProperty("User-Agent","default");previous.addRequestProperty("User-Agent","library");
+  var current=url.openConnection();
+  ExtractorHeaders.apply(current,java.util.Map.of("User-Agent",java.util.List.of("library"),
+    "Accept-Language",java.util.List.of("ko")),"en-US");
+  int oldCount=previous.getRequestProperties().get("User-Agent").size();
+  check(current.getRequestProperties().get("User-Agent").equals(java.util.List.of("library")),"Android single header");
+  check("ko".equals(current.getRequestProperty("Accept-Language")),"Android locale");
+  int[] requests={0},players={0};
+  var scripted=new org.schabi.newpipe.extractor.downloader.Downloader(){
+   @Override public org.schabi.newpipe.extractor.downloader.Response execute(org.schabi.newpipe.extractor.downloader.Request r)throws java.io.IOException{
+    if(++requests[0]==1)throw new java.net.SocketTimeoutException("QA_PRIVATE");
+    boolean player=new java.net.URL(r.url()).getPath().endsWith("/player");
+    if(player)players[0]++;
+    String body=player?"{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"QA_PRIVATE\"}}"
+      :"{\"responseContext\":{\"visitorData\":\"QA_PLACEHOLDER_FOR_OFFLINE_TEST_ONLY\"}}";
+    return new org.schabi.newpipe.extractor.downloader.Response(200,"OK",null,body,r.url());
+   }
+  };
+  try{
+   org.schabi.newpipe.extractor.NewPipe.init(scripted);ContentLocale.use(java.util.Locale.KOREA);
+   try{
+    new StreamWarmup().loadForPlayback(getTargetContext(),"https://www.youtube.com/watch?v=aqz-KE-bpKQ",false);
+    throw new AssertionError("accepted unavailable content");
+   }catch(MetadataFailure ex){
+    String details=MetadataFailure.diagnostics(ex);
+    check(details.contains("stage=PLAYABILITY reason=LOGIN_REQUIRED")&&!details.contains("QA_PRIVATE"),"safe classification "+details);
+    check(!MetadataFailure.retryable(ex)&&players[0]==1&&requests[0]==3,"retry budget");
+    check(!PlaybackDiagnostics.snapshot(getTargetContext()).contains("QA_PRIVATE"),"log redaction");
+   }
+   result.putString("stream","PASS: Android header entries "+oldCount+" -> 1, transient timeout retried, LOGIN_REQUIRED stopped, no private text");
+  }finally{Extractor.init();}
  }
  @Override public void onStart(){
   Bundle result=new Bundle();
   try{
    if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
+   if(metadataFixture){verifyMetadataFixture(result);finish(Activity.RESULT_OK,result);return;}
+   if(metadata){verifyMetadata(result);finish(Activity.RESULT_OK,result);return;}
    Intent launch=new Intent(Intent.ACTION_SEND).setClass(getTargetContext(),MainActivity.class).setType("text/plain")
     .putExtra(Intent.EXTRA_TEXT,"https://"+(music?"music":"www")+".youtube.com/watch?v=aqz-KE-bpKQ").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
    Activity activity=startActivitySync(launch);

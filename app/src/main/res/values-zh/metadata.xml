@@ -1,0 +1,11 @@
+<resources>
+    <string name="metadata_login">视频服务要求登录或验证账号。</string>
+    <string name="metadata_age">此视频需要验证年龄。</string>
+    <string name="metadata_region">当前地区限制播放此视频。</string>
+    <string name="metadata_private">这是私密视频。</string>
+    <string name="metadata_member">此视频需要会员资格或购买。</string>
+    <string name="metadata_device">视频服务提示应用或设备受限。</string>
+    <string name="metadata_removed">此视频已被删除。</string>
+    <string name="metadata_later">视频服务提示稍后再试。</string>
+    <string name="metadata_unavailable">视频服务提示目前无法播放。</string>
+</resources>

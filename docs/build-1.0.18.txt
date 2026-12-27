@@ -1,0 +1,20 @@
+Tube AIO 1.0.18 / code 74
+APK bytes 78789523
+SHA-256 5643af8ba7a5649b1566827025af487406e8faae16897fa3d4fe21e6a6cb52b8
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+Assembled debug and Android test packages offline. Lint reported 0 errors and 89 warnings.
+All 18 JVM smoke programs passed. apksigner verified the installed certificate and v1/v2/v3
+signatures, including a separate scheme check with minimum SDK 23. The app requires SDK 26.
+
+On an Android 13 (SDK 33) emulator, the 1.0.17 updater verified the staged 1.0.18 package
+and rejected the same version. An in-place installation succeeded. English and Korean
+metadata tests found audio and video tracks. The offline Android fixture verified one
+User-Agent instead of two, one timeout retry and a stop at LOGIN_REQUIRED.
+
+Before the final error wording and detail classification changes, a home thumbnail played
+past 127 seconds. Four of five additional home selections started. One response returned
+HTTP 200 with UNPLAYABLE and playback was not attempted. Background video and screen-off
+music recovered from simulated 503 errors. The simulated 403 test stopped as expected.
+These checks do not establish the cause of the DUDU OS report. Vehicle playback, the
+vehicle installer and sustained playback under changing network conditions remain unverified.

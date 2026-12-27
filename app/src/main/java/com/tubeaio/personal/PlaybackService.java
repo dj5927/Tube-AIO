@@ -189,8 +189,11 @@ public class PlaybackService extends Service {
  private boolean recoveryFailed,accessBlocked;
  static boolean accessDenied(){return running!=null&&running.accessBlocked;}
  private void blockAccess(PlaybackException error,String reason){
+  blockAccess("reason="+reason+" http="+PlaybackRecovery.status(error)+" request_expiry_s="+PlaybackRecovery.requestExpiryRemaining(error));
+ }
+ private void blockAccess(String details){
   if(accessBlocked)return;
-  diagnostic("ACCESS_BLOCKED reason="+reason+" http="+PlaybackRecovery.status(error)+" request_expiry_s="+PlaybackRecovery.requestExpiryRemaining(error));
+  diagnostic("ACCESS_BLOCKED "+details);
   ++recoveryTicket;if(recoveryJob!=null)recoveryJob.cancel(true);recoveryJob=null;
   accessBlocked=true;recoveryFailed=true;requestedPlay=false;diagnosticRecoveryAt=-1;stallPolicy.reset();releaseRecoveryWake();
   if(player!=null)player.setPlayWhenReady(false);checkpoint(true);update();
@@ -292,7 +295,13 @@ public class PlaybackService extends Service {
    }catch(Exception failure){
     handler.post(()->{
      if(ticket!=recoveryTicket||activePlay!=previous)return;
-     recoveryJob=null;recoveryFailed=recoveryAttempts>=MAX_RECOVERY_ATTEMPTS;
+     recoveryJob=null;
+     var metadata=MetadataFailure.find(failure);
+     if(metadata!=null){
+      diagnostic("REFRESH_METADATA_FAILED "+MetadataFailure.diagnostics(metadata));
+      if(metadata.refused()){blockAccess("reason=metadata http="+MetadataFailure.status(metadata));return;}
+     }
+     recoveryFailed=recoveryAttempts>=MAX_RECOVERY_ATTEMPTS;
      retryAt=SystemClock.elapsedRealtime()+Math.max(code==429?8000:1000,1000L<<Math.min(4,recoveryAttempts));
      if(recoveryFailed||!requestedPlay)releaseRecoveryWake();
      diagnostic("REFRESH_FAILED elapsed_ms="+since(diagnosticRecoveryAt)+" attempt="+recoveryAttempts+" exhausted="+recoveryFailed);diagnosticRecoveryAt=-1;

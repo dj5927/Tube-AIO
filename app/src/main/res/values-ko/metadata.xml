@@ -1,0 +1,11 @@
+<resources>
+    <string name="metadata_login">영상 서비스에서 로그인 또는 계정 확인을 요청했어.</string>
+    <string name="metadata_age">연령 확인이 필요한 영상이야.</string>
+    <string name="metadata_region">현재 지역에서는 재생이 제한돼.</string>
+    <string name="metadata_private">비공개 영상이야.</string>
+    <string name="metadata_member">멤버십이나 구매가 필요한 영상이야.</string>
+    <string name="metadata_device">영상 서비스에서 앱 또는 기기 제한을 안내했어.</string>
+    <string name="metadata_removed">삭제된 영상이야.</string>
+    <string name="metadata_later">영상 서비스에서 나중에 다시 시도하라고 안내했어.</string>
+    <string name="metadata_unavailable">영상 서비스에서 지금은 재생할 수 없다고 응답했어.</string>
+</resources>

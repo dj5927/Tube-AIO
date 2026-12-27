@@ -1,0 +1,11 @@
+<resources>
+    <string name="metadata_login">動画サービスでログインまたはアカウント確認が必要です。</string>
+    <string name="metadata_age">年齢確認が必要な動画です。</string>
+    <string name="metadata_region">この地域では再生が制限されています。</string>
+    <string name="metadata_private">非公開の動画です。</string>
+    <string name="metadata_member">メンバー登録または購入が必要です。</string>
+    <string name="metadata_device">サービスからアプリまたは端末の制限が通知されました。</string>
+    <string name="metadata_removed">この動画は削除されました。</string>
+    <string name="metadata_later">サービスから後で再試行するよう通知されました。</string>
+    <string name="metadata_unavailable">サービスから再生できないとの応答がありました。</string>
+</resources>

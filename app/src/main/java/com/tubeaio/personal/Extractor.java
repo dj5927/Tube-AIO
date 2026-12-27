@@ -11,29 +11,27 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 final class Extractor {
- private static final ThreadLocal<Trace> metadataTrace=new ThreadLocal<>();
- private static final class Trace {
-  int status;boolean rejected;
-  void response(int code){if(code>=400){if(status==0||code==401||code==403||code==429)status=code;if(code>=400&&code<500)rejected=true;}}
- }
+ private static final ThreadLocal<MetadataTrace> metadataTrace=new ThreadLocal<>();
  static void init() { NewPipe.init(new Downloader() {
   @Override public Response execute(Request req) throws IOException {
    URL url = new URL(req.url());
    if (!"https".equalsIgnoreCase(url.getProtocol())) throw new IOException("HTTPS only");
+   MetadataTrace trace=metadataTrace.get();
+   if(trace!=null)trace.begin(url.getPath());
    HttpURLConnection c=(HttpURLConnection)url.openConnection();
    try {
     c.setConnectTimeout(15000); c.setReadTimeout(25000); c.setRequestMethod(req.httpMethod());
-    c.setRequestProperty("User-Agent","Mozilla/5.0");
-
-    for (Map.Entry<String,List<String>> h:req.headers().entrySet()) for(String v:h.getValue()) c.addRequestProperty(h.getKey(),v);
-    c.setRequestProperty("Accept-Language",ContentLocale.header(ContentLocale.current()));
+    ExtractorHeaders.apply(c,req.headers(),ContentLocale.header(ContentLocale.current()));
     if(req.dataToSend()!=null){c.setDoOutput(true);try(OutputStream o=c.getOutputStream()){o.write(req.dataToSend());}}
     int code=c.getResponseCode();
-    Trace trace=metadataTrace.get();if(trace!=null)trace.response(code);
+    if(trace!=null)trace.response(code,!url.toExternalForm().equals(c.getURL().toExternalForm()),c.getHeaderField("Retry-After")!=null);
     InputStream in=code>=400?c.getErrorStream():c.getInputStream();
     ByteArrayOutputStream out=new ByteArrayOutputStream();
     if(in!=null) try(InputStream i=in){byte[] buf=new byte[16384];int n;while((n=i.read(buf))!=-1){out.write(buf,0,n);if(out.size()>24*1024*1024)throw new IOException("Response too large");}}
     return new Response(code,c.getResponseMessage(),c.getHeaderFields(),out.toString(StandardCharsets.UTF_8.name()),c.getURL().toString());
+   }catch(SocketException|EOFException failure){
+    if(trace!=null)trace.streamInterrupted=true;
+    throw failure;
    }finally{c.disconnect();}
   }
  }); }
@@ -41,9 +39,9 @@ final class Extractor {
   return SearchInfo.getInfo(ContentLocale.YOUTUBE,ContentLocale.YOUTUBE.getSearchQHFactory().fromQuery(query,Collections.singletonList(music?"music_songs":"videos"),"")).getRelatedItems();
  }
  static StreamInfo info(String url)throws Exception {
-  Trace trace=new Trace();metadataTrace.set(trace);
+  MetadataTrace trace=new MetadataTrace();metadataTrace.set(trace);
   try{StreamInfo info=StreamInfo.getInfo(ContentLocale.YOUTUBE,url);PlaybackDiagnostics.acquired(info);return info;}
-  catch(Exception failure){throw new MetadataFailure(failure,trace.status,trace.rejected);}
+  catch(Exception failure){throw new MetadataFailure(failure,trace);}
   finally{metadataTrace.remove();}
  }
  static boolean direct(Stream s){return s.isUrl()&&s.getContent()!=null&&s.getContent().startsWith("https://")&&s.getDeliveryMethod()==DeliveryMethod.PROGRESSIVE_HTTP;}
