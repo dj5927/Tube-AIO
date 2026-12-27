@@ -1,0 +1,5 @@
+# Pre-game optional audio gate
+
+The existing RG DS .42 main.cpp forks the emulator after releasing the menu audio and preparing the logging/DRM lease. It already has other UI threads. Do not add another thread before that fork. The optional gate is a private CLOEXEC socketpair created before fork. After fork the parent may prepare the scoped GameAudioSession, including launching its audio thread, then release the child. Only an explicit original-route decision after completed rollback permits normal launch if optional preparation fails; timeout, EOF and failed rollback abort. The child receives only the decision byte, never a user-supplied config path. It must use the already validated session path and stop if setting its scoped environment fails.
+
+This is a tested owner-side launch primitive, not the .42 callsite or a deployed worker. The trusted runtime/readiness provider and the actual .42 lifecycle must own the configuration, close both gate ends on failed fork, close lower before stopping audio at game reap, and use the unchanged route when optional support is unavailable before fork. No device/global ALSA modifications.

@@ -31,3 +31,7 @@ grep -q '^TUBE_AUDIO_WORKER_OK' "$work/evidence/rgds-audio-worker-probe.txt"
 "$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror "$repo/banana/tests/scoped_audio_config_test.cpp" -o "$work/rgds-scoped-audio-test"
 qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-scoped-audio-test" | tee "$work/evidence/rgds-scoped-audio-probe.txt"
 grep -q '^TUBE_SCOPED_PCM_PROFILE_OK' "$work/evidence/rgds-scoped-audio-probe.txt"
+# After-fork scope preparation and actual private audio client fixture.
+"$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror "$repo/banana/tests/game_launch_gate_test.cpp" -o "$work/rgds-game-launch-gate-test"
+qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-game-launch-gate-test" | tee "$work/evidence/rgds-game-launch-gate-probe.txt"
+grep -q '^TUBE_GAME_LAUNCH_GATE_OK' "$work/evidence/rgds-game-launch-gate-probe.txt"
