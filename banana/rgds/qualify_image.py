@@ -8,7 +8,7 @@ from pathlib import Path
 from qualify_runtime_closure import digest
 
 APP=("preview.py","session.py","library_store.py","metadata_api.py","host_control.py",
-     "web/index.html","web/style.css","web/app.js","rgds/runtime-env.sh","rgds/standalone-launch.sh","rgds/lower-launch.sh")
+     "web/index.html","web/style.css","web/app.js","rgds/runtime-env.sh","rgds/standalone-launch.sh","rgds/lower-launch.sh","rgds/dual-launch.sh")
 def verified_copy(src,dest):
     if src.is_symlink() or not src.is_file():raise ValueError("invalid source "+str(src))
     dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dest)
@@ -36,7 +36,7 @@ def assemble(repo,work,out):
     verified_copy(stage/"app/bin/tube-rgds-wpe",app/"bin/tube-rgds-wpe")
     for name in APP:verified_copy(repo/"banana"/name,app/name)
     (app/"rgds/standalone-launch.sh").chmod(0o755)
-    (app/"rgds/lower-launch.sh").chmod(0o755)
+    (app/"rgds/lower-launch.sh","rgds/dual-launch.sh").chmod(0o755)
     # The WPE launcher uses the fixed runtime prefix, with app config/data
     # still external to the read-only image. No root scripts inside the app.
     for req in ("libexec/wpe-webkit-2.0/WPEWebProcess","libexec/wpe-webkit-2.0/WPENetworkProcess",

@@ -210,6 +210,108 @@ int selftestLowerMailbox(){
     if(!ok)std::fprintf(stderr,"lower IPC touch test failed pinkSeen=%d seq=%llu\n",pinkSeen,static_cast<unsigned long long>(last));
     return ok&&waited==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0?0:7;
 }
+// Standalone application: one nonroot WPE process, two bounded panel
+// mailboxes. Root owner draws and handles input; browser never owns DRM.
+int dualLoop(tube::FrameMailbox& topBox,int topFd,tube::FrameMailbox& bottomBox,int bottomFd,
+             std::uint64_t generation,bool synthetic){
+    using namespace tube;
+    wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
+    Panel panels[2];FrameMailbox* boxes[2]={&topBox,&bottomBox};int fds[2]={topFd,bottomFd};
+    for(int i=0;i<2;++i){
+        if(!createView(panels[i]))return 3;
+        if(synthetic)webkit_web_view_load_html(panels[i].view,i==0?
+            "<html><body style='margin:0;background:#ff4157;height:100vh'></body></html>":
+            "<html><body style='margin:0;background:#00ff00;height:100vh' onclick=\"document.body.style.background='#0000ff'\"></body></html>",
+            "http://127.0.0.1/");
+        else webkit_web_view_load_uri(panels[i].view,i==0?"http://127.0.0.1:8765/?panel=top":"http://127.0.0.1:8765/?panel=lower");
+    }
+    auto end=std::chrono::steady_clock::now()+std::chrono::seconds(35);
+    while(topBox.active(generation)&&bottomBox.active(generation)&&(!synthetic||std::chrono::steady_clock::now()<end)){
+        for(int i=0;i<2;++i){
+            for(int n=0;n<32;++n){
+                TouchMessage t{};auto result=readTouch(fds[i],generation,t);
+                if(result==TouchRead::none)break;
+                if(result==TouchRead::closed)return 0;
+                if(result==TouchRead::invalid)return 5;
+                pointer(panels[i],t.x,t.y,static_cast<int>(t.kind));
+            }
+        }
+        pump();
+        for(int i=0;i<2;++i){
+            auto& p=panels[i];if(p.failed)return 4;
+            if(p.dirty)boxes[i]->publish(generation,p.pixels.data(),p.pixels.size());
+            present(p);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    return 0;
+}
+int runDualWorker(const char* raw){
+    using namespace tube;
+    if(!raw||!*raw)return 2;
+    for(const char* c=raw;*c;++c)if(*c<'0'||*c>'9')return 2;
+    char* end=nullptr;errno=0;std::uint64_t gen=std::strtoull(raw,&end,10);
+    if(errno||!gen||!end||*end)return 2;
+#if defined(SYS_close_range)
+    if(syscall(SYS_close_range,7U,UINT_MAX,0U)<0)return 2;
+#elif defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2,34)
+    if(::close_range(7U,UINT_MAX,0)<0)return 2;
+#else
+    return 2;
+#endif
+#else
+    return 2;
+#endif
+    for(int fd=3;fd<=6;++fd)if(!markCloexec(fd))return 2;
+    if(!validPeer(4)||!validPeer(6))return 2;
+    auto* top=mapExisting(3);auto* bottom=mapExisting(5);
+    close(3);close(5);
+    if(!top||!bottom||!top->active(gen)||!bottom->active(gen)){
+        if(top)munmap(top,sizeof(FrameMailbox));
+        if(bottom)munmap(bottom,sizeof(FrameMailbox));
+        return 2;
+    }
+    int result=dualLoop(*top,4,*bottom,6,gen,false);
+    munmap(top,sizeof(FrameMailbox));munmap(bottom,sizeof(FrameMailbox));close(4);close(6);
+    return result;
+}
+int selftestDualMailbox(){
+    using namespace tube;
+    LowerEndpoints a,b;if(!a.create(1)||!b.create(1))return 2;
+    auto pid=fork();if(pid<0)return 2;
+    if(pid==0){
+        close(a.ownerFd());close(b.ownerFd());
+        _exit(dualLoop(*a.mailbox(),a.workerFd(),*b.mailbox(),b.workerFd(),1,true));
+    }
+    a.closeWorkerCopy();b.closeWorkerCopy();
+    std::vector<std::uint32_t> top(lowerPixels),bottom(lowerPixels);
+    std::uint64_t ta=0,tb=0;bool pink=false,green=false,clicked=false,ok=false;
+    auto end=std::chrono::steady_clock::now()+std::chrono::seconds(35);
+    auto mostly=[](const auto& v,int r,int g,int b){
+        return std::count_if(v.begin(),v.end(),[&](auto px){
+            return std::abs(int((px>>16)&255)-r)<12&&std::abs(int((px>>8)&255)-g)<12&&std::abs(int(px&255)-b)<12;
+        })>static_cast<std::ptrdiff_t>(v.size()/2);
+    };
+    while(std::chrono::steady_clock::now()<end){
+        if(a.mailbox()->readLatest(1,top.data(),top.size(),ta))pink=mostly(top,255,65,87);
+        if(b.mailbox()->readLatest(1,bottom.data(),bottom.size(),tb)){
+            if(!clicked)green=mostly(bottom,0,255,0);
+            else if(mostly(bottom,0,0,255)&&pink){ok=true;break;}
+        }
+        if(pink&&green&&!clicked){
+            clicked=b.sendTouch({1,TouchKind::move,320,240})&&b.sendTouch({1,TouchKind::down,320,240})&&b.sendTouch({1,TouchKind::up,320,240});
+            if(!clicked)break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    a.mailbox()->close();b.mailbox()->close();
+    int status=0;pid_t waited=0;auto until=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+    while((waited=waitpid(pid,&status,WNOHANG))==0&&std::chrono::steady_clock::now()<until)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if(waited==0){kill(pid,SIGKILL);waitpid(pid,&status,0);ok=false;}
+    if(ok&&waited==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0){std::puts("TUBE_WPE_DUAL_TOUCH_IPC_OK distinct top/lower frames and lower-only touch");return 0;}
+    return 7;
+}
 int runLowerWorker(const char* raw){
     using namespace tube;
     if(!raw||!*raw)return 2;
@@ -240,14 +342,18 @@ int runLowerWorker(const char* raw){
 }
 int main(int argc,char** argv){
     bool lowerWorker=argc==3&&std::string(argv[1])=="--rgds-lower-offscreen";
+    bool dualWorker=argc==3&&std::string(argv[1])=="--rgds-dual-offscreen";
+    bool dualTest=argc==2&&std::string(argv[1])=="--self-test-dual-mailbox";
     bool videoTest=argc==2&&std::string(argv[1])=="--self-test-video";
     bool lowerTest=argc==2&&std::string(argv[1])=="--self-test-lower-mailbox";
-    bool test=lowerTest||videoTest||(argc==2&&std::string(argv[1])=="--self-test");
+    bool test=dualTest||lowerTest||videoTest||(argc==2&&std::string(argv[1])=="--self-test");
     // In-game worker accepts only owner-managed offscreen IPC, never a second DRM master.
-    if(!test&&!lowerWorker&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone, --rgds-lower-offscreen GENERATION (owner-managed fds 3/4), or local self-test\n");return 2;}
+    if(!test&&!lowerWorker&&!dualWorker&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone, --rgds-lower-offscreen GENERATION (owner-managed fds 3/4), or local self-test\n");return 2;}
     if(!test && (geteuid()==0||std::getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"))){
         std::fprintf(stderr,"Refusing browsing as root or with WebKit sandbox override\n");return 2;
     }
+    if(dualTest)return selftestDualMailbox();
+    if(dualWorker)return runDualWorker(argv[2]);
     if(lowerTest)return selftestLowerMailbox();
     if(lowerWorker)return runLowerWorker(argv[2]);
     wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();

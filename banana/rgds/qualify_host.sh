@@ -62,3 +62,9 @@ python3 "$repo/banana/rgds/qualify_runtime_closure.py" --target "$out/target" --
 test -x "$out/host/bin/aarch64-linux-strip"
 python3 "$repo/banana/rgds/stage_runtime.py" --target "$out/target" --host "$work/tube-rgds-wpe-target" --report "$work/evidence/runtime-elf-closure.json" --out "$work/private-runtime-stage" --strip "$out/host/bin/aarch64-linux-strip" --patchelf "$(command -v patchelf)" > "$work/evidence/private-runtime-stage.json"
 echo 'PASS private target-stage dependency/RPATH/ABI checks; firmware sandbox, legal and device execution still required.'
+# Standalone root owner only links system SDL/ALSA; no browser library.
+"$cxx" -std=c++17 -O2 -Wall -Wextra -Werror -pthread $(pkg-config --cflags sdl2 alsa) "$repo/banana/native/standalone_owner.cpp" $(pkg-config --libs sdl2 alsa) -o "$work/tube-rgds-standalone-owner-target"
+readelf -h -d --version-info "$work/tube-rgds-standalone-owner-target" > "$work/evidence/standalone-owner-abi.txt"
+readelf -h "$work/tube-rgds-standalone-owner-target" | grep AArch64
+if readelf -d "$work/tube-rgds-standalone-owner-target" | grep -Ei 'NEEDED.*(webkit|wpe|gstreamer)|RPATH|RUNPATH'; then exit 1; fi
+echo 'TUBE_STANDALONE_OWNER_ABI_OK root native display/audio only; not device execution'

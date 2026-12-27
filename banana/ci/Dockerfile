@@ -48,6 +48,7 @@ RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/game_launch_g
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/rgds_game_launch_owner_test.cpp -o /tmp/tube-rgds-launch-owner-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/preview_host_test.cpp -o /tmp/tube-preview-host-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/runtime_profile_test.cpp -o /tmp/tube-runtime-profile-test
+RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror $(pkg-config --cflags sdl2 alsa) banana/native/standalone_owner.cpp $(pkg-config --libs sdl2 alsa) -o /tmp/tube-standalone-owner
 USER 1000:1000
 RUN /tmp/tube-runtime-profile-test
 RUN /tmp/tube-preview-host-test /work/banana/preview.py

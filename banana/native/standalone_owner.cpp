@@ -1,0 +1,134 @@
+// Immutable firmware-side standalone app owner. GPL-3.0-only.
+// System SDL draws two panels; only the separate nonroot process browses.
+#include "rgds_runtime_profile.hpp"
+#include "alsa_sink.hpp"
+#include "lower_ipc.hpp"
+#include <SDL.h>
+#include <array>
+#include <csignal>
+#include <cstdio>
+namespace {
+using namespace tube;
+volatile sig_atomic_t stopRequested=0;
+void stopSignal(int){stopRequested=1;}
+struct View {
+    SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;SDL_Texture* texture=nullptr;
+    int w=0,h=0;Uint32 id=0;
+    std::vector<std::uint32_t> pixels=std::vector<std::uint32_t>(lowerPixels);
+    std::uint64_t sequence=0;
+    ~View(){if(texture)SDL_DestroyTexture(texture);if(renderer)SDL_DestroyRenderer(renderer);if(window)SDL_DestroyWindow(window);}
+    bool open(int display){
+        SDL_Rect b{};
+        if(SDL_GetDisplayBounds(display,&b)!=0||!((b.w==640&&b.h==480)||(b.w==1024&&b.h==768)))return false;
+        window=SDL_CreateWindow("Tube-AIO",SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),b.w,b.h,SDL_WINDOW_FULLSCREEN_DESKTOP);
+        if(!window)return false;
+        SDL_GetWindowSize(window,&w,&h);id=SDL_GetWindowID(window);
+        if(w<=0||h<=0)return false;
+        renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED);
+        if(!renderer)renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
+        if(!renderer)return false;
+        texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,640,480);
+        if(!texture)return false;
+        SDL_SetTextureBlendMode(texture,SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);SDL_RenderPresent(renderer);
+        return true;
+    }
+    bool draw(FrameMailbox& box,std::uint64_t gen){
+        if(!box.readLatest(gen,pixels.data(),pixels.size(),sequence))return true;
+        if(SDL_UpdateTexture(texture,nullptr,pixels.data(),640*4)!=0||SDL_RenderCopy(renderer,texture,nullptr,nullptr)!=0)return false;
+        SDL_RenderPresent(renderer);return true;
+    }
+};
+class DualWorker {
+    LowerEndpoints ends_[2];
+    pid_t pid_=-1;
+    static constexpr std::uint64_t generation=1;
+public:
+    ~DualWorker(){stop();}
+    bool start(const WorkerProfile& p){
+        if(!p.uid||!p.gid||p.audioConfig!=p.runtime+"/tube-video.conf"||!ends_[0].create(generation)||!ends_[1].create(generation))return false;
+        std::array<int,4> fds={ends_[0].frameFd(),ends_[0].workerFd(),ends_[1].frameFd(),ends_[1].workerFd()};
+        std::array<int,4> copies;copies.fill(-1);
+        bool ok=true;for(std::size_t i=0;i<4;++i){copies[i]=fcntl(fds[i],F_DUPFD_CLOEXEC,7);if(copies[i]<0){ok=false;break;}}
+        posix_spawn_file_actions_t actions;bool init=ok&&posix_spawn_file_actions_init(&actions)==0;
+        int rc=init?0:EINVAL;
+        if(!rc)rc=posix_spawn_file_actions_addopen(&actions,0,"/dev/null",O_RDONLY,0);
+        for(int i=0;i<4&&!rc;++i)rc=posix_spawn_file_actions_adddup2(&actions,copies[i],3+i);
+        if(!rc)rc=posix_spawn_file_actions_addclosefrom_np(&actions,7);
+        std::vector<std::string> args={"/usr/bin/setpriv","--reuid",std::to_string(p.uid),"--regid",std::to_string(p.gid),
+            "--clear-groups","--no-new-privs","--","/run/banana/tube-runtime/app/rgds/dual-launch.sh","--rgds-dual-offscreen","1"};
+        std::vector<std::string> env={"PATH=/usr/bin:/bin","LANG=C.UTF-8","HOME="+p.home,"XDG_RUNTIME_DIR="+p.runtime,"ALSA_CONFIG_PATH="+p.audioConfig};
+        std::vector<char*> av,ev;for(auto& x:args)av.push_back(x.data());av.push_back(nullptr);
+        for(auto& x:env)ev.push_back(x.data());
+        ev.push_back(nullptr);
+        if(!rc)rc=posix_spawn(&pid_,av[0],&actions,nullptr,av.data(),ev.data());
+        if(init)posix_spawn_file_actions_destroy(&actions);
+        for(int fd:copies)if(fd>=0)close(fd);
+        if(rc||pid_<=0){pid_=-1;return false;}
+        ends_[0].closeWorkerCopy();ends_[1].closeWorkerCopy();return true;
+    }
+    bool live(){
+        if(pid_<=0)return false;
+        int st=0;auto n=waitpid(pid_,&st,WNOHANG);
+        if(n==0||(n<0&&errno==EINTR))return true;
+        pid_=-1;return false;
+    }
+    bool draw(int i,View& view){auto* box=ends_[i].mailbox();return box&&view.draw(*box,generation);}
+    bool touch(int i,TouchKind kind,int x,int y){return ends_[i].sendTouch({generation,kind,x,y});}
+    void stop(){
+        for(auto& e:ends_)e.reset();
+        if(live()){
+            auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
+            while(live()&&std::chrono::steady_clock::now()<until)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if(live()){kill(pid_,SIGKILL);int st;while(waitpid(pid_,&st,0)<0&&errno==EINTR){}pid_=-1;}
+        }
+    }
+};
+int run(RgdsGameLaunchProfile& profile){
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
+    if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_GAMECONTROLLER)!=0)return 3;
+    int result=4;
+    {
+        View views[2];
+        if(SDL_GetNumVideoDisplays()==2&&views[0].open(0)&&views[1].open(1)){
+            PreviewHost host;GameAudioSession<AlsaSink> audio;DualWorker worker;
+            if(host.startStandalone({profile.worker.home,profile.worker.runtime,profile.worker.uid,profile.worker.gid})&&
+               audio.start(profile.game,profile.video,profile.gameDir,profile.route,profile.gameGeneration,profile.firstVideoGeneration)&&
+               audio.beginVideo(profile.worker)&&worker.start(profile.worker)){
+                audio.gains({0,100});result=0;
+                while(!stopRequested&&profile.awake()&&profile.runtimeReady()&&audio.ready()&&host.ready()&&worker.live()){
+                    SDL_Event e;
+                    while(SDL_PollEvent(&e)){
+                        if(e.type==SDL_QUIT||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE)||
+                           (e.type==SDL_CONTROLLERBUTTONDOWN&&(e.cbutton.button==SDL_CONTROLLER_BUTTON_B||e.cbutton.button==SDL_CONTROLLER_BUTTON_BACK))){
+                            stopRequested=1;break;
+                        }
+                        Uint32 id=0;int x=0,y=0;TouchKind kind=TouchKind::move;bool touch=false,normalized=false;
+                        if(e.type==SDL_MOUSEMOTION){id=e.motion.windowID;x=e.motion.x;y=e.motion.y;touch=true;}
+                        else if((e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP)&&e.button.button==SDL_BUTTON_LEFT){
+                            id=e.button.windowID;x=e.button.x;y=e.button.y;kind=e.type==SDL_MOUSEBUTTONDOWN?TouchKind::down:TouchKind::up;touch=true;
+                        }else if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP){
+                            id=e.tfinger.windowID;x=std::clamp(int(e.tfinger.x*640),0,639);y=std::clamp(int(e.tfinger.y*480),0,479);
+                            kind=e.type==SDL_FINGERDOWN?TouchKind::down:e.type==SDL_FINGERUP?TouchKind::up:TouchKind::move;touch=normalized=true;
+                        }
+                        int i=id==views[0].id?0:id==views[1].id?1:-1;
+                        if(touch&&i>=0){if(!normalized){x=std::clamp(x*640/views[i].w,0,639);y=std::clamp(y*480/views[i].h,0,479);}
+                            if(!worker.touch(i,kind,x,y)&&kind!=TouchKind::move){stopRequested=1;break;}
+                        }
+                    }
+                    if(!worker.draw(0,views[0])||!worker.draw(1,views[1])){result=5;break;}
+                    SDL_Delay(4);
+                }
+            }
+            worker.stop();audio.stop();host.stop();
+        }
+    }
+    SDL_Quit();return result;
+}
+}
+int main(){
+    std::signal(SIGTERM,stopSignal);std::signal(SIGINT,stopSignal);std::signal(SIGHUP,stopSignal);
+    if(geteuid()!=0)return 2;
+    auto profile=tube::verifiedTrialProfile();if(!profile)return 2;
+    return run(*profile);
+}

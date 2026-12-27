@@ -72,7 +72,7 @@ class PreviewHost {
         ok=ok&&getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&len)==0&&peer.uid==uid_&&peer.pid==pid_;
         close(fd);return ok;
     }
-    bool startImpl(const PreviewHostProfile& p,const std::string& script,int port){
+    bool startImpl(const PreviewHostProfile& p,const std::string& script,int port,bool standalone=false){
         if(pid_>0||!p.uid||!p.gid||(geteuid()!=0&&geteuid()!=p.uid)||
            !privateDir(p.home,p.uid)||!privateDir(p.runtime,p.uid))return false;
         control_=p.runtime+"/control.sock";receipt_=p.runtime+"/preview.ready";
@@ -82,8 +82,9 @@ class PreviewHost {
         if(geteuid()==0)args={"/usr/bin/setpriv","--reuid",std::to_string(p.uid),"--regid",std::to_string(p.gid),
                              "--clear-groups","--no-new-privs","--"};
         for(const auto& arg:std::vector<std::string>{"/usr/bin/python3","-B",script,"--port",std::to_string(port),
-            "--mode","in-game","--game-panels","single","--owner-managed","--control-socket",control_,
+            "--mode",standalone?"standalone":"in-game","--game-panels",standalone?"none":"single","--control-socket",control_,
             "--ready-file",receipt_,"--sd-library"})args.push_back(arg);
+        if(!standalone)args.push_back("--owner-managed");
         std::vector<std::string> env={"PATH=/usr/bin:/bin","LANG=C.UTF-8","HOME="+p.home,"XDG_RUNTIME_DIR="+p.runtime};
         std::vector<char*> av,ev;for(auto& s:args)av.push_back(s.data());av.push_back(nullptr);
         for(auto& s:env)ev.push_back(s.data());
@@ -111,10 +112,11 @@ public:
     ~PreviewHost(){stop();}
     // The caller must retain authenticated mount and validated private dirs.
     bool start(const PreviewHostProfile& p){return startImpl(p,"/run/banana/tube-runtime/app/preview.py",8765);}
+    bool startStandalone(const PreviewHostProfile& p){return startImpl(p,"/run/banana/tube-runtime/app/preview.py",8765,true);}
 #ifdef TUBE_PREVIEW_HOST_FIXTURE
     // Only compiled in the independent nonroot test executable.
-    bool testStart(const PreviewHostProfile& p,const std::string& script,int port){
-        return geteuid()!=0&&port>=1024&&port<=65535&&startImpl(p,script,port);
+    bool testStart(const PreviewHostProfile& p,const std::string& script,int port,bool standalone=false){
+        return geteuid()!=0&&port>=1024&&port<=65535&&startImpl(p,script,port,standalone);
     }
 #endif
     bool ready(){

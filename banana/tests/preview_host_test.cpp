@@ -23,7 +23,7 @@ int main(int argc,char** argv){
     assert(!host.ready());
     assert(access((dir+"/control.sock").c_str(),F_OK)!=0);
     assert(access((dir+"/preview.ready").c_str(),F_OK)!=0);
-    assert(host.testStart(p,argv[1],freePort()));
+    assert(host.testStart(p,argv[1],freePort(),true));
     host.stop();
     assert(rmdir(dir.c_str())==0);
     std::puts("TUBE_PREVIEW_HOST_OK nonroot actual server ready, stop, restart and cleanup");
