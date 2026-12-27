@@ -148,8 +148,23 @@ def install_helpers(root, target):
         src = regular(target / rel)
         if src.stat().st_mode & 0o6000:
             raise ValueError("privileged helper input")
-        todo.append(copy_file(src, root, rel, 0o755))
-        copied[rel] = digest(src)
+        dst = copy_file(src, root, rel, 0o755)
+        if rel == "sbin/losetup":
+            # util-linux 2.41.4's package-specific build lane leaves exactly
+            # its .libs RPATH in losetup. Accept only that proven staging path
+            # and remove it in the isolated copy, never the original output.
+            initial = run("readelf", "-d", dst, capture_output=True, text=True).stdout
+            paths = re.findall(r"\((?:RUNPATH|RPATH)\).*?\[([^\]]+)\]", initial)
+            if paths:
+                expected = str(target.parent / "build/util-linux-2.41.4/.libs")
+                if paths != [expected]:
+                    raise ValueError("unexpected losetup build search path")
+                before = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", initial)
+                run("patchelf", "--remove-rpath", dst)
+                if needed(dst) != before:
+                    raise ValueError("losetup dependencies changed during relocation")
+        todo.append(dst)
+        copied[rel] = digest(dst)
     seen = set()
     while todo:
         elf = todo.pop()
