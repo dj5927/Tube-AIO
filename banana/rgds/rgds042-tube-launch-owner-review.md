@@ -1,0 +1,5 @@
+# Exact .42 game-launch owner callsite review
+
+Apply after rgds042-tube-owner-hook-review.patch on .42 58bb93ac485114e29ae2a55a88e1dd088d88d2a5. The pre-fork optional profile factory starts no workers; the existing emulator child waits for the trusted parent only when a verified profile is offered. Parent creates scoped audio and controller after fork; child sets its own ALSA_CONFIG_PATH only after success; failed optional preparation rolls back before original audio route. Reap releases lower/controller, then audio. Eligibility is initially limited to ordinary top-only RA/BF systems, not dual-screen games, parental mode or standalone emulators.
+
+The firmware provisioner remains empty until an authenticated runtime is installed. This is a real owner lifecycle implementation and an apply-checked exact source patch, not a full firmware compile or deployment. Local fork tests exercise original/scoped/invalid-route, verify child-only ALSA environment and cleanup. Actual runtime mount, app UID, official-player service, hardware ALSA route, build and device proof still required.

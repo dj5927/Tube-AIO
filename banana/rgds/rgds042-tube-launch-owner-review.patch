@@ -1,0 +1,70 @@
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -52,6 +52,8 @@
+ #include "gbarun.h"
+ #include "menumem.h"
+ #include "tube/rgds_game_binding.hpp"
++#include "tube/rgds_game_launch_owner.hpp"
++#include "tube/alsa_sink.hpp"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -4585,6 +4587,8 @@
+ 		}
+ 	};
+ 
++	// Firmware-owned provisioner only; absent until an authenticated runtime is installed.
++	std::function<std::optional<tube::RgdsGameLaunchProfile>()> tubeProvisioner;
+ 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
+ 	{
+ 		if (parental::on(o.data) && (pspTool || !parental::games(o.data).count(lib.gameKey(game))))
+@@ -4991,7 +4995,15 @@
+ 			gameLogFd = ::open(gameLog.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+ 		}
+ 		if (gameLogFd < 0) logf("game log: %s: the launcher's words stay in the menu's log only", strerror(errno));
++		std::unique_ptr<tube::RgdsGameLaunchOwner<tube::AlsaSink>> tubeOwner;
++		// Initial integration is deliberately restricted to ordinary top-only RA/BF systems.
++		const bool tubeSystem = sd.id=="nes" || sd.id=="snes" || sd.id=="md" || sd.id=="gb" || sd.id=="gbc";
++		if (tubeProvisioner && tubeSystem && ra && panel && gameScreen==0 && leaseFd>=0 && !pspDuoPack && !fbneoDual && !nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !nativeKyuhachi && !ndsPage && !parental::on(o.data) && input.hasTouch(1)) {
++			try { if(auto profile=tubeProvisioner()) { tubeOwner=std::make_unique<tube::RgdsGameLaunchOwner<tube::AlsaSink>>(std::move(*profile)); if(!tubeOwner->beforeFork()) tubeOwner.reset(); } }
++			catch(...) { tubeOwner.reset(); }
++		}
+ 		pid_t pid = fork();
++		if (pid<0 && tubeOwner) tubeOwner->forkFailed();
+ 		if (pid != 0 && mkxpText[1]>=0) ::close(mkxpText[1]);
+ 		if (pid<0 && mkxpTextWrite>=0) { ::close(mkxpTextWrite); mkxpTextWrite=-1; }
+ 		// The parent lets go of its copy of the lease right away, whether the fork worked or not: the child has its own
+@@ -5011,6 +5023,7 @@
+ 		if (pid == 0)
+ 		{
+ 			setsid();
++			if (tubeOwner && tubeOwner->childAfterFork(4000)==tube::GameLaunch::abort) _exit(125);
+ 			signal(SIGPIPE, SIG_DFL);
+ 			sigset_t none;
+ 			sigemptyset(&none);
+@@ -5091,6 +5104,8 @@
+ 			execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
+ 			_exit(127);
+ 		}
++		// The audio/control workers are created only in the parent, after fork.
++		if (pid>0 && tubeOwner) { auto mode=tubeOwner->parentAfterFork(); if(mode!=tube::GameLaunch::scoped) tubeOwner.reset(); }
+ 		int status = 0;
+ 		// the menu's memory: how much it holds, and compressed for the game when that is on (Settings > System)
+ 		menumem::Squeeze squeeze;
+@@ -5111,7 +5126,7 @@
+ 			}
+ 			if (panel || nativePort || nativeEasy)
+ 			{
+-				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi);
++				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi, tubeOwner ? tubeOwner->binding() : nullptr);
+ 			}
+ 			else if (ndsPage)
+ 			{
+@@ -5157,6 +5172,7 @@
+ 				logf("nds companion: %llu pictures sent (%.0f KB)", (unsigned long long)ndsOverlay.framesSent, ndsOverlay.bytesSent / 1024.0);
+ 			}
+ 			else while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
++			if (tubeOwner) tubeOwner->finish(); // lower/controller before audio, after game reap
+ 			unlink("/run/banana/game.pid");
+ 			const std::string mem = squeeze.stop();
+ 			if (!mem.empty()) logf("%s", mem.c_str());

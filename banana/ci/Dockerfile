@@ -45,7 +45,9 @@ RUN g++ -std=c++17 -O2 -Wall -Wextra -Werror -fPIC -DPIC -shared banana/native/p
  && g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror -DTUBE_ALSA_NULL banana/tests/audio_service_worker_test.cpp -lasound -o /tmp/tube-audio-service-worker-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/scoped_audio_config_test.cpp -o /tmp/tube-scoped-audio-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/game_launch_gate_test.cpp -o /tmp/tube-game-launch-gate-test
+RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/rgds_game_launch_owner_test.cpp -o /tmp/tube-rgds-launch-owner-test
 USER 1000:1000
+RUN /tmp/tube-rgds-launch-owner-test
 RUN /tmp/tube-game-launch-gate-test
 RUN /tmp/tube-scoped-audio-test && /tmp/tube-lower-owner-test && /tmp/tube-audio-broker-test && /tmp/tube-audio-credit-test && /tmp/tube-alsa-client-test \
  && /tmp/tube-alsa-module-test /tmp/libasound_module_pcm_tubeprivate.so \
