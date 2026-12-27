@@ -8,16 +8,24 @@ struct NullSink{
     int write(const int16_t*,size_t n){return n==audioPeriod?0:-1;}
     void close(){}
 };
+struct FixtureHost {
+    bool running=false;std::string path;
+    bool start(const PreviewHostProfile& p){running=true;path=p.runtime+"/control.sock";return true;}
+    bool ready(){return running;}
+    const std::string& controlPath()const{return path;}
+    pid_t pid()const{return 12345;}
+    void stop(){running=false;}
+};
 static void scenario(bool available,bool routeOK){
     char tmp[]="/tmp/tube-launch-owner-XXXXXX";assert(mkdtemp(tmp));
     const std::string dir=tmp,config=dir+"/tube-game.conf";
     RgdsGameLaunchProfile p;
     p.game={dir+"/game",geteuid(),getegid()};p.video={dir+"/video",geteuid(),getegid()};
-    p.gameDir=dir;p.route=routeOK?"null":"invalid";p.controlPath=dir+"/control";
+    p.gameDir=dir;p.route=routeOK?"null":"invalid";
     p.gameGeneration=11;p.firstVideoGeneration=22;
     p.worker={"/fixture",dir,dir,geteuid(),getegid()};
     p.runtimeReady=[&]{return available;};p.awake=[](){return true;};
-    RgdsGameLaunchOwner<NullSink> owner(std::move(p));
+    RgdsGameLaunchOwner<NullSink,FixtureHost> owner(std::move(p));
     assert(owner.beforeFork()==available);assert(!owner.binding());
     assert(!getenv("ALSA_CONFIG_PATH"));
     pid_t pid=fork();assert(pid>=0);

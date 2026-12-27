@@ -7,7 +7,9 @@ int main(int argc,char** argv){
     assert(!parseNativeReceipt("TUBE1 1 2 0 0\n"));assert(!parseNativeReceipt("TUBE1 1 0 101 0\n"));
     assert(!parseNativeReceipt("TUBE1 1 0 100 0 extra\n"));assert(!parseNativeReceipt("TUBE1 -1 0 100 0\n"));
     if(argc==2){
-        NativeControl ctrl(argv[1],geteuid());
+        NativeControl wrong(argv[1],geteuid(),getpid());
+        assert(!wrong.exchange(NativeOp::begin));
+        NativeControl ctrl(argv[1],geteuid(),getppid());
         auto start=ctrl.exchange(NativeOp::begin);assert(start&&start->opened&&start->game==100&&start->video==100);
         auto normal=ctrl.exchange(NativeOp::state);assert(normal&&normal->opened&&normal->revision==start->revision);
         auto closed=ctrl.exchange(NativeOp::close);assert(closed&&!closed->opened&&closed->game==100&&closed->video==0);

@@ -46,7 +46,9 @@ RUN g++ -std=c++17 -O2 -Wall -Wextra -Werror -fPIC -DPIC -shared banana/native/p
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/scoped_audio_config_test.cpp -o /tmp/tube-scoped-audio-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/game_launch_gate_test.cpp -o /tmp/tube-game-launch-gate-test
 RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/rgds_game_launch_owner_test.cpp -o /tmp/tube-rgds-launch-owner-test
+RUN g++ -std=c++17 -O2 -pthread -Wall -Wextra -Werror banana/tests/preview_host_test.cpp -o /tmp/tube-preview-host-test
 USER 1000:1000
+RUN /tmp/tube-preview-host-test /work/banana/preview.py
 RUN /tmp/tube-rgds-launch-owner-test
 RUN /tmp/tube-game-launch-gate-test
 RUN /tmp/tube-scoped-audio-test && /tmp/tube-lower-owner-test && /tmp/tube-audio-broker-test && /tmp/tube-audio-credit-test && /tmp/tube-alsa-client-test \

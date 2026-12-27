@@ -2,6 +2,7 @@
 // Parent-owned scoped game lifecycle, independent of the web/app process.
 // GPL-3.0-only. Provisioning is supplied by the trusted firmware manager.
 #include "game_launch_gate.hpp"
+#include "preview_host.hpp"
 #include "rgds_game_binding.hpp"
 #include "scoped_audio_config.hpp"
 #include <cstdlib>
@@ -9,22 +10,23 @@
 namespace tube {
 struct RgdsGameLaunchProfile {
     AudioEndpoint game, video;
-    std::string gameDir, route, controlPath;
+    std::string gameDir, route;
     std::uint64_t gameGeneration=0, firstVideoGeneration=0;
     WorkerProfile worker;
     std::function<bool()> runtimeReady, awake;
 };
 
-template<class Sink>
+template<class Sink,class Host=PreviewHost>
 class RgdsGameLaunchOwner {
     const RgdsGameLaunchProfile profile_;
     const std::string childConfig_;
     GameLaunchGate gate_;
     GameAudioSession<Sink> audio_;
+    Host host_;
     std::unique_ptr<GamePanelController<>> controller_;
     RgdsGameBinding binding_{};
-    bool ready()const{
-        return controller_&&audio_.ready()&&profile_.runtimeReady&&profile_.runtimeReady();
+    bool ready(){
+        return controller_&&audio_.ready()&&host_.ready()&&profile_.runtimeReady&&profile_.runtimeReady();
     }
 public:
     explicit RgdsGameLaunchOwner(RgdsGameLaunchProfile p)
@@ -35,7 +37,7 @@ public:
     bool beforeFork(){
         if(!profile_.runtimeReady||!profile_.awake||!profile_.runtimeReady()||!profile_.awake())return false;
         if(profile_.gameDir.empty()||profile_.gameDir.back()=='/'||profile_.route.empty()||
-           profile_.controlPath.empty()||!profile_.gameGeneration||!profile_.firstVideoGeneration)return false;
+           !profile_.gameGeneration||!profile_.firstVideoGeneration)return false;
         return gate_.open();
     }
     void forkFailed(){finish();}
@@ -44,6 +46,7 @@ public:
         gate_.parentAfterFork();
         return gate_.prepare([&]{
             if(!profile_.runtimeReady()||!profile_.awake())return false;
+            if(!host_.start({profile_.worker.home,profile_.worker.runtime,profile_.worker.uid,profile_.worker.gid}))return false;
             if(!audio_.start(profile_.game,profile_.video,profile_.gameDir,profile_.route,
                              profile_.gameGeneration,profile_.firstVideoGeneration)||
                !audio_.ready()||audio_.gameConfig()!=childConfig_)return false;
@@ -52,7 +55,7 @@ public:
             hooks.revoke=[this]{audio_.endVideo();};
             hooks.gains=[this](GainPair g){if(ready())audio_.gains(g);};
             controller_=std::make_unique<GamePanelController<>>(profile_.worker,
-                NativeControl(profile_.controlPath,profile_.worker.uid),std::move(hooks));
+                NativeControl(host_.controlPath(),profile_.worker.uid,host_.pid()),std::move(hooks));
             binding_={controller_.get(),[this]{return ready();},profile_.awake};
             return ready();
         },[&]{releaseOwned();return audio_.gameConfig().empty();});
@@ -72,7 +75,7 @@ public:
         // Destroy the controller (including its control thread) first so
         // no future lower callback can touch the audio owner.
         controller_.reset();
-        audio_.stop();
+        audio_.stop(); host_.stop();
     }
     void finish(){gate_.cancel();releaseOwned();}
 };

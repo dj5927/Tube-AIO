@@ -32,7 +32,7 @@ inline std::optional<NativeReceipt> parseNativeReceipt(std::string_view s){
     return NativeReceipt{values[0],values[1]==1,static_cast<int>(values[2]),static_cast<int>(values[3])};
 }
 class NativeControl {
-    std::string path_;uid_t serviceUid_;
+    std::string path_;uid_t serviceUid_;pid_t servicePid_;
     using Clock=std::chrono::steady_clock;
     static bool wait(int fd,short event,Clock::time_point until){
         while(Clock::now()<until){
@@ -44,7 +44,7 @@ class NativeControl {
         }return false;
     }
 public:
-    NativeControl(std::string path,uid_t serviceUid):path_(std::move(path)),serviceUid_(serviceUid){}
+    NativeControl(std::string path,uid_t serviceUid,pid_t servicePid=-1):path_(std::move(path)),serviceUid_(serviceUid),servicePid_(servicePid){}
     std::optional<NativeReceipt> exchange(NativeOp op)const{
         if(geteuid()!=0)return {}; // owner-managed native control is root only
         sockaddr_un a{};a.sun_family=AF_UNIX;struct stat s{};
@@ -59,7 +59,7 @@ public:
             int e=0;socklen_t n=sizeof(e);if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&e,&n)<0||e)return {};
         }
         ucred peer{};socklen_t size=sizeof(peer);
-        if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&size)<0||peer.uid!=serviceUid_)return {};
+        if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&size)<0||peer.uid!=serviceUid_||(servicePid_>0&&peer.pid!=servicePid_))return {};
         std::string_view req=op==NativeOp::begin?"{\"op\":\"native_begin\"}\n":op==NativeOp::close?"{\"op\":\"native_close\"}\n":"{\"op\":\"native_state\"}\n";
         while(!req.empty()){
             if(!wait(fd,POLLOUT,until))return {};

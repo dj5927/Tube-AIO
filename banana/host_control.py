@@ -53,7 +53,8 @@ class HostControl:
                 if peer_uid not in (0,uid):return
                 try:
                     line=self.rfile.readline(4097)
-                    if not line or len(line)>4096 or not line.endswith(b'\n'):raise ValueError('bounded JSON line required')
+                    if not line:return
+                    if len(line)>4096 or not line.endswith(b'\n'):raise ValueError('bounded JSON line required')
                     response=dispatch_host(json.loads(line),session,lock,peer_uid,uid,owner_managed)
                 except (ValueError,TypeError,KeyError) as exc:response={'ok':False,'error':str(exc)}
                 if 'native' in response:

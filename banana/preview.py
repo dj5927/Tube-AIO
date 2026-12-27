@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-import json, os, stat
+import json, os, signal, stat
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit, parse_qs
@@ -115,6 +115,9 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
             except FileNotFoundError:pass
 
 if __name__ == '__main__':
+    def terminate(_signum, _frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, terminate)
     p=argparse.ArgumentParser(); p.add_argument('--port', type=int, default=8765); p.add_argument('--preview',action='store_true')
     p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true');p.add_argument('--ready-file',type=Path);p.add_argument('--library-file',type=Path)
     args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed,args.ready_file,args.library_file)
