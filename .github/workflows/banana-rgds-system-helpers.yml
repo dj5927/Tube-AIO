@@ -1,0 +1,38 @@
+name: Tube-AIO RG DS system helpers qualification
+on:
+  push:
+    branches: [banana-linux]
+    paths: ['banana/rgds/qualify_system_helpers.sh','banana/rgds/rgds042-tube-runtime-integrity-review.patch','.github/workflows/banana-rgds-system-helpers.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rgds-tube-system-helpers
+  cancel-in-progress: false
+jobs:
+  helpers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Buildroot prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3 python3-pyelftools unzip gettext git libncurses-dev libssl-dev qemu-user
+      - name: Restore pinned upstream downloads
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/tube-helpers-downloads
+          key: rgds-tube-helper-downloads-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            rgds-tube-helper-downloads-${{ runner.os }}-
+            rgds-wpe-source-v1-${{ runner.os }}-${{ hashFiles('banana/rgds/archive-plan.json') }}-
+      - name: Exact nonroot target utility compile and informational ARM64 probes
+        run: bash banana/rgds/qualify_system_helpers.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/tube-system-helpers" "$RUNNER_TEMP/tube-helpers-downloads"
+      - name: Preserve verification evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rgds-system-helper-evidence
+          path: ${{ runner.temp }}/tube-system-helpers/evidence/
+          retention-days: 14
+          if-no-files-found: warn
