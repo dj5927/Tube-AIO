@@ -58,3 +58,5 @@ readelf -h -d --version-info "$work/tube-rgds-wpe-target" > "$work/evidence/rgds
 readelf -h "$work/tube-rgds-wpe-target" | grep AArch64
 sha256sum "$work/tube-rgds-wpe-target" > "$work/evidence/rgds-host.sha256"
 echo 'PASS RGDS relocated WPE target-only app link; no target execution, installation, firmware or distribution proof.'
+python3 "$repo/banana/rgds/qualify_runtime_closure.py" --target "$out/target" --host "$work/tube-rgds-wpe-target" > "$work/evidence/runtime-elf-closure.json"
+echo 'PASS exact target ELF dependency inventory (device ABI, sandbox, legal and runtime checks still required).'

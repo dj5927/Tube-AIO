@@ -2,7 +2,7 @@ name: Tube-AIO RG DS target runtime qualification
 on:
   push:
     branches: [banana-linux]
-    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/sdk_checkpoint.py','banana/rgds/test_sdk_checkpoint.py','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','banana/native/rgds_wpe.cpp','.github/workflows/banana-rgds-runtime.yml']
+    paths: ['banana/rgds/qualify_runtime.sh','banana/rgds/qualify_host.sh','banana/rgds/sdk_checkpoint.py','banana/rgds/test_sdk_checkpoint.py','banana/rgds/wpe-standalone-layout.mk','banana/rgds/archive_plan.py','banana/rgds/runtime-build.defconfig','banana/native/rgds_wpe.cpp','banana/rgds/qualify_runtime_closure.py','banana/rgds/test_runtime_closure.py','.github/workflows/banana-rgds-runtime.yml']
 permissions:
   contents: read
 concurrency:
@@ -21,7 +21,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential bc bison flex rsync cpio file wget curl python3-dev swig libncurses-dev libssl-dev libelf-dev libgnutls28-dev xz-utils bzip2 patch perl texinfo time gawk unzip util-linux bsdextrautils zstd
       - name: Target-only SDK checkpoint fixtures
-        run: python3 -B banana/rgds/test_sdk_checkpoint.py
+        run: |
+          python3 -B banana/rgds/test_sdk_checkpoint.py
+          python3 -B banana/rgds/test_runtime_closure.py
       - name: Restore exact staged SDK checkpoint
         id: sdk
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
