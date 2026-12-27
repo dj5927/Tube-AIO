@@ -5,6 +5,7 @@
 #include "rgds_lower_adapter.hpp"
 #include "audio_mix.hpp"
 #include <ctime>
+#include <functional>
 namespace tube {
 // Suspend-aware monotonic pair: CLOCK_BOOTTIME includes system suspend,
 // CLOCK_MONOTONIC does not. After wake, revoke video before any new frame.
@@ -19,15 +20,23 @@ public:
         last_=diff;have_=true;return wake;
     }
 };
+// Trusted audio owner outlives this controller; callbacks are UI-owner only.
+struct GameAudioHooks {
+    std::function<bool(WorkerProfile&)> begin={};
+    std::function<void()> revoke={};
+    std::function<void(GainPair)> gains={};
+};
 template<class Owner=LowerOwner,class Control=NativeControl>
 class GamePanelController {
     RgdsLowerAdapter<Owner> display_;
     ControlPump<Control> control_;
     WorkerProfile worker_;
     SuspendGuard suspend_;
-    bool began_=false;
+    GameAudioHooks audio_;
+    bool began_=false,audioPrepared_=false;
 public:
-    GamePanelController(WorkerProfile profile,Control control):control_(std::move(control)),worker_(std::move(profile)){}
+    GamePanelController(WorkerProfile profile,Control control,GameAudioHooks audio={}):control_(std::move(control)),worker_(std::move(profile)),audio_(std::move(audio)){}
+    ~GamePanelController(){close();}
     template<class Display>
     bool offer(LowerPolicy facts,const Display& d,int panelScreen)const{
         return !control_.snapshot().requested&&display_.offer(facts,d,panelScreen);
@@ -38,7 +47,7 @@ public:
         if(!offer(facts,d,panelScreen))return false;
         return control_.requestOpen();
     }
-    void close(){display_.close();control_.requestClose();began_=false;}
+    void close(){display_.close();control_.requestClose();began_=false;if(audioPrepared_){audioPrepared_=false;if(audio_.revoke)audio_.revoke();}}
     bool touch(TouchKind kind,int x,int y,int screen){return display_.handleLowerTouch(kind,x,y,screen);}
     int pollTimeout(int defaultMs)const{return control_.snapshot().requested?std::min(defaultMs,16):display_.pollTimeout(defaultMs);}
     GainPair gains()const{
@@ -50,10 +59,12 @@ public:
         auto s=control_.snapshot();
         if(!s.requested){if(began_)close();return display_.template tick<Damage>(facts,d,be,panelScreen);}
         if(s.ready&&!began_){
+            if(audio_.begin){if(!audio_.begin(worker_)){close();return LowerPresent::restore;}audioPrepared_=true;}
             if(!display_.launch(worker_,facts,d,panelScreen)){close();return LowerPresent::restore;}
             began_=true;
         }
         if(!s.ready)return LowerPresent::waiting;
+        if(audioPrepared_&&audio_.gains)audio_.gains(gains());
         auto result=display_.template tick<Damage>(facts,d,be,panelScreen);
         if(result==LowerPresent::restore||result==LowerPresent::normal){close();}
         return result;

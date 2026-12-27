@@ -20,20 +20,22 @@ struct Control{std::shared_ptr<State> s;
     return NativeReceipt{s->revision++,s->remote.load(),s->remote?25:100,s->remote?75:0};
  }};
 int main(){
- auto s=std::make_shared<State>();GamePanelController<Owner,Control> c(WorkerProfile{},Control{s});
+ auto s=std::make_shared<State>();int prepared=0,revoked=0;GainPair observed{100,0};
+ GameAudioHooks hooks{[&](WorkerProfile&){++prepared;return true;},[&]{++revoked;observed={100,0};},[&](GainPair g){observed=g;}};
+ GamePanelController<Owner,Control> c(WorkerProfile{},Control{s},std::move(hooks));
  Display d;Backend be;LowerPolicy facts{true,true,true,true,true,true,false,false,false};
  auto tick=[&](){return c.tick<Damage>(facts,d,be,1);};
  auto wait=[&](auto check){for(int i=0;i<300;++i){tick();if(check())return true;std::this_thread::sleep_for(std::chrono::milliseconds(5));}return false;};
  assert(c.offer(facts,d,1));assert(c.tapLaunch(facts,d,1));assert(wait([&]{return d.flips==1;}));
- assert(c.gains().game==25&&c.gains().video==75);assert(c.touch(TouchKind::up,320,240,1));
- s->remote=false;assert(wait([&]{return be.restored==1;}));assert(c.gains().game==100&&c.gains().video==0);
+ assert(c.gains().game==25&&c.gains().video==75&&prepared==1&&observed.game==25&&observed.video==75);assert(c.touch(TouchKind::up,320,240,1));
+ s->remote=false;assert(wait([&]{return be.restored==1;}));assert(c.gains().game==100&&c.gains().video==0&&revoked==1&&observed.game==100&&observed.video==0);
  assert(c.tapLaunch(facts,d,1));assert(wait([&]{return d.flips==2;}));
- facts.menuOpen=true;tick();assert(c.gains().game==100&&c.gains().video==0&&be.restored==2);
+ facts.menuOpen=true;tick();assert(c.gains().game==100&&c.gains().video==0&&be.restored==2&&prepared==2&&revoked==2);
  facts.menuOpen=false;assert(wait([&]{return !s->remote.load();}));
  // An in-flight begin receipt may arrive after F/menu close; must not launch.
  s->hold=true;const auto count=s->begin.load();assert(c.tapLaunch(facts,d,1));
  for(int i=0;i<100&&s->begin.load()==count;++i)std::this_thread::sleep_for(std::chrono::milliseconds(2));
  assert(s->begin.load()>count);const auto closed=s->closes.load();c.close();s->hold=false;
- assert(wait([&]{return s->closes.load()>closed&&!s->remote.load();}));assert(d.flips==2&&c.gains().video==0);
+ assert(wait([&]{return s->closes.load()>closed&&!s->remote.load();}));assert(d.flips==2&&c.gains().video==0&&prepared==2&&revoked==2);
  std::puts("TUBE_GAME_PANEL_CONTROLLER_OK asynchronous begin, app-close/F-menu restore, stale ACK cannot reopen");
 }

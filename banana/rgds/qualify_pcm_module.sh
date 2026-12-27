@@ -28,3 +28,6 @@ grep -q '^TUBE_GAME_PANEL_CONTROLLER_OK' "$work/evidence/rgds-game-panel-control
 "$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror -DTUBE_ALSA_NULL $(pkg-config --cflags alsa) "$repo/banana/tests/audio_service_worker_test.cpp" $(pkg-config --libs alsa) -o "$work/rgds-audio-worker-test"
 qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-audio-worker-test" | tee "$work/evidence/rgds-audio-worker-probe.txt"
 grep -q '^TUBE_AUDIO_WORKER_OK' "$work/evidence/rgds-audio-worker-probe.txt"
+"$cxx" -std=c++17 -O2 -pthread -Wall -Wextra -Werror "$repo/banana/tests/scoped_audio_config_test.cpp" -o "$work/rgds-scoped-audio-test"
+qemu-aarch64 -L "$staging" -E "LD_LIBRARY_PATH=$private/lib" "$work/rgds-scoped-audio-test" | tee "$work/evidence/rgds-scoped-audio-probe.txt"
+grep -q '^TUBE_SCOPED_PCM_PROFILE_OK' "$work/evidence/rgds-scoped-audio-probe.txt"
