@@ -1,0 +1,95 @@
+--- a/ui/src/settings.h
++++ b/ui/src/settings.h
+@@ -127,7 +127,7 @@
+ 		// The game panel (settings.cpp, end): while a RetroArch game runs on one panel through a DRM lease, the other
+ 		// shows the game's RetroAchievements (progress and the latest unlocks with their badges) and touch tiles for
+ 		// RetroArch (save, load, its menu, fast forward, quit), in the in-game menu's look.
+-		enum GameAction { G_NONE, G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_LOADSLOT, G_RESET, G_FPS, G_TOUCHMODE };
++		enum GameAction { G_NONE, G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_LOADSLOT, G_RESET, G_FPS, G_TOUCHMODE, G_TUBE };
+ 		void gameOpen(const std::string& title, const std::string& system, int screen, bool touch);
+ 		// the panel's on-screen keyboard (a computer's game: C64, ZX Spectrum): the virtual keyboard the emulator
+ 		// reads as a USB one (vkbd.h), made before the game starts. null: no Keys tile on the panel
+@@ -165,6 +165,13 @@
+ 		// dimmed bottom panel, as a touch does (gameplay buttons don't)
+ 		bool gameWake() { bool w = wake; wake = false; return w; }
+ 		void gameRender();
++		// Only the actual game owner may enable this after runtime, lease and audio qualification.
++		bool gameTubeOffer(bool available) {
++			if (gTubeOffer == available) return false;
++			gTubeOffer = available;
++			if (!available && gDown == 7) gDown = gFlash = -1;
++			return true;
++		}
+ 		bool gameLibretroFastForward(bool on) {
+ 			if (gLibretroFast == on) return false;
+ 			gLibretroFast = on;
+@@ -1076,7 +1083,7 @@
+ 		double gStatesScan = 0;
+ 		void gameStatesScan();
+ 		void gameStatesFrame(const SPal& p);
+-		bool gTouch = true;
++		bool gTouch = true, gTubeOffer = false;
+ 		bool gPanelDark = false;	// the game panel is dark under a light theme (retroarch_panel_theme): gameClose puts the theme back
+ 		// the panel's on-screen keyboard (a computer's game: the C64's LOAD"*",8,1 with a finger on the bottom screen).
+ 		// vkbd is the emulator's own keyboard (vkbd.h), made before the game started and gone after it; the Keys tile
+--- a/ui/src/settings_gamepanel.cpp
++++ b/ui/src/settings_gamepanel.cpp
+@@ -404,7 +404,7 @@
+ 	void Settings::gameOpen(const std::string& title, const std::string& system, int screen, bool touch)
+ 	{
+ 		gQuitConfirm=gQuitF=false; gQuitDown=-1; gQuitHeld.clear();
+-		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch;
++		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch; gTubeOffer = false;
+         gEasyVmu.clear(); gEasyVmuFrame.fill(0); gEasyVmuPoll=0;
+         gSaYab=false;
+ 		// Settings > Other systems > Second screen > Game panel theme > Dark (#75): the panel in the dark palette under a
+@@ -672,6 +672,7 @@
+ 
+ 	void Settings::gameClose()
+ 	{
++		gTubeOffer = false;
+ 		clearPc98Touch();
+ 		gSwanNative=gSwanMenu=gSwanOptions=false;
+ 		kyuhachiAction=kyuhachiAfterSave=G_NONE; kyuhachiConfirm=0;
+@@ -1092,11 +1093,15 @@
+ 				return G_NONE;
+ 			}
+ 		}
++		// .42 already uses hit 6 for mouse. Use a separate launch-only hit.
++		if (gTubeOffer && gTouch && gScreen == 1 && !gStates && !compOn() &&
++		    lx >= 18 && lx < 180 && ly >= 430 && ly < 468) hit = 7;
+ 		if (down) { gDown = gFlash = hit; gFlashUntil = now + 10000; return G_NONE; }
+ 		int was = gDown;
+ 		gDown = -1;
+ 		gFlashUntil = now + 220;
+ 		if (hit < 0 || hit != was) { gFlash = -1; return G_NONE; }
++		if (hit == 7) return G_TUBE;
+ 		static const GameAction acts[6] = { G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_NONE };
+ 		if (hit == 5 && combinedTile()) { gCombinedOpen = true; return G_NONE; }
+ 		if (hit == 6) { gMouseOpen = true; return G_NONE; }
+@@ -2505,8 +2510,23 @@
+ 			text(kk, false, 14, x + (tw - kw) / 2, top + lh + gap, on ? p.onPickAccent : p.muted);
+ 		}
+ 		std::string hint = gTouch ? "Tap a tile, or hold F with the button under it" : "Hold F with the button under each tile";
+-		float hw = text(hint, false, 15, 0, 0, p.muted, false, 0, true);
+-		text(hint, false, 15, 320 - hw / 2, 438, p.muted);
++		if (gTubeOffer && gTouch && gScreen == 1 && !gStates && !compOn())
++		{
++			const bool on = gFlash == 7;
++			box(on ? "pick" : "slot", on, 18, 430, 162, 38);
++			const auto fg = on ? p.onPick : p.accent;
++			const std::string label = "YouTube";
++			const float lw = text(label, true, 17, 0, 0, fg, false, 0, true);
++			text(label, true, 17, 99 - lw / 2, 439, fg);
++			const std::string shortHint = fit(hint, false, 14, 424);
++			float hw = text(shortHint, false, 14, 0, 0, p.muted, false, 0, true);
++			text(shortHint, false, 14, 402 - hw / 2, 442, p.muted);
++		}
++		else
++		{
++			float hw = text(hint, false, 15, 0, 0, p.muted, false, 0, true);
++			text(hint, false, 15, 320 - hw / 2, 438, p.muted);
++		}
+ 		if (compOn()) compIcon();
+ 		gamePanelEnd();
+ 	}
