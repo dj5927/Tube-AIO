@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, re, subprocess
 from pathlib import Path
 
-BASE_SYSTEM = re.compile(r"^(?:ld-linux-aarch64.*|lib(?:c|m|dl|rt|pthread|resolv|util|gcc_s|stdc\+\+|EGL|GLESv1_CM|GLESv2|gbm|drm|Mali|mali|vulkan)\.so(?:\..*)?)$")
+BASE_SYSTEM = re.compile(r"^(?:ld-linux-aarch64.*|lib(?:c|m|dl|rt|pthread|resolv|util|gcc_s|atomic|stdc\+\+|EGL|GLESv1_CM|GLESv2|gbm|drm|Mali|mali|vulkan)\.so(?:\..*)?)$")
 PREFIX="run/banana/tube-runtime"
 LIBDIRS=(PREFIX+"/lib","usr/lib","lib")
 ROOT_DIRS=(PREFIX+"/lib",PREFIX+"/libexec","usr/lib/gstreamer-1.0","usr/lib/gio/modules","usr/libexec/gstreamer-1.0")
