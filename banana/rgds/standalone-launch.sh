@@ -23,6 +23,8 @@ set -- --port 8765 --mode standalone --game-panels none --ready-file "$run/ready
 if [ -n "${TUBE_LIBRARY_FILE:-}" ]; then set -- "$@" --library-file "$TUBE_LIBRARY_FILE"; fi
 python3 "$D/../preview.py" "$@" &
 server=$!
+# API credentials belong only to the local metadata host, not the WPE worker.
+unset TUBE_YOUTUBE_DATA_API_KEY
 i=0
 while [ "$i" -lt 100 ]; do
     kill -0 "$server" 2>/dev/null || exit 1

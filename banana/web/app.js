@@ -2,7 +2,7 @@
 const panel = new URLSearchParams(location.search).get('panel') || 'preview';
 const root = document.getElementById('app');
 let state, lastLayout='', userError='', playerKey='', apiPlayer=null, apiReady=false, apiLoading=false, frameGeneration=0, lastVideoGain=-1, playerTimeout=null, playerStatus='';
-let officialSequence=-1,lastTransport=-1,lastPosition=-1,viewKey='',albumTab='',albumTarget='',showQueue=false,showLyrics=false,expandedEditor=false;
+let officialSequence=-1,lastTransport=-1,lastPosition=-1,viewKey='',albumTab='',albumTarget='',showQueue=false,showLyrics=false,expandedEditor=false,showComments=false;
 const playerErrors={2:'영상 주소 또는 재생 매개변수가 올바르지 않습니다.',5:'HTML5 영상 재생 오류입니다. 코덱과 네트워크를 확인하세요.',100:'삭제되었거나 비공개인 영상입니다.',101:'영상 소유자가 외부 재생을 허용하지 않습니다.',150:'영상 소유자가 외부 재생을 허용하지 않습니다.',153:'공식 플레이어가 앱 식별 정보를 확인하지 못했습니다.'};
 const playerStates={[-1]:'대기 중',0:'재생 완료',1:'재생 중',2:'일시 정지',3:'버퍼링 중',5:'재생 준비'};
 function clearPlayerTimer(){if(playerTimeout!==null){clearTimeout(playerTimeout);playerTimeout=null;}}
@@ -78,13 +78,13 @@ function icon(text,title,fn,cls=''){
 function timeText(n){return Math.floor((n||0)/60)+':'+String((n||0)%60).padStart(2,'0');}
 function views(n){if(n===null||n===undefined)return '';if(n>=10000)return (n/10000).toFixed(n%10000?1:0)+'만회';if(n>=1000)return (n/1000).toFixed(n%1000?1:0)+'천회';return n+'회';}
 function currentTrack(){return state?.tracks?.[state.selected]||null;}
-function selectTrack(key){const row=state.tracks[key];if(row)send('load',{url:row.id,title:row.title,kind:row.kind,views:row.views});}
+function selectTrack(key){const row=state.search_rows?.[key]||state.tracks[key];if(row)send('load',{url:row.id,title:row.title,kind:row.kind,views:row.views});}
 function changeAlbum(key){albumTarget=key;viewKey='';render();}
 function trackRow(key,options={}){
-    const row=state.tracks?.[key];if(!row)return el('div');
+    const row=state.search_rows?.[key]||state.tracks?.[key];if(!row)return el('div');
     const line=el('div',{class:'track-row'+(state.selected===key?' selected':'')});
     const pick=el('button',{class:'track-pick'},'');
-    pick.append(el('span',{class:'track-thumb'},row.kind==='music'?'♫':row.kind==='shorts'?'▶':'▣'));
+    const thumb=el('span',{class:'track-thumb'},row.kind==='music'?'♫':row.kind==='shorts'?'▶':'▣');if(row.thumb){thumb.replaceChildren(el('img',{src:row.thumb,alt:'',loading:'lazy'}));}pick.append(thumb);
     const copy=el('span',{class:'track-copy'});copy.append(el('strong',{},row.title),el('small',{},views(row.views)|| (row.kind==='music'?'뮤직':row.kind==='shorts'?'쇼츠':'동영상')));pick.append(copy);
     pick.onclick=()=>{if(options.album)send('album_play',{name:options.album,id:key});else if(options.queueIndex!==undefined)send('queue_select',options.queueIndex);else selectTrack(key);};line.append(pick);
     if(row.kind==='music'&&!options.album&&options.queueIndex===undefined)line.append(icon('＋','마이앨범에 추가',()=>changeAlbum(key)));
@@ -128,7 +128,7 @@ function playerStrip(){
     const buttons=el('div',{class:'strip-actions'});
     buttons.append(icon('⏮','이전 곡',()=>send('skip',-1)),icon('▶','재생/일시정지',()=>send('transport',{op:state.playing?'pause':'play'}),'primary'),icon('⏭','다음 곡',()=>send('skip',1)),icon('🔀','셔플',()=>send('shuffle'),'shuffle'),icon('↻','반복',()=>send('repeat'),'repeat'),icon('▤','재생 목록',()=>{showQueue=!showQueue;viewKey='';render();}),icon('▣','큰 화면',()=>send('focus',!state.focus)));
     box.append(buttons);
-    const actions=el('div',{class:'strip-actions secondary'});
+    const actions=el('div',{class:'strip-actions secondary'});if(state.metadata_available)actions.append(icon('▣','댓글 보기',async()=>{showComments=!showComments;if(showComments)await send('comments');viewKey='';render();}));
     actions.append(icon('＋','마이앨범에 추가',()=>changeAlbum(state.selected),'add-track'),icon('♥','좋아요 (기기 내)',()=>send('like',state.selected),'like-track'),icon('★','보관함',()=>send('save',state.selected),'save-track'),icon('♪','사용자 가사',()=>{showLyrics=!showLyrics;viewKey='';renderLibrary();},'lyric-toggle'),icon('✎','가사 편집',()=>{expandedEditor=!expandedEditor;viewKey='';renderLibrary();}),icon('↗','공유 링크',()=>{const e=$('#share-link');e.hidden=!e.hidden;e.value='https://www.youtube.com/watch?v='+state.selected;e.select();}));
     const share=el('input',{id:'share-link',readonly:'',hidden:'','aria-label':'공유 링크'});box.append(actions,share,el('div',{id:'lyrics-now',class:'lyric-now',hidden:''}));return box;
 }
@@ -147,9 +147,10 @@ function refreshStrip(){
 }
 function renderLibrary(){
     const info=$('.info');if(!info||!state)return;
-    const key=JSON.stringify([state.tab,state.selected,state.tracks,state.albums,state.history,state.saved,state.queue,state.queue_index,state.queue_album,albumTab,albumTarget,showQueue,expandedEditor]);
+    const key=JSON.stringify([state.tab,state.selected,state.tracks,state.albums,state.history,state.saved,state.queue,state.queue_index,state.queue_album,state.search_rows,state.search_query,state.search_tab,state.comment_rows,showComments,albumTab,albumTarget,showQueue,expandedEditor]);
     if(viewKey===key)return;viewKey=key;info.replaceChildren();
     if(albumTarget){info.append(albumComposer());}
+    if(showComments){const comments=el('div',{class:'local-comments'});comments.append(el('strong',{},'댓글'),icon('×','댓글 닫기',()=>{showComments=false;viewKey='';render();}));for(const row of state.comment_rows||[]){comments.append(el('b',{},row.author),el('p',{},row.text));}info.append(comments);}
     if(expandedEditor&&state.selected){const edit=el('textarea',{placeholder:'직접 입력한 가사 또는 LRC (최대 2400자)',maxlength:'2400','aria-label':'가사 입력'});edit.value=state.lyrics?.[state.selected]||'';info.append(edit,icon('✓','가사 저장',async()=>{if(await send('lyrics',{id:state.selected,text:edit.value})){expandedEditor=false;showLyrics=true;viewKey='';renderLibrary();}}));}
     if(showQueue||state.tab==='albums'){
         const tabs=el('div',{class:'album-tabs'});tabs.append(icon('현재 재생','현재 재생',()=>{albumTab='';viewKey='';renderLibrary();},!albumTab?'active':''));
@@ -160,6 +161,7 @@ function renderLibrary(){
             for(const id of state.albums[albumTab])info.append(trackRow(id,{album:albumTab}));
         }else for(let i=0;i<(state.queue||[]).length;i++)info.append(trackRow(state.queue[i],{queueIndex:i}));
     }else{
+        if(state.metadata_available&&['home','music','shorts'].includes(state.tab)){const bar=el('div',{class:'search-metadata'});const input=el('input',{placeholder:'YouTube 검색',maxlength:'100'});input.value=state.search_tab===state.tab?state.search_query:'';const run=()=>send('search',{query:input.value});input.onkeydown=e=>{if(e.key==='Enter')run();};bar.append(input,icon('⌕','검색',run));info.append(bar);if(state.search_tab===state.tab&&state.search_query){if(state.tab==='shorts')info.append(el('small',{class:'subtle'},'4분 미만 영상 검색 · 쇼츠 여부 미확정'));for(const id of Object.keys(state.search_rows||{}))info.append(trackRow(id));}}
         const ids=state.tab==='history'?state.history:state.tab==='saved'?state.saved:Object.keys(state.tracks||{}).filter(k=>state.tab==='music'?state.tracks[k].kind==='music':state.tab==='shorts'?state.tracks[k].kind==='shorts':true);
         for(const id of ids||[])info.append(trackRow(id));
         if(!ids?.length&&!albumTarget&&!expandedEditor)info.append(el('p',{class:'empty'},'영상 링크를 추가해 주세요. 공식 추천·검색 목록은 아직 연결되지 않았습니다.'));
@@ -170,10 +172,10 @@ function lower(){const screen=el('section',{class:'screen lower'});if(state.mode
 if(state.mode==='in-game'){screen.classList.add('ingame-controls');screen.append(header(),controls(),player(),playerStrip(),el('div',{class:'info'}),audio(),el('div',{class:'err'}));return screen;}
 screen.append(header(),controls(),nav(),el('div',{class:'info'}),playerStrip(),audio(),el('div',{class:'err'}));return screen;}
 function upperPanel(){const s=el('section',{class:'screen upper'});if(state.mode==='in-game')s.append(game());else s.append(player());return s;}
-function render(){if(!state)return;const layout=[panel,state.mode,state.game_panels,state.opened].join('/');if(lastLayout!==layout){lastLayout=layout;playerKey='';viewKey='';albumTarget='';showQueue=false;disposePlayer();root.replaceChildren();root.className=panel==='preview'?'preview':'single';if(panel==='preview'){if(state.preview){const bar=el('div',{class:'preview-tools'});for(const [label,mode,game_panels] of [['독립 앱','standalone','none'],['게임 중 · 단일 화면','in-game','single'],['듀얼 화면 게임','in-game','dual']])bar.append(button(label,'preview_mode',{mode,game_panels}));root.append(bar);}root.append(upperPanel(),lower());}else if(panel==='top'){if(state.mode==='standalone')root.append(upperPanel());}else if(panel==='lower')root.append(lower());}
+function render(){if(!state)return;const layout=[panel,state.mode,state.game_panels,state.opened].join('/');if(lastLayout!==layout){lastLayout=layout;playerKey='';viewKey='';albumTarget='';showQueue=false;showComments=false;disposePlayer();root.replaceChildren();root.className=panel==='preview'?'preview':'single';if(panel==='preview'){if(state.preview){const bar=el('div',{class:'preview-tools'});for(const [label,mode,game_panels] of [['독립 앱','standalone','none'],['게임 중 · 단일 화면','in-game','single'],['듀얼 화면 게임','in-game','dual']])bar.append(button(label,'preview_mode',{mode,game_panels}));root.append(bar);}root.append(upperPanel(),lower());}else if(panel==='top'){if(state.mode==='standalone')root.append(upperPanel());}else if(panel==='lower')root.append(lower());}
 for(const b of root.querySelectorAll('[data-audio]'))b.classList.toggle('active',b.dataset.audio===state.audio);for(const b of root.querySelectorAll('[data-tab]'))b.classList.toggle('active',b.dataset.tab===state.tab);for(const i of root.querySelectorAll('[data-volume]'))if(document.activeElement!==i)i.value=state[i.dataset.volume];const title=$('#tab-title');if(title)title.textContent=labels[state.tab];const error=$('.err');if(error)error.textContent=userError;
 const vp=$('[data-player]');const key=state.video_panel&&state.selected?`${state.video_panel}/${state.sequence}/${state.selected}`:'empty';if(vp&&playerKey!==key){playerKey=key;disposePlayer();vp.replaceChildren();if(key==='empty'){const empty=el('div',{class:'player-empty'});empty.append(el('div',{class:'brand'},'Tube AIO'),el('p',{},'재생할 영상을 선택하세요.'));vp.append(empty);}else{const frame=el('iframe',{title:'YouTube 공식 플레이어',allow:'autoplay; accelerometer; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',src:`https://www.youtube.com/embed/${encodeURIComponent(state.selected)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`});const wrap=el('div',{class:'player-frame'});wrap.append(frame);vp.append(wrap,el('div',{'data-player-status':'yes',class:'player-status',role:'status'}));attachOfficialPlayer(frame);}}
 // Only the video volume is sent to the visible iframe. The game gain is an
 // intent for the future native mixer, never a system-volume write here.
-volumeSync();transportSync();const lowerScreen=$('.lower');if(lowerScreen){lowerScreen.classList.toggle('focus-mode',!!state.focus);lowerScreen.classList.toggle('details-open',showQueue||!!albumTarget||expandedEditor);}refreshStrip();renderLibrary();}
+volumeSync();transportSync();const lowerScreen=$('.lower');if(lowerScreen){lowerScreen.classList.toggle('focus-mode',!!state.focus);lowerScreen.classList.toggle('details-open',showQueue||!!albumTarget||expandedEditor||showComments);}refreshStrip();renderLibrary();}
 refresh();setInterval(refresh,350);setInterval(collectPosition,1000);

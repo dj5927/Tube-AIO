@@ -51,7 +51,7 @@ def digest(p):
 
 def closure(target:Path,host:Path):
     root=target.resolve(strict=True)
-    entries={}; base={}; unresolved={}; queued=[(host,"app/bin/tube-rgds-wpe","exact linked app")]
+    entries={}; base={}; unresolved={}; bad_rpaths={}; queued=[(host,"app/bin/tube-rgds-wpe","exact linked app")]
     for name in ROOT_DIRS:
         d=root/name
         if not d.is_dir():raise ValueError("missing required runtime directory "+name)
@@ -69,7 +69,7 @@ def closure(target:Path,host:Path):
         if relative in entries:continue
         libs,paths=info(p)
         if any("/home/runner" in r or "/metadata/runtime/host" in r for r in paths):
-            raise ValueError("nonportable runtime RPATH "+relative)
+            bad_rpaths[relative]=paths
         entries[relative]={"source":str(p.relative_to(root)) if p.is_relative_to(root) else "exact linked app","role":role,"size":p.stat().st_size,"sha256":digest(p),"needed":libs,"runpath":paths}
         for lib in libs:
             if not re.fullmatch(r"[A-Za-z0-9_+.-]+",lib) or "/" in lib:raise ValueError("invalid SONAME")
@@ -88,6 +88,7 @@ def closure(target:Path,host:Path):
             "elf_count":len(entries),"elf_bytes":sum(e["size"] for e in entries.values()),
             "entries":entries,"device_system_abi":{k:sorted(v) for k,v in sorted(base.items())},
             "unresolved":{k:sorted(v) for k,v in sorted(unresolved.items())},
+            "nonportable_rpaths":bad_rpaths,
             "runtime_path":"/"+PREFIX,
             "distribution_ready":False}
 
@@ -95,4 +96,4 @@ if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--target",type=Path,required=True);p.add_argument("--host",type=Path,required=True)
     args=p.parse_args();report=closure(args.target,args.host.resolve(strict=True))
     print(json.dumps(report,indent=2,sort_keys=True))
-    if report["unresolved"]:raise SystemExit("unresolved target private dependencies")
+    if report["unresolved"] or report["nonportable_rpaths"]:raise SystemExit("target closure requires dependency/RPATH corrections; full JSON report retained")

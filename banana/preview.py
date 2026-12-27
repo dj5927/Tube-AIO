@@ -9,6 +9,7 @@ from threading import Lock
 from urllib.parse import urlsplit
 from session import Session
 from library_store import LibraryStore
+from metadata_api import MetadataAPI
 from host_control import HostControl
 
 WEB = Path(__file__).resolve().parent / 'web'
@@ -20,6 +21,9 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
     session = Session(); session.configure(mode, game_panels)
     store = LibraryStore(library_file) if library_file else None
     if store:store.load(session)
+    key=os.environ.get('TUBE_YOUTUBE_DATA_API_KEY')
+    metadata=MetadataAPI(key) if key and not preview else None
+    requests={'search':0}
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, data, typ='application/json; charset=utf-8'):
@@ -27,7 +31,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
             self.send_response(status); self.send_header('Content-Type', typ)
             self.send_header('Content-Length', str(len(data))); self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self'; img-src 'self' data:; frame-src https://www.youtube.com; connect-src 'self'; base-uri 'none'; form-action 'self'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self'; img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube.com; connect-src 'self'; base-uri 'none'; form-action 'self'")
             self.end_headers(); self.wfile.write(data)
         def do_GET(self):
             if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
@@ -35,7 +39,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
             path = urlsplit(self.path).path
             if path == '/api/state':
                 with lock: state = session.snapshot()
-                self.reply(200, {**state, 'preview': preview,'library_persistent':store is not None}); return
+                self.reply(200, {**state, 'preview': preview,'library_persistent':store is not None,'metadata_available':metadata is not None}); return
             files = {'/': ('index.html','text/html; charset=utf-8'), '/app.js': ('app.js','application/javascript; charset=utf-8'), '/style.css': ('style.css','text/css; charset=utf-8')}
             if path not in files: self.reply(404, {'error':'not found'}); return
             name, typ = files[path]; self.reply(200, (WEB/name).read_bytes(), typ)
@@ -49,6 +53,25 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 n = int(self.headers.get('Content-Length','0'))
                 if not 0 < n <= 4096: raise ValueError('invalid request size')
                 request = json.loads(self.rfile.read(n)); name = request['action']; value = request.get('value')
+                if name in ('search','comments'):
+                    if not metadata:raise ValueError('공식 YouTube Data API 키가 연결되지 않았습니다.')
+                    if name=='search':
+                        if not isinstance(value,dict):raise ValueError('invalid search')
+                        with lock:
+                            tab=session.tab;requests['search']+=1;ticket=requests['search']
+                        rows=metadata.search(value.get('query'),tab)
+                        with lock:
+                            if requests['search']==ticket and session.tab==tab:
+                                session.search_rows=rows;session.search_query=value['query'];session.search_tab=tab;session.revision+=1
+                            result=session.snapshot()
+                    else:
+                        with lock:key,sequence=session.selected,session.sequence
+                        rows=metadata.comments(key)
+                        with lock:
+                            if session.sequence==sequence and session.selected==key:
+                                session.comment_rows=rows;session.comment_sequence=sequence;session.revision+=1
+                            result=session.snapshot()
+                    self.reply(200,{**result,'preview':preview,'library_persistent':store is not None,'metadata_available':True});return
                 with lock:
                     if name == 'preview_mode':
                         if not preview: raise ValueError('host owns display policy')
@@ -57,7 +80,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                     else: session.action(name, value)
                     if store and (name in ('load','album_add','album_remove','album_play','queue_select','skip','save','like','lyrics') or name=='player_event' and isinstance(value,dict) and value.get('event') in ('state','error')):store.save(session)
                     result = session.snapshot()
-                self.reply(200, {**result,'preview':preview,'library_persistent':store is not None})
+                self.reply(200, {**result,'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None})
             except OSError:
                 self.reply(503, {'error':'로컬 보관함 저장 실패'})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:

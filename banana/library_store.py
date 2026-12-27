@@ -4,6 +4,7 @@ import json
 import os
 import stat
 import tempfile
+import time
 from pathlib import Path
 from session import Session, ID, KINDS, MAX_TRACKS, MAX_ALBUMS, MAX_SONGS, bounded_text
 
@@ -35,7 +36,10 @@ class LibraryStore:
         for key,row in tracks.items():
             if not isinstance(key,str) or not ID.fullmatch(key) or not isinstance(row,dict) or row.get("id")!=key or row.get("kind") not in KINDS:
                 raise ValueError("invalid catalog item")
-            s._track({"url":key,"title":row.get("title"),"kind":row["kind"],"views":row.get("views")})
+            api_at=row.get("api_at")
+            expired=api_at is not None and (type(api_at) is not int or not 0<=time.time()-api_at<=30*86400)
+            s._track({"url":key,"title":key if expired else row.get("title"),"kind":row["kind"],"views":None if expired else row.get("views")})
+            if api_at is not None and not expired:s.tracks[key]["api_at"]=api_at
         def entries(arr,limit,kind=None):
             if not isinstance(arr,list) or len(arr)>limit or any(not isinstance(x,str) or x not in s.tracks or kind and s.tracks[x]["kind"]!=kind for x in arr):
                 raise ValueError("invalid library entries")

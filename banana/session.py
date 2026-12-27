@@ -56,6 +56,11 @@ class Session:
     game_volume: int = 100
     video_volume: int = 100
     tab: str = "home"
+    search_rows: dict = field(default_factory=dict)
+    search_query: str = ""
+    search_tab: str = ""
+    comment_rows: list = field(default_factory=list)
+    comment_sequence: int = -1
     tracks: dict = field(default_factory=dict)
     albums: dict = field(default_factory=dict)
     history: list = field(default_factory=list)
@@ -129,6 +134,10 @@ class Session:
         if kind not in KINDS:
             raise ValueError("invalid media kind")
         prior=self.tracks.get(key)
+        found=self.search_rows.get(key)
+        if found:
+            value={**value,**found}
+            kind=found["kind"]
         if prior and any(key in members for members in self.albums.values()):kind="music"
         title=value.get("title")
         if title:
@@ -142,6 +151,8 @@ class Session:
         if views is not None and (type(views) is not int or views<0 or views>10**12):
             raise ValueError("invalid view count")
         self.tracks[key]={"id":key,"title":title,"kind":kind,"views":views}
+        if found:self.tracks[key]["api_at"]=found["api_at"]
+        elif prior and "api_at" in prior:self.tracks[key]["api_at"]=prior["api_at"]
         return key
 
     def _activate(self, index, autoplay=False):
@@ -151,6 +162,7 @@ class Session:
         self.queue_index=index
         self.selected=self.queue[index]
         self.sequence+=1
+        self.comment_rows=[];self.comment_sequence=-1
         self.position=self.duration=0
         self.playing=False
         self.player_status="연결 중"
@@ -162,6 +174,7 @@ class Session:
     def _stop(self):
         self.selected=""
         self.queue=[]
+        self.comment_rows=[];self.comment_sequence=-1
         self.queue_order=[]
         self.queue_index=-1
         self.queue_album=""
@@ -254,6 +267,7 @@ class Session:
             if not isinstance(value,dict):raise ValueError("invalid album")
             album=bounded_text(value.get("name"),48)
             key=video_id(str(value.get("id") or self.selected))
+            if key not in self.tracks and key in self.search_rows:self._track({"url":key})
             if key not in self.tracks or self.tracks[key]["kind"]!="music":raise ValueError("뮤직 곡만 추가할 수 있습니다.")
             if album not in self.albums:
                 if len(self.albums)>=MAX_ALBUMS:raise ValueError("앨범 한도 초과")
