@@ -27,6 +27,22 @@ for k in BR2_PACKAGE_BUBBLEWRAP BR2_PACKAGE_XDG_DBUS_PROXY BR2_PACKAGE_UTIL_LINU
 grep -qx '# BR2_PACKAGE_LVM2_STANDARD_INSTALL is not set' "$out/.config"
 cp "$out/.config" evidence/helper-build-config.txt
 make -s "${args[@]}" show-info > evidence/helper-dependency-metadata.json
+# The pinned zlib 1.3.2 xz was retired from zlib.net (observed HTTP 404).
+# The maintainer's v1.3.2 release publishes the identical SHA256; never change
+# dependency versions or disable Buildroot's force-hash verification.
+# Approved upstream release asset mirrors for the identical pinned archives.
+# A cache hit is still checked against the Buildroot source hash before use.
+seed_archive(){
+    local file="$1" hash="$2" url="$3" dest="$dl/$1"
+    mkdir -p "$(dirname "$dest")"
+    if [[ -f "$dest" ]] && printf '%s  %s\n' "$hash" "$dest" | sha256sum -c -; then return; fi
+    curl --fail --location --retry 2 --connect-timeout 15 --max-time 180 "$url" -o "$dest.part"
+    printf '%s  %s\n' "$hash" "$dest.part" | sha256sum -c -
+    mv "$dest.part" "$dest"
+}
+seed_archive libzlib/zlib-1.3.2.tar.xz \
+  d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3 \
+  https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz
 roots=(bubblewrap xdg-dbus-proxy util-linux lvm2)
 for package in "${roots[@]}"; do
     make "${args[@]}" "$package-all-source"
