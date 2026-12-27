@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json, os, stat
 from pathlib import Path
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from session import Session
 from library_store import LibraryStore
 from metadata_api import MetadataAPI
@@ -26,6 +26,9 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
     requests={'search':0}
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
+        def known(self,name):
+            raw=parse_qs(urlsplit(self.path).query).get(name,[""])[0]
+            return int(raw) if len(raw)<20 and raw.isdecimal() else None
         def reply(self, status, data, typ='application/json; charset=utf-8'):
             if isinstance(data, dict): data = json.dumps(data, ensure_ascii=False).encode()
             self.send_response(status); self.send_header('Content-Type', typ)
@@ -38,7 +41,9 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 self.reply(403, {'error':'local host required'}); return
             path = urlsplit(self.path).path
             if path == '/api/state':
-                with lock: state = session.snapshot()
+                with lock:
+                    state=None if self.known('since')==session.revision else session.snapshot(self.known('lib'))
+                if state is None:self.reply(204,b'');return
                 self.reply(200, {**state, 'preview': preview,'library_persistent':store is not None,'metadata_available':metadata is not None}); return
             files = {'/': ('index.html','text/html; charset=utf-8'), '/app.js': ('app.js','application/javascript; charset=utf-8'), '/style.css': ('style.css','text/css; charset=utf-8')}
             if path not in files: self.reply(404, {'error':'not found'}); return
@@ -62,15 +67,15 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                         rows=metadata.search(value.get('query'),tab)
                         with lock:
                             if requests['search']==ticket and session.tab==tab:
-                                session.search_rows=rows;session.search_query=value['query'];session.search_tab=tab;session.revision+=1
-                            result=session.snapshot()
+                                session.search_rows=rows;session.search_query=value['query'];session.search_tab=tab;session.revision+=1;session.library_revision+=1
+                            result=session.snapshot(self.known('lib'))
                     else:
                         with lock:key,sequence=session.selected,session.sequence
                         rows=metadata.comments(key)
                         with lock:
                             if session.sequence==sequence and session.selected==key:
-                                session.comment_rows=rows;session.comment_sequence=sequence;session.revision+=1
-                            result=session.snapshot()
+                                session.comment_rows=rows;session.comment_sequence=sequence;session.revision+=1;session.library_revision+=1
+                            result=session.snapshot(self.known('lib'))
                     self.reply(200,{**result,'preview':preview,'library_persistent':store is not None,'metadata_available':True});return
                 with lock:
                     if name == 'preview_mode':
@@ -79,7 +84,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                     elif name == 'open' and owner_managed: raise ValueError('native owner owns display launch')
                     else: session.action(name, value)
                     if store and (name in ('load','album_add','album_remove','album_play','queue_select','skip','save','like','lyrics') or name=='player_event' and isinstance(value,dict) and value.get('event') in ('state','error')):store.save(session)
-                    result = session.snapshot()
+                    result = session.snapshot(self.known('lib'))
                 self.reply(200, {**result,'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None})
             except OSError:
                 self.reply(503, {'error':'로컬 보관함 저장 실패'})

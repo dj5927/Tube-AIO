@@ -93,7 +93,7 @@ def closure(target:Path,host:Path):
             "distribution_ready":False}
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--target",type=Path,required=True);p.add_argument("--host",type=Path,required=True)
+    p=argparse.ArgumentParser();p.add_argument("--target",type=Path,required=True);p.add_argument("--host",type=Path,required=True);p.add_argument("--for-private-stage",action="store_true")
     args=p.parse_args();report=closure(args.target,args.host.resolve(strict=True))
     print(json.dumps(report,indent=2,sort_keys=True))
-    if report["unresolved"] or report["nonportable_rpaths"]:raise SystemExit("target closure requires dependency/RPATH corrections; full JSON report retained")
+    if report["unresolved"] or report["nonportable_rpaths"] and not args.for_private_stage:raise SystemExit("target closure requires dependency/RPATH corrections; full JSON report retained")

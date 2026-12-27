@@ -17,6 +17,7 @@ class TestHTTP(unittest.TestCase):
                     except OSError:time.sleep(.04)
                 else:self.fail('host did not start')
                 self.assertFalse(s['opened']);self.assertIsNone(s['video_panel'])
+                with urlopen(base+'/api/state?since='+str(s['revision'])+'&lib='+str(s['library_revision']),timeout=2) as unchanged:self.assertEqual(unchanged.status,204)
                 def post(action,value=None,origin=base):
                     req=Request(base+'/api/action',data=json.dumps({'action':action,'value':value}).encode(),headers={'Origin':origin,'Content-Type':'application/json'},method='POST')
                     with urlopen(req,timeout=2) as r:return json.load(r)

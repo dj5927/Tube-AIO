@@ -1,6 +1,7 @@
 """RG DS session model: one visible official player and a local user library."""
 from __future__ import annotations
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, field
+from copy import deepcopy
 from urllib.parse import urlparse, parse_qs
 import random
 import re
@@ -52,6 +53,7 @@ class Session:
     selected: str = ""
     sequence: int = 0
     revision: int = 0
+    library_revision: int = 0
     audio: str = "video"
     game_volume: int = 100
     video_volume: int = 100
@@ -90,7 +92,7 @@ class Session:
         if changed:
             self.opened = mode == "standalone"
             self._stop()
-            self.revision += 1
+            self.revision += 1;self.library_revision+=1
             self.audio = "both" if mode == "in-game" else "video"
         if game_panels == "dual":
             self.opened = False
@@ -235,6 +237,7 @@ class Session:
         return True
 
     def action(self, name: str, value=None) -> None:
+        old_sequence=self.sequence
         if name == "open":
             if not self.available:
                 raise ValueError("듀얼 화면 게임에서는 하단 영상 실행이 제한됩니다.")
@@ -340,10 +343,15 @@ class Session:
             if not self._event(value):return
         else:raise ValueError("unknown action")
         self.revision += 1
+        if self.sequence!=old_sequence or name in ('album_add','album_remove','save','like','lyrics'):self.library_revision+=1
 
     def library(self):
         return {k:getattr(self,k) for k in ("tracks","albums","history","saved","liked","lyrics")}
 
-    def snapshot(self) -> dict:
-        return {**asdict(self), "available": self.available, "video_panel": self.video_panel,
-                "input": self.input_policy, "gains": self.gains, "hardware_verified": False}
+    def snapshot(self, known_library=None) -> dict:
+        # Frequently polled playback and audio changes never copy the user's
+        # potentially large local catalog again when its revision is unchanged.
+        heavy={"tracks","albums","history","saved","liked","lyrics","search_rows","search_query","search_tab","comment_rows","comment_sequence"}
+        data={k:deepcopy(v) for k,v in vars(self).items() if known_library!=self.library_revision or k not in heavy}
+        return {**data, "available":self.available,"video_panel":self.video_panel,
+                "input":self.input_policy,"gains":self.gains,"hardware_verified":False}

@@ -58,5 +58,7 @@ readelf -h -d --version-info "$work/tube-rgds-wpe-target" > "$work/evidence/rgds
 readelf -h "$work/tube-rgds-wpe-target" | grep AArch64
 sha256sum "$work/tube-rgds-wpe-target" > "$work/evidence/rgds-host.sha256"
 echo 'PASS RGDS relocated WPE target-only app link; no target execution, installation, firmware or distribution proof.'
-python3 "$repo/banana/rgds/qualify_runtime_closure.py" --target "$out/target" --host "$work/tube-rgds-wpe-target" > "$work/evidence/runtime-elf-closure.json"
-echo 'PASS exact target ELF dependency inventory (device ABI, sandbox, legal and runtime checks still required).'
+python3 "$repo/banana/rgds/qualify_runtime_closure.py" --target "$out/target" --host "$work/tube-rgds-wpe-target" --for-private-stage > "$work/evidence/runtime-elf-closure.json"
+test -x "$out/host/bin/aarch64-linux-strip"
+python3 "$repo/banana/rgds/stage_runtime.py" --target "$out/target" --host "$work/tube-rgds-wpe-target" --report "$work/evidence/runtime-elf-closure.json" --out "$work/private-runtime-stage" --strip "$out/host/bin/aarch64-linux-strip" --patchelf "$(command -v patchelf)" > "$work/evidence/private-runtime-stage.json"
+echo 'PASS private target-stage dependency/RPATH/ABI checks; firmware sandbox, legal and device execution still required.'

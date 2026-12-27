@@ -46,8 +46,8 @@ const labels={home:'홈',shorts:'쇼츠',music:'뮤직',albums:'마이앨범',sa
 const audioLabels={game:'게임만',video:'유튜브만',both:'둘 다'};
 function el(t,attr={},text=''){const e=document.createElement(t);for(const [k,v] of Object.entries(attr)) {if(k==='class')e.className=v;else e.setAttribute(k,v);}if(text)e.textContent=text;return e;}
 function button(text,action,value,cls=''){const b=el('button',{class:cls,type:'button'},text);b.addEventListener('click',()=>send(action,value));return b;}
-async function send(action,value){try{const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});const s=await r.json();if(!r.ok)throw Error(s.error||'요청 실패');userError='';if(!state||s.revision>=state.revision)state=s;render();return true;}catch(e){userError=e.message;const err=$('.err');if(err)err.textContent=userError;return false;}}
-async function refresh(){try{const r=await fetch('/api/state',{cache:'no-store'});if(r.ok){const s=await r.json();if(!state||s.revision>=state.revision){state=s;render();}}}catch{}}
+async function send(action,value){try{const r=await fetch('/api/action?lib='+String(state?.library_revision??-1),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});const s=await r.json();if(!r.ok)throw Error(s.error||'요청 실패');userError='';if(!state||s.revision>=state.revision)state={...state,...s};render();return true;}catch(e){userError=e.message;const err=$('.err');if(err)err.textContent=userError;return false;}}
+async function refresh(){try{const r=await fetch('/api/state?since='+String(state?.revision??-1)+'&lib='+String(state?.library_revision??-1),{cache:'no-store'});if(r.status===204)return;if(r.ok){const s=await r.json();if(!state||s.revision>=state.revision){state={...state,...s};render();}}}catch{}}
 function game(){return el('div',{class:'game'},'상단 · 게임 화면 (미리보기)');}
 function player(){return el('div',{class:'player','data-player':'yes'});}
 function header(){const h=el('div',{class:'header'});const brand=el('div',{class:'brand'},'Tube ');brand.append(el('b',{},'AIO'));h.append(brand,el('span',{class:'tag'},state.mode==='in-game'?'게임 중 · 하단 전용':'독립 앱 · 듀얼 화면'));if(state.mode==='in-game')h.append(button('닫기','close'));return h;}
@@ -147,7 +147,7 @@ function refreshStrip(){
 }
 function renderLibrary(){
     const info=$('.info');if(!info||!state)return;
-    const key=JSON.stringify([state.tab,state.selected,state.tracks,state.albums,state.history,state.saved,state.queue,state.queue_index,state.queue_album,state.search_rows,state.search_query,state.search_tab,state.comment_rows,showComments,albumTab,albumTarget,showQueue,expandedEditor]);
+    const key=JSON.stringify([state.tab,state.selected,state.library_revision,state.queue,state.queue_index,state.queue_album,showComments,albumTab,albumTarget,showQueue,expandedEditor]);
     if(viewKey===key)return;viewKey=key;info.replaceChildren();
     if(albumTarget){info.append(albumComposer());}
     if(showComments){const comments=el('div',{class:'local-comments'});comments.append(el('strong',{},'댓글'),icon('×','댓글 닫기',()=>{showComments=false;viewKey='';render();}));for(const row of state.comment_rows||[]){comments.append(el('b',{},row.author),el('p',{},row.text));}info.append(comments);}

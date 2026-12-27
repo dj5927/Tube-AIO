@@ -2,6 +2,7 @@ import tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 from qualify_runtime_closure import closure, ROOT_DIRS, HELPERS, resolved
+from stage_runtime import destination, clean_rpath
 
 class ClosureTests(unittest.TestCase):
     def test_graph_and_system_abi(self):
@@ -21,6 +22,13 @@ class ClosureTests(unittest.TestCase):
             self.assertIn("libc.so.6",report["device_system_abi"])
             self.assertIn("libmissing.so.1",report["unresolved"])
             self.assertFalse(report["distribution_ready"])
+    def test_stage_paths(self):
+        target=Path("/work/metadata/runtime/target")
+        self.assertEqual(destination("usr/lib/gstreamer-1.0/libgstqa.so"),Path("runtime/lib/gstreamer-1.0/libgstqa.so"))
+        self.assertEqual(destination("lib/libmount.so.1"),Path("runtime/lib/libmount.so.1"))
+        self.assertEqual(clean_rpath(["/work/metadata/runtime/host/aarch64-buildroot-linux-gnu/sysroot/usr/lib:/work/metadata/runtime/build/lib/.libs:$ORIGIN"],target),["$ORIGIN"])
+        with self.assertRaises(ValueError):clean_rpath(["/unknown/lib"],target)
+        with self.assertRaises(ValueError):destination("etc/passwd")
     def test_symlink_bounds(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/"lib").mkdir();(root/"lib/real").write_bytes(b"data")

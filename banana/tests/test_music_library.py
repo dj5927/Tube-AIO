@@ -53,6 +53,14 @@ class MusicLibraryTests(unittest.TestCase):
             new=Session();LibraryStore(p).load(new)
             self.assertEqual(new.library(),s.library());self.assertFalse(new.selected)
             self.assertEqual(new.sequence,0)
+    def test_poll_delta(self):
+        s=Session();add(s,A);old=s.library_revision
+        s.action("player_event",{"sequence":s.sequence,"event":"position","position":5,"duration":125})
+        delta=s.snapshot(old)
+        self.assertEqual(delta["library_revision"],old);self.assertNotIn("tracks",delta)
+        self.assertEqual(delta["position"],5)
+        s.action("like",A)
+        self.assertIn("tracks",s.snapshot(old));self.assertGreater(s.library_revision,old)
     def test_focus_and_ownership(self):
         s=Session();s.configure("in-game","single");s.action("open");add(s,A)
         s.action("focus",True);self.assertEqual(s.video_panel,"lower")
