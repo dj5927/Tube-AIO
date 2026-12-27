@@ -215,7 +215,19 @@ int runLowerWorker(const char* raw){
     char* end=nullptr;errno=0;std::uint64_t gen=std::strtoull(raw,&end,10);
     if(errno||!gen||!end||*end)return 2;
     // No inherited game/control descriptors beyond the two explicit IPC fds.
+    // Some Buildroot kernel-header editions omit SYS_close_range even
+    // though the staged glibc exports close_range. Keep the strict fd boundary.
+#if defined(SYS_close_range)
     if(syscall(SYS_close_range,5U,UINT_MAX,0U)<0)return 2;
+#elif defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2,34)
+    if(::close_range(5U,UINT_MAX,0)<0)return 2;
+#else
+    return 2;
+#endif
+#else
+    return 2;
+#endif
     if(!markCloexec(lowerFrameFd)||!markCloexec(lowerTouchFd)||!validPeer(lowerTouchFd))return 2;
     auto* box=mapExisting(lowerFrameFd);if(!box)return 2;
     ::close(lowerFrameFd);
