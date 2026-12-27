@@ -9,7 +9,14 @@ private="$work/private-runtime-stage/runtime"
 [[ -d "$private/lib/gio/modules" || -d "$private/lib" ]]
 source="$work/tls-source"; mkdir -m 700 "$source"
 archive="$source/glib-networking-2.76.0.tar.xz"
-curl --fail --location --retry 2 --connect-timeout 15 --max-time 120   https://download.gnome.org/sources/glib-networking/2.76/glib-networking-2.76.0.tar.xz -o "$archive"
+# Local builds prefetch the exact archive, then compile in an offline namespace.
+if [[ -n ${TUBE_TLS_ARCHIVE:-} ]]; then
+    [[ -f "$TUBE_TLS_ARCHIVE" && ! -L "$TUBE_TLS_ARCHIVE" ]]
+    cp -- "$TUBE_TLS_ARCHIVE" "$archive"
+else
+    curl --fail --location --retry 2 --connect-timeout 15 --max-time 120 \
+        https://download.gnome.org/sources/glib-networking/2.76/glib-networking-2.76.0.tar.xz -o "$archive"
+fi
 printf '%s  %s\n' 149a05a179e629a538be25662aa324b499d7c4549c5151db5373e780a1bf1b9a "$archive" | sha256sum -c -
 tar -xf "$archive" --no-same-owner -C "$source"
 tree="$source/glib-networking-2.76.0"
