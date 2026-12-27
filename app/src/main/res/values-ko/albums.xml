@@ -20,4 +20,19 @@
     <string name="album_queue">앨범 재생목록</string>
     <string name="album_count">%1$d곡</string>
     <string name="album_bad_name">앨범 이름이 비었거나 이미 있어요</string>
+    <string name="album_song">노래</string>
+    <string name="album_video">동영상</string>
+    <string name="album_lyrics">가사</string>
+    <string name="album_shuffle_on">랜덤 재생 켜짐</string>
+    <string name="album_shuffle_off">랜덤 재생 꺼짐</string>
+    <string name="album_repeat_off">반복 끄기</string>
+    <string name="album_repeat_all">앨범 전체 반복</string>
+    <string name="album_repeat_one">한 곡 반복</string>
+    <string name="album_refused_saved">영상 서비스가 재생을 거부했어요. 듣던 위치는 저장했어요.</string>
+    <string name="album_expired_saved">재생 주소 갱신이 끝났어요. 듣던 위치는 저장했어요.</string>
+    <string name="album_refused_advancing">재생이 거부되어 앨범의 다음 곡으로 넘어가는 중이에요.</string>
+    <string name="album_lyrics_loading">제공된 자막 확인 중…</string>
+    <string name="album_lyrics_missing">제공된 가사나 자막이 없어요. 직접 가사를 입력할 수 있어요.</string>
+    <string name="album_lyrics_add">내 가사 입력·편집</string>
+    <string name="album_lyrics_caption">영상에서 제공한 자막입니다 (가사가 아닐 수 있어요)</string>
 </resources>

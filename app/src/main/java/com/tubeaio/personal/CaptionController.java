@@ -204,7 +204,7 @@ final class CaptionController {
    }
   });
  }
- private static String fetch(SubtitlesStream track)throws Exception{
+ static String fetch(SubtitlesStream track)throws Exception{
   if(!track.isUrl())return track.getContent();
   URL url=new URL(track.getContent());
   for(int redirects=0;redirects<=3;redirects++){

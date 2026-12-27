@@ -1,0 +1,29 @@
+Tube AIO 1.0.22 / code 78
+APK bytes 78867927
+SHA-256 f3918b3dcb991e25e64afd026f7d61b87381e67f953b71c8a0bbad4b73594d1a
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+My Albums: fixed square control targets and aspect-ratio-preserving icons, pressed
+ripple and persistent selected states. Shuffle and repeat off/all/one. One
+queue entry, no duplicate add/share actions. Song/Video selector retains the
+same player layout and position; actual video is rendered inside a 16:9 region.
+Scrollable slide-up queue with art, title, duration, current marker and drag-down
+dismissal. Lyrics renders available provided caption text (not guaranteed to be
+lyrics), with local user-entered lyrics fallback.
+
+On playback service refusal, save the interrupted position, stop requesting the
+refused song, and advance only to the next distinct album item if one exists.
+No external player or site is launched. No automatic wrap after refusal; refused
+items are excluded from subsequent automatic album transitions. Existing bounded
+transport retry and demonstrated expired-address renewal policy unchanged.
+Next-item resolution failure stops rather than retrying the refused item.
+
+Verification: Gradle 9.9.2 offline assembleDebug, assembleDebugAndroidTest and
+lintDebug; 1950 album-transition model checks plus repeat/refusal boundary
+checks; access refusal/expiry/retry separation regression. Android 16 offline
+actual UI for square controls, repeat modes, shuffle, rendered queue sheet,
+real drag input, local lyric and provided TTML caption text, actual first
+frame of the generated silent test video in 16:9 slot, return to cover;
+previous Shorts counts and fullscreen comments. APK v1/v2/v3 signer verified.
+No real YouTube streaming, physical phone or real server-refusal-to-next
+transition verified. Screenshots use synthetic track data and original test art.

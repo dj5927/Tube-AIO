@@ -20,4 +20,19 @@
     <string name="album_queue">Album queue</string>
     <string name="album_count">Track count: %1$d</string>
     <string name="album_bad_name">Album name already exists or is empty</string>
+    <string name="album_song">Song</string>
+    <string name="album_video">Video</string>
+    <string name="album_lyrics">Lyrics</string>
+    <string name="album_shuffle_on">Shuffle on</string>
+    <string name="album_shuffle_off">Shuffle off</string>
+    <string name="album_repeat_off">Repeat off</string>
+    <string name="album_repeat_all">Repeat album</string>
+    <string name="album_repeat_one">Repeat song</string>
+    <string name="album_refused_saved">Playback service denied access. Your position is saved.</string>
+    <string name="album_expired_saved">Stream renewal expired. Your position is saved.</string>
+    <string name="album_refused_advancing">Skipping the refused song and loading the next album track.</string>
+    <string name="album_lyrics_loading">Checking available captions…</string>
+    <string name="album_lyrics_missing">No lyrics or captions were provided. You can enter your own lyrics.</string>
+    <string name="album_lyrics_add">Enter or edit my lyrics</string>
+    <string name="album_lyrics_caption">Captions provided by this video (may not be lyrics)</string>
 </resources>

@@ -591,17 +591,7 @@ public class MainActivity extends Activity {
   updateMini();
  }
  private void openMiniQueue(){
-  if(albumPlaybackId!=null&&musicContext&&longIndex>=0&&longIndex<longQueue.size()){
-   var album=MusicAlbums.find(this,albumPlaybackId);List<LongEntry> queue=new ArrayList<>(longQueue);String[] names=new String[queue.size()];
-   for(int i=0;i<names.length;i++){
-    String url=queue.get(i).url();names[i]=url;
-    if(album!=null)for(var t:album.tracks())if(sameVideo(t.url(),url)){names[i]=t.title();break;}
-   }
-   PanelUi.menu(this,UiText.t(R.string.album_queue),names,longIndex,i->{
-    if(i==longIndex){openMini();return;}
-    longIndex=i;open(queue.get(i).url(),true,null,-1,false,Boolean.FALSE,true);
-   },this::restorePlaybackBars);return;
-  }
+  if(albumPlaybackId!=null&&musicContext&&longIndex>=0&&longIndex<longQueue.size()){if(!watching)openMini();openAlbumQueue();return;}
   if(PlaybackService.player==null)return;
   List<String> labels=new ArrayList<>();
   List<InfoItem> picks=new ArrayList<>();
@@ -647,7 +637,7 @@ public class MainActivity extends Activity {
   watching=yes;
   if(!relatedAllowed())resetRelatedPanel();
   if(!yes||isInPictureInPictureMode())cancelSpeedHold();
-  if(!yes){hideMediaSkipHint();resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
+  if(!yes){closeAlbumSheet(false);hideMediaSkipHint();resetLongMotion();closeComments(false);if(shortPan!=null)shortPan.reset();}
   if(!yes&&full)setFull(false);
   boolean pip=isInPictureInPictureMode();boolean chrome=!pip&&!full&&!albumPlayerMode();
   updateOrientation(yes&&full&&!shortPlayback&&!pip&&!albumPlayerMode());
@@ -1297,19 +1287,44 @@ public class MainActivity extends Activity {
  private boolean albumsPage;
  private String albumShownId;
  private LinearLayout albumArtwork,albumPlayerBody,albumWords;
- private ImageView albumCover;private FrameLayout albumArtSpace;
- private ImageButton albumPlay,albumPrevious,albumNext,albumShuffle,albumVideo;
+ private ImageView albumCover;private FrameLayout albumArtSpace,albumVideoSpace;
+ private ImageButton albumPlay,albumPrevious,albumNext,albumShuffle,albumRepeat;
+ private TextView albumAudioTab,albumVideoTab,albumQueueTab,albumLyricsTab;
+ private FrameLayout albumSheet;private LinearLayout albumSheetPanel;private ScrollView albumSheetScroll;
+ private boolean albumSheetClosing;private CaptionTimeline albumLyricsTimeline;private TextView albumLyricNow;
+ private int albumRepeatMode=AlbumQueuePolicy.OFF;private boolean albumAudioPreferred=true;
  private SeekBar albumSeek;
  private TextView albumNowTitle,albumNowArtist,albumNowName,albumElapsed,albumDuration,albumStatus;
  private String albumArtworkKey;
  private MusicAlbums.Album albumCached;
  private boolean albumShuffleOn,albumSeeking;
  private boolean isMusicAlbumContext(){return (tab==MUSIC||albumPlaybackId!=null)&&musicContext&&watching&&!shortPlayback;}
- private boolean albumPlayerMode(){return watching&&musicContext&&playingMusic&&albumPlaybackId!=null&&!shortPlayback&&!isInPictureInPictureMode();}
+ private boolean albumPlayerMode(){return watching&&musicContext&&albumPlaybackId!=null&&!shortPlayback&&!isInPictureInPictureMode();}
  private ImageButton albumControl(int icon,String name,Runnable task){
-  ImageButton b=topIcon(icon,name,task);
-  b.setPadding(dp(13),dp(13),dp(13),dp(13));
+  ImageButton b=new ImageButton(this);
+  b.setContentDescription(name);b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  b.setPadding(dp(10),dp(10),dp(10),dp(10));b.setStateListAnimator(null);
+  b.setOnClickListener(v->task.run());
+  paintAlbumButton(b,icon,name,false,true,false);
   return b;
+ }
+ private void paintAlbumButton(ImageButton b,int icon,String description,boolean active,boolean enabled,boolean primary){
+  String key=icon+":"+active+":"+enabled+":"+primary;
+  if(key.equals(b.getTag()))return;
+  b.setTag(key);b.setContentDescription(description);b.setEnabled(enabled);b.setSelected(active);
+  int tone=!enabled?0xff6b7887:primary?0xff14212c:active?0xff8ceacb:0xffeef4fa;
+  int fill=primary?(enabled?0xffe7eef4:0xff394652):active?0xff2c5956:Color.TRANSPARENT;
+  b.setImageDrawable(new NavIcon(icon,tone));
+  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x5022374b:0x66ffffff),shape(fill,40),shape(Color.WHITE,40)));
+ }
+ private TextView albumTab(String name,Runnable action){
+  TextView v=label(name,13,ink);v.setGravity(Gravity.CENTER);v.setTypeface(null,Typeface.BOLD);v.setSingleLine(true);
+  v.setPadding(dp(9),0,dp(9),0);v.setOnClickListener(w->action.run());setIconRipple(v,0xff263745,18);return v;
+ }
+ private void paintAlbumTab(TextView v,boolean active,boolean enabled){
+  String key=active+":"+enabled;if(key.equals(v.getTag()))return;
+  v.setTag(key);v.setSelected(active);v.setEnabled(enabled);v.setTextColor(!enabled?0xff82909e:active?Color.WHITE:0xffc9d5e1);
+  v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x66ffffff),shape(active?0xff4c6d89:0xff202e3b,18),shape(Color.WHITE,18)));
  }
  private void buildAlbumArtwork(){
   albumArtwork=column();albumArtwork.setPadding(dp(20),dp(8),dp(20),dp(14));
@@ -1320,10 +1335,15 @@ public class MainActivity extends Activity {
   top.addView(albumControl(NavIcon.BACK,UiText.t(R.string.ui_back),()->displayWatch(false)),new LinearLayout.LayoutParams(dp(48),dp(48)));
   albumNowName=label("",13,0xffd0dce9);albumNowName.setGravity(Gravity.CENTER);albumNowName.setMaxLines(2);albumNowName.setEllipsize(TextUtils.TruncateAt.END);
   top.addView(albumNowName,new LinearLayout.LayoutParams(0,-1,1));
-  top.addView(albumControl(NavIcon.QUEUE,UiText.t(R.string.album_queue),this::openMiniQueue),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  top.addView(new View(this),new LinearLayout.LayoutParams(dp(48),dp(48)));
+  LinearLayout mode=row();mode.setGravity(Gravity.CENTER);mode.setPadding(0,0,0,dp(8));albumArtwork.addView(mode,new LinearLayout.LayoutParams(-1,dp(46)));
+  albumAudioTab=albumTab(UiText.t(R.string.album_song),()->chooseAlbumMedia(true));
+  albumVideoTab=albumTab(UiText.t(R.string.album_video),()->chooseAlbumMedia(false));
+  LinearLayout.LayoutParams modeA=new LinearLayout.LayoutParams(dp(91),dp(36));modeA.rightMargin=dp(4);mode.addView(albumAudioTab,modeA);
+  mode.addView(albumVideoTab,new LinearLayout.LayoutParams(dp(91),dp(36)));
   albumPlayerBody=column();albumPlayerBody.setGravity(Gravity.CENTER);
   albumArtwork.addView(albumPlayerBody,new LinearLayout.LayoutParams(-1,0,1));
-  albumArtSpace=new FrameLayout(this);albumPlayerBody.addView(albumArtSpace);
+  albumArtSpace=new FrameLayout(this);albumArtSpace.setClipChildren(true);albumPlayerBody.addView(albumArtSpace);
   albumCover=new androidx.appcompat.widget.AppCompatImageView(this){
    @Override protected void onMeasure(int width,int height){
     int size=Math.min(View.MeasureSpec.getSize(width),View.MeasureSpec.getSize(height));
@@ -1334,11 +1354,20 @@ public class MainActivity extends Activity {
   albumCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
   albumCover.setBackground(shape(0xff19222b,14));albumCover.setClipToOutline(true);
   albumArtSpace.addView(albumCover,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+  albumVideoSpace=new FrameLayout(this){
+   @Override protected void onMeasure(int width,int height){
+    int w=View.MeasureSpec.getSize(width),h=View.MeasureSpec.getSize(height);
+    w=Math.min(w,Math.round(h*16f/9f));h=Math.round(w*9f/16f);
+    super.onMeasure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+   }
+  };
+  albumVideoSpace.setBackgroundColor(Color.BLACK);albumArtSpace.addView(albumVideoSpace,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));albumVideoSpace.setVisibility(View.GONE);
   albumWords=column();albumWords.setGravity(Gravity.CENTER_VERTICAL);albumWords.setPadding(0,dp(14),0,dp(4));
   albumPlayerBody.addView(albumWords);
   albumNowTitle=label("",23,Color.WHITE);albumNowTitle.setTypeface(null,Typeface.BOLD);albumNowTitle.setMaxLines(2);albumNowTitle.setEllipsize(TextUtils.TruncateAt.END);albumWords.addView(albumNowTitle);
   albumNowArtist=label("",15,0xffb7c5d5);albumNowArtist.setMaxLines(1);albumNowArtist.setEllipsize(TextUtils.TruncateAt.END);albumWords.addView(albumNowArtist);
-  albumStatus=label("",12,0xffffbaa8);albumStatus.setMaxLines(2);albumStatus.setVisibility(View.GONE);albumWords.addView(albumStatus);
+  albumStatus=label("",12,0xffffbaa8);albumStatus.setMaxLines(3);albumStatus.setVisibility(View.GONE);albumWords.addView(albumStatus);
+
   albumSeek=new SeekBar(this);albumSeek.setContentDescription(UiText.t(R.string.ui_playback_position));albumSeek.setMax(1000);
   albumSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));albumSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));albumSeek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff647282));
   albumSeek.setSplitTrack(false);albumSeek.setPadding(0,0,0,0);albumWords.addView(albumSeek,new LinearLayout.LayoutParams(-1,dp(40)));
@@ -1353,20 +1382,177 @@ public class MainActivity extends Activity {
   LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setPadding(0,dp(9),0,dp(6));albumWords.addView(controls,new LinearLayout.LayoutParams(-1,-2));
   albumShuffle=albumControl(NavIcon.SHUFFLE,UiText.t(R.string.album_shuffle),this::toggleAlbumShuffle);
   albumPrevious=albumControl(NavIcon.PREVIOUS,UiText.t(R.string.ui_previous_video),()->jumpLong(-1));
-  albumPlay=albumControl(NavIcon.PLAY,UiText.t(R.string.ui_playback),()->{if(!changedPlayback||PlaybackService.player==null)retryPlayback();else toggleMini();});
-  albumPlay.setBackground(shape(0xffe7eef4,36));albumPlay.setImageDrawable(new NavIcon(NavIcon.PLAY,0xff15202a));
+  albumPlay=albumControl(NavIcon.PLAY,UiText.t(R.string.ui_playback),()->{
+   if(PlaybackService.accessDenied())return;
+   if(!changedPlayback||PlaybackService.player==null)retryPlayback();else toggleMini();
+  });
+  albumPlay.setPadding(dp(14),dp(14),dp(14),dp(14));
+  paintAlbumButton(albumPlay,NavIcon.PLAY,UiText.t(R.string.ui_playback),false,true,true);
   albumNext=albumControl(NavIcon.NEXT,UiText.t(R.string.ui_next_video),()->jumpLong(1));
-  albumVideo=albumControl(NavIcon.FILM,UiText.t(R.string.ui_video),this::toggleMusicPlayback);
-  controls.addView(albumShuffle,new LinearLayout.LayoutParams(0,dp(52),1));
-  controls.addView(albumPrevious,new LinearLayout.LayoutParams(0,dp(56),1));
-  controls.addView(albumPlay,new LinearLayout.LayoutParams(dp(66),dp(66)));
-  controls.addView(albumNext,new LinearLayout.LayoutParams(0,dp(56),1));
-  controls.addView(albumVideo,new LinearLayout.LayoutParams(0,dp(52),1));
-  LinearLayout actions=row();actions.setGravity(Gravity.CENTER);albumWords.addView(actions,new LinearLayout.LayoutParams(-1,dp(48)));
-  actions.addView(albumControl(NavIcon.ADD_ALBUM,UiText.t(R.string.album_add),this::addCurrentToAlbum),new LinearLayout.LayoutParams(dp(60),dp(48)));
-  actions.addView(albumControl(NavIcon.SHARE,UiText.t(R.string.ui_share_19143),this::shareVideo),new LinearLayout.LayoutParams(dp(60),dp(48)));
-  actions.addView(albumControl(NavIcon.QUEUE,UiText.t(R.string.album_queue),this::openMiniQueue),new LinearLayout.LayoutParams(dp(60),dp(48)));
+  albumRepeat=albumControl(NavIcon.REPEAT,UiText.t(R.string.album_repeat_off),this::cycleAlbumRepeat);
+  addAlbumSlot(controls,albumShuffle,44);addAlbumSlot(controls,albumPrevious,44);
+  controls.addView(albumPlay,new LinearLayout.LayoutParams(dp(60),dp(60)));
+  addAlbumSlot(controls,albumNext,44);addAlbumSlot(controls,albumRepeat,44);
+  LinearLayout actions=row();actions.setGravity(Gravity.CENTER);actions.setPadding(0,dp(5),0,0);albumWords.addView(actions,new LinearLayout.LayoutParams(-1,dp(48)));
+  albumQueueTab=albumTab(UiText.t(R.string.album_queue),this::openAlbumQueue);
+  albumLyricsTab=albumTab(UiText.t(R.string.album_lyrics),this::openAlbumLyrics);
+  LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,dp(36),1);a.rightMargin=dp(8);actions.addView(albumQueueTab,a);
+  actions.addView(albumLyricsTab,new LinearLayout.LayoutParams(0,dp(36),1));
   layoutAlbumPlayer();albumArtwork.setVisibility(View.GONE);
+ }
+ private void addAlbumSlot(LinearLayout parent,ImageButton b,int size){
+  FrameLayout slot=new FrameLayout(this);
+  parent.addView(slot,new LinearLayout.LayoutParams(0,dp(60),1));
+  slot.addView(b,new FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER));
+ }
+ private void chooseAlbumMedia(boolean audio){
+  if(!albumPlayerMode()||current==null||PlaybackService.accessDenied()||playingMusic==audio)return;
+  if(!audio&&Extractor.qualities(current).isEmpty())return;
+  albumAudioPreferred=audio;
+  toggleMusicPlayback();
+ }
+ private void cycleAlbumRepeat(){
+  if(albumPlaybackId==null)return;
+  albumRepeatMode=AlbumQueuePolicy.nextMode(albumRepeatMode);offerMediaNavigation();refreshLongNavigation();updateAlbumArtwork();
+ }
+ /** Keep the album screen while moving the same PlayerView into its artwork area. */
+ private void placeAlbumVideo(boolean inAlbum){
+  if(view==null||albumArtSpace==null)return;
+  boolean inline=inAlbum&&!playingMusic;
+  boolean already=view.getParent()==albumVideoSpace;
+  if(inline!=already){
+   if(view.getParent() instanceof ViewGroup parent)parent.removeView(view);
+   if(inline){
+    albumVideoSpace.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+    view.setBackgroundColor(Color.BLACK);view.setOnClickListener(v->{});
+   }else{
+    videoFrame.addView(view,0,new FrameLayout.LayoutParams(-1,-1));
+    view.setOnClickListener(v->{if(watching&&commentSheet==null){if(shortPlayback)toggleShort();else watchControls.tap();}});
+   }
+  }
+  albumCover.setVisibility(inline?View.GONE:View.VISIBLE);
+  albumVideoSpace.setVisibility(inline?View.VISIBLE:View.GONE);
+ }
+ private LinearLayout beginAlbumSheet(String title,String subtitle,boolean lyrics){
+  closeAlbumSheet(false);
+  if(!albumPlayerMode())return null;
+  FrameLayout cover=new FrameLayout(this);cover.setBackgroundColor(0x77040a12);cover.setElevation(dp(22));cover.setOnClickListener(v->closeAlbumSheet(true));
+  LinearLayout box=column();box.setPadding(dp(15),dp(6),dp(15),dp(10));box.setClickable(true);box.setElevation(dp(12));
+  GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff344759,0xff19232d});
+  float radius=dp(24);bg.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});box.setBackground(bg);
+  int h=Math.max(dp(200),Math.round(scene.getHeight()*.60f));
+  cover.addView(box,new FrameLayout.LayoutParams(-1,h,Gravity.BOTTOM));
+  FrameLayout gripZone=new FrameLayout(this);box.addView(gripZone,new LinearLayout.LayoutParams(-1,dp(26)));
+  View grip=new View(this);grip.setBackground(shape(0xffacb9c6,3));gripZone.addView(grip,new FrameLayout.LayoutParams(dp(40),dp(4),Gravity.CENTER));
+  gripZone.setContentDescription(UiText.t(R.string.ui_close));
+  final float[] y={0};
+  gripZone.setOnTouchListener((v,e)->{
+   if(e.getActionMasked()==MotionEvent.ACTION_DOWN){y[0]=e.getRawY();box.animate().cancel();return true;}
+   if(e.getActionMasked()==MotionEvent.ACTION_MOVE){box.setTranslationY(Math.max(0,e.getRawY()-y[0]));return true;}
+   if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){
+    if(e.getActionMasked()==MotionEvent.ACTION_UP&&box.getTranslationY()>dp(52))closeAlbumSheet(true);
+    else box.animate().translationY(0).setDuration(160).start();return true;
+   }
+   return true;
+  });
+  LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(3),0,0,dp(8));box.addView(header);
+  LinearLayout words=column();header.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+  TextView name=label(title,20,ink);name.setTypeface(null,Typeface.BOLD);words.addView(name);
+  TextView sub=label(subtitle,12,0xffafbecd);sub.setMaxLines(1);sub.setEllipsize(TextUtils.TruncateAt.END);words.addView(sub);
+  header.addView(albumControl(NavIcon.CLOSE,UiText.t(R.string.ui_close),()->closeAlbumSheet(true)),new LinearLayout.LayoutParams(dp(44),dp(44)));
+  if(lyrics){albumLyricNow=label("",17,0xff95e4d1);albumLyricNow.setTypeface(null,Typeface.BOLD);albumLyricNow.setPadding(dp(3),dp(6),dp(3),dp(8));box.addView(albumLyricNow);}
+  ScrollView list=new ScrollView(this);list.setVerticalScrollBarEnabled(false);list.setFillViewport(false);box.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout rows=column();list.addView(rows,new ScrollView.LayoutParams(-1,-2));
+  albumSheet=cover;albumSheetPanel=box;albumSheetScroll=list;albumSheetClosing=false;
+  scene.addView(cover,new FrameLayout.LayoutParams(-1,-1));box.setTranslationY(h);cover.setAlpha(1f);cover.bringToFront();
+  box.animate().translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f)).start();
+  paintAlbumTab(albumQueueTab,!lyrics,true);paintAlbumTab(albumLyricsTab,lyrics,true);
+  return rows;
+ }
+ private boolean closeAlbumSheet(boolean animate){
+  FrameLayout cover=albumSheet;if(cover==null)return false;
+  LinearLayout panel=albumSheetPanel;
+  if(animate&&albumSheetClosing)return true;
+  albumLyricsTimeline=null;albumLyricNow=null;
+  if(!animate){cover.animate().cancel();if(panel!=null)panel.animate().cancel();scene.removeView(cover);albumSheet=null;albumSheetPanel=null;albumSheetScroll=null;albumSheetClosing=false;}
+  else{
+   albumSheetClosing=true;
+   cover.animate().alpha(0f).setDuration(190).start();
+   panel.animate().translationY(panel.getHeight()).setDuration(210).withEndAction(()->{
+    if(albumSheet==cover){scene.removeView(cover);albumSheet=null;albumSheetPanel=null;albumSheetScroll=null;albumSheetClosing=false;}
+   }).start();
+  }
+  if(albumQueueTab!=null){paintAlbumTab(albumQueueTab,false,true);paintAlbumTab(albumLyricsTab,false,true);}
+  return true;
+ }
+ private void openAlbumQueue(){
+  if(!albumPlayerMode()||albumPlaybackId==null||longQueue.isEmpty())return;
+  if(albumSheet!=null&&!albumSheetClosing&&albumLyricNow==null){closeAlbumSheet(true);return;}
+  var album=MusicAlbums.find(this,albumPlaybackId);String name=album==null?UiText.t(R.string.my_albums):album.name();
+  LinearLayout rows=beginAlbumSheet(UiText.t(R.string.album_queue),name+" · "+getString(R.string.album_count,longQueue.size()),false);if(rows==null)return;
+  List<LongEntry> queue=new ArrayList<>(longQueue);View selected=null;
+  for(int i=0;i<queue.size();i++){
+   final int index=i;LongEntry entry=queue.get(i);MusicAlbums.Track track=null;
+   if(album!=null)for(var t:album.tracks())if(sameVideo(t.url(),entry.url())){track=t;break;}
+   String title=track==null?UiText.t(R.string.ui_loading_video):track.title();
+   String artist=track==null?"":track.artist();String art=track==null?"":track.art();
+   boolean active=index==longIndex;
+   LinearLayout line=row();line.setPadding(dp(8),dp(6),dp(5),dp(6));line.setGravity(Gravity.CENTER_VERTICAL);
+   setIconRipple(line,active?0xff3b5c61:0xff263540,13);
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(68));lp.bottomMargin=dp(6);rows.addView(line,lp);
+   ImageView image=albumThumb(art);line.addView(image,new LinearLayout.LayoutParams(dp(49),dp(49)));
+   LinearLayout text=column();text.setPadding(dp(10),0,dp(5),0);line.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+   TextView heading=label(title,14,active?0xffa7f1d8:ink);heading.setTypeface(null,Typeface.BOLD);heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);text.addView(heading);
+   TextView by=label(artist+(track!=null&&track.seconds()>0?" · "+formatDuration(track.seconds()):""),12,0xffb6c3cf);by.setSingleLine(true);by.setEllipsize(TextUtils.TruncateAt.END);text.addView(by);
+   TextView badge=label(active?"▶":Integer.toString(i+1),14,active?0xff9eeacb:0xffb6c3cf);badge.setGravity(Gravity.CENTER);line.addView(badge,new LinearLayout.LayoutParams(dp(30),dp(40)));
+   line.setSelected(active);
+   line.setOnClickListener(v->{closeAlbumSheet(true);if(index==longIndex||index>=longQueue.size()||!sameVideo(longQueue.get(index).url(),entry.url()))return;longIndex=index;open(entry.url(),true,null,-1,false,Boolean.FALSE,true);});
+   if(active)selected=line;
+  }
+  View target=selected;ScrollView sc=albumSheetScroll;if(target!=null)sc.post(()->sc.smoothScrollTo(0,Math.max(0,target.getTop()-dp(12))));
+ }
+ private void openAlbumLyrics(){
+  if(!albumPlayerMode()||currentUrl==null)return;
+  if(albumSheet!=null&&!albumSheetClosing&&albumLyricNow!=null){closeAlbumSheet(true);return;}
+  String key=shortVideoKey(currentUrl);if(!MusicAlbums.validId(key))return;
+  LinearLayout rows=beginAlbumSheet(UiText.t(R.string.album_lyrics),current==null?"":displayTitle(current),true);if(rows==null)return;
+  FrameLayout sheet=albumSheet;
+  String saved=getSharedPreferences("album_lyrics",0).getString(key,"");
+  TextView body=label(saved.isBlank()?UiText.t(R.string.album_lyrics_loading):saved,17,ink);
+  body.setPadding(dp(6),dp(12),dp(6),dp(18));body.setLineSpacing(dp(5),1.10f);rows.addView(body);
+  TextView edit=albumTab(UiText.t(R.string.album_lyrics_add),()->{
+   EditText input=new EditText(this);input.setGravity(Gravity.TOP);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+   input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60000)});input.setMinLines(5);input.setText(getSharedPreferences("album_lyrics",0).getString(key,""));
+   new AlertDialog.Builder(this).setTitle(UiText.t(R.string.album_lyrics_add)).setView(input).setNegativeButton(UiText.t(R.string.ui_close),null)
+    .setPositiveButton(android.R.string.ok,(d,w)->{String text=input.getText().toString().strip();getSharedPreferences("album_lyrics",0).edit().putString(key,text).apply();if(albumSheet==sheet&&albumLyricNow!=null){albumLyricsTimeline=null;setIfChanged(albumLyricNow,"");body.setText(text.isEmpty()?UiText.t(R.string.album_lyrics_missing):text);}}).show();
+  });
+  rows.addView(edit,new LinearLayout.LayoutParams(-1,dp(44)));
+  if(!saved.isBlank())return;
+  // Display only text already supplied by the selected video's caption track;
+  // never infer lyrics from audio or query alternate services after a refusal.
+  if(current==null||current.getSubtitles()==null||current.getSubtitles().isEmpty()||PlaybackService.accessDenied()){body.setText(UiText.t(R.string.album_lyrics_missing));return;}
+  SubtitlesStream source=null;
+  for(var track:current.getSubtitles())if(track!=null&&track.getContent()!=null&&!track.getContent().isBlank()){
+   if(source==null||source.isAutoGenerated()&&!track.isAutoGenerated())source=track;
+  }
+  if(source==null){body.setText(UiText.t(R.string.album_lyrics_missing));return;}
+  SubtitlesStream chosen=source;
+  social.execute(()->{
+   try{
+    CaptionTimeline timeline=CaptionTimeline.parse(CaptionController.fetch(chosen));
+    StringBuilder text=new StringBuilder();String previous="";
+    for(int i=0;i<Math.min(timeline.size(),1500);i++){
+     String line=timeline.at(i).text();if(line.equals(previous))continue;previous=line;
+     if(text.length()+line.length()>60000)break;
+     if(text.length()>0)text.append("\n");text.append(line);
+    }
+    String value=text.toString();
+    ui.post(()->{if(albumSheet!=sheet||albumLyricNow==null||!getSharedPreferences("album_lyrics",0).getString(key,"").isBlank())return;
+     if(value.isBlank()){body.setText(UiText.t(R.string.album_lyrics_missing));return;}
+     albumLyricsTimeline=timeline;body.setText(UiText.t(R.string.album_lyrics_caption)+"\n\n"+value);
+    });
+   }catch(Exception error){ui.post(()->{if(albumSheet==sheet&&getSharedPreferences("album_lyrics",0).getString(key,"").isBlank())body.setText(UiText.t(R.string.album_lyrics_missing));});}
+  });
  }
  private void layoutAlbumPlayer(){
   if(albumArtwork==null)return;
@@ -1391,7 +1577,8 @@ public class MainActivity extends Activity {
   if(albumArtwork==null)return;
   boolean show=albumPlayerMode();
   albumArtwork.setVisibility(show?View.VISIBLE:View.GONE);
-  if(!show){albumArtworkKey=null;albumCached=null;return;}
+  placeAlbumVideo(show);
+  if(!show){albumArtworkKey=null;albumCached=null;closeAlbumSheet(false);return;}
   String key=albumPlaybackId+":"+longIndex+":"+longQueue.size();
   if(!key.equals(albumArtworkKey)){
    albumArtworkKey=key;albumCached=MusicAlbums.find(this,albumPlaybackId);
@@ -1406,11 +1593,17 @@ public class MainActivity extends Activity {
   var p=PlaybackService.player;
   boolean ready=changedPlayback&&p!=null&&p.getMediaItemCount()>0;
   boolean running=ready&&p.getPlayWhenReady()&&p.getPlaybackState()!=Player.STATE_ENDED&&p.getPlayerError()==null;
-  albumPlay.setImageDrawable(new NavIcon(running?NavIcon.PAUSE:NavIcon.PLAY,0xff15202a));
-  albumPlay.setEnabled(ready||current!=null);
-  albumPrevious.setEnabled(longIndex>0);albumNext.setEnabled(longIndex>=0&&longIndex+1<longQueue.size());
-  albumShuffle.setEnabled(longQueue.size()>1);albumShuffle.setImageDrawable(new NavIcon(NavIcon.SHUFFLE,albumShuffleOn?0xff83e8ca:ink));
-  albumVideo.setEnabled(current!=null&&audioSwitch.getVisibility()==View.VISIBLE);
+  boolean refused=PlaybackService.accessDenied();
+  paintAlbumButton(albumPlay,running?NavIcon.PAUSE:NavIcon.PLAY,UiText.t(R.string.ui_playback),false,!refused&&(ready||current!=null),true);
+  paintAlbumButton(albumPrevious,NavIcon.PREVIOUS,UiText.t(R.string.ui_previous_video),false,AlbumQueuePolicy.target(longQueue.size(),longIndex,-1,albumRepeatMode)>=0,false);
+  paintAlbumButton(albumNext,NavIcon.NEXT,UiText.t(R.string.ui_next_video),false,AlbumQueuePolicy.target(longQueue.size(),longIndex,1,albumRepeatMode)>=0,false);
+  paintAlbumButton(albumShuffle,NavIcon.SHUFFLE,UiText.t(albumShuffleOn?R.string.album_shuffle_on:R.string.album_shuffle_off),albumShuffleOn,longQueue.size()>1,false);
+  paintAlbumButton(albumRepeat,albumRepeatMode==AlbumQueuePolicy.ONE?NavIcon.REPEAT_ONE:NavIcon.REPEAT,UiText.t(albumRepeatMode==AlbumQueuePolicy.ONE?R.string.album_repeat_one:albumRepeatMode==AlbumQueuePolicy.ALL?R.string.album_repeat_all:R.string.album_repeat_off),albumRepeatMode!=AlbumQueuePolicy.OFF,true,false);
+  boolean modeReady=current!=null&&!refused&&audioSwitch.getVisibility()==View.VISIBLE;
+  paintAlbumTab(albumQueueTab,albumSheet!=null&&!albumSheetClosing&&albumLyricNow==null,true);
+  paintAlbumTab(albumLyricsTab,albumSheet!=null&&!albumSheetClosing&&albumLyricNow!=null,true);
+  paintAlbumTab(albumAudioTab,playingMusic,modeReady||playingMusic);
+  paintAlbumTab(albumVideoTab,!playingMusic,modeReady||!playingMusic);
   long duration=ready&&p.getDuration()>0?p.getDuration():song==null?0:Math.max(0,song.seconds())*1000;
   long position=ready?Math.max(0,p.getCurrentPosition()):0;
   albumSeek.setEnabled(ready&&duration>0&&p.isCurrentMediaItemSeekable());
@@ -1420,7 +1613,10 @@ public class MainActivity extends Activity {
   }
   setIfChanged(albumDuration,formatDuration(duration/1000));
   String message=watchStatus==null?"":watchStatus.getText().toString();
+  if(message.equals(UiText.t(R.string.ui_audio_only_playback)))message="";
+  if(refused)message=UiText.t(PlaybackService.advancingAfterRefusal()?R.string.album_refused_advancing:PlaybackService.accessExpiryExhausted()?R.string.album_expired_saved:R.string.album_refused_saved);
   albumStatus.setVisibility(message.isBlank()?View.GONE:View.VISIBLE);setIfChanged(albumStatus,message);
+  if(albumLyricsTimeline!=null&&albumLyricNow!=null){var lines=albumLyricsTimeline.active(position);setIfChanged(albumLyricNow,lines.isEmpty()?"":lines.get(0).text());}
  }
  private MusicAlbums.Track musicTrack(StreamInfoItem item){
   String id=shortVideoKey(item.getUrl());
@@ -1539,6 +1735,7 @@ public class MainActivity extends Activity {
   if(tab!=MUSIC||album.tracks().isEmpty())return;
   List<MusicAlbums.Track> tracks=MusicAlbums.order(album,shuffle,new Random());
   if(index<0||index>=tracks.size())return;
+  PlaybackService.resetAlbumRefusals();
   clearLongQueue();albumPlaybackId=album.id();albumShuffleOn=shuffle;
   for(var song:tracks)longQueue.add(new LongEntry(song.url(),true));longIndex=index;
   open(longQueue.get(index).url(),true,null,-1,false,Boolean.FALSE,true);
@@ -3172,7 +3369,7 @@ public class MainActivity extends Activity {
  private static boolean longCandidate(InfoItem item){
   return item instanceof StreamInfoItem&&!isShort(item)&&!isLiveItem(item)&&item.getUrl()!=null;
  }
- private void clearLongQueue(){albumShuffleOn=false;albumPlaybackId=null;longQueue.clear();longIndex=-1;nextRelated=null;refreshLongNavigation();}
+ private void clearLongQueue(){albumShuffleOn=false;albumRepeatMode=AlbumQueuePolicy.OFF;albumAudioPreferred=true;albumPlaybackId=null;longQueue.clear();longIndex=-1;nextRelated=null;refreshLongNavigation();}
  private void refreshLongNavigation(){
   watchControls.setNavigation(!shortPlayback&&longIndex>0,
     !shortPlayback&&(longIndex>=0&&longIndex+1<longQueue.size()||nextRelated!=null));
@@ -3222,7 +3419,7 @@ public class MainActivity extends Activity {
    if(nextRelated!=null)items.add(PlaybackBookmark.publicUrl(nextRelated.url(),false,musicContext));
   }
   for(int i=items.size()-1;i>=0;i--)if(items.get(i)==null){items.remove(i);if(i<at)at--;else if(i==at)return;}
-  PlaybackService.offerNavigation(url,items,at,playbackQuality(),musicContext?albumPlaybackId:null);
+  PlaybackService.offerNavigation(url,items,at,playbackQuality(),musicContext?albumPlaybackId:null,albumRepeatMode,albumShuffleOn,albumAudioPreferred);
  }
  void skipShortFromMedia(int delta){
   if(resumed&&shortPlayback&&!isInPictureInPictureMode()&&changedPlayback){
@@ -3255,7 +3452,7 @@ public class MainActivity extends Activity {
  }
  private void jumpLong(int direction){
   if(!watching||shortPlayback||longIndex<0)return;
-  int index=longIndex+direction;
+  int index=albumPlaybackId!=null?AlbumQueuePolicy.target(longQueue.size(),longIndex,direction,albumRepeatMode):longIndex+direction;
   if(index<0)return;
   if(index>=longQueue.size()){
    if(nextRelated==null)return;
@@ -3328,7 +3525,7 @@ public class MainActivity extends Activity {
  private void open(String url,boolean audio,List<InfoItem> reel,int at,boolean historyOpen,Boolean knownKind,boolean keepLongQueue,PlaybackBookmark resume,long initialPosition){
   Uri u=Uri.parse(url);String host=u.getHost();
   if(!"https".equals(u.getScheme())||host==null||u.getUserInfo()!=null||!(host.equals("youtu.be")||host.equals("youtube.com")||host.endsWith(".youtube.com"))){status.setText(UiText.t(R.string.ui_enter_a_video_link));return;}
-  cancelSpeedHold();resetRelatedPanel();
+  cancelSpeedHold();resetRelatedPanel();closeAlbumSheet(false);
   closeComments(false);resetInlineDetails();clearShortFailure();hideShortSignal();shortProgress.reset();if(shortPan!=null&&!panCommit)shortPan.reset();if(captions!=null)captions.reset();
   if(commentCountJob!=null)commentCountJob.cancel(true);
   likePill.setText("?");likePill.setContentDescription(UiText.t(R.string.ui_loading_likes));
@@ -3348,8 +3545,13 @@ public class MainActivity extends Activity {
   boolean checkHistoryKind=historyOpen&&!audio&&currentHistoryKind==null&&!"music.youtube.com".equals(host);
   full=shortPlayback||(resume!=null&&resume.full())||(keepLongQueue&&watching&&full);
   if(!keepLongQueue)clearLongQueue();else{nextRelated=null;refreshLongNavigation();}
+  PlaybackService.Navigation albumResume=resume==null?null:PlaybackService.navigationFor(resume);
+  if(albumResume!=null&&albumResume.albumId()!=null){
+   albumPlaybackId=albumResume.albumId();albumRepeatMode=albumResume.repeat();albumShuffleOn=albumResume.shuffled();albumAudioPreferred=albumResume.audioPreferred();
+   longQueue.clear();for(String item:albumResume.items())longQueue.add(new LongEntry(item,true));longIndex=albumResume.index();full=false;
+  }
   lastSeekTap=0;
-  musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=resume!=null?resume.audioOnly():musicContext&&albumPlaybackId!=null;
+  musicContext=!shortPlayback&&(audio||"music.youtube.com".equals(host));playingMusic=resume!=null?resume.audioOnly():musicContext&&albumPlaybackId!=null&&albumAudioPreferred;
   audioSwitch.setVisibility(View.GONE);musicQuality.setVisibility(View.GONE);watchDownload.setEnabled(true);
   stats.setText("");fullTitle.setText(UiText.t(R.string.ui_loading_884ca));fullChannel.setText("");fullLikes.setText("—");
   bindPlaybackFollow(null,"","",null);changedPlayback=attached;shortEndPending=false;swipeWhenMoreArrives=false;current=null;currentUrl=url;updateLocalLike();
@@ -3388,7 +3590,7 @@ public class MainActivity extends Activity {
      if(localizedTitle==null)scheduleLocalizedTitle(info,key,openSeries);
      PlaybackService.Navigation saved=resume==null||shortPlayback?null:PlaybackService.navigationFor(resume);
      if(saved!=null){
-      albumPlaybackId=saved.albumId();longQueue.clear();
+      albumPlaybackId=saved.albumId();albumRepeatMode=saved.repeat();albumShuffleOn=saved.shuffled();albumAudioPreferred=saved.audioPreferred();longQueue.clear();
       for(String item:saved.items())longQueue.add(new LongEntry(item,musicContext));
       longIndex=saved.index();
       if(albumPlayerMode()){full=false;displayWatch(true);}
@@ -4201,8 +4403,9 @@ public class MainActivity extends Activity {
   return i.getStreamType()==StreamType.LIVE_STREAM||i.getStreamType()==StreamType.AUDIO_LIVE_STREAM;
  }
  private void toggleMusicPlayback(){
-  if(!musicContext||current==null||isLive(current))return;
+  if(!musicContext||current==null||isLive(current)||PlaybackService.accessDenied())return;
   playingMusic=!playingMusic;
+  if(albumPlaybackId!=null)albumAudioPreferred=playingMusic;
   if(albumPlaybackId!=null){full=false;displayWatch(true);}
   startCurrent(true);
  }
@@ -4466,6 +4669,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onPictureInPictureModeChanged(boolean in,Configuration c){super.onPictureInPictureModeChanged(in,c);displayWatch(true);}
  @Override public void onBackPressed(){
+  if(closeAlbumSheet(true))return;
   if(relatedShown){settleRelated(false);return;}
   if(searchOverlay!=null){closeSearch();return;}
   if(settingsPage!=null){closeSettings();return;}
@@ -4498,5 +4702,5 @@ public class MainActivity extends Activity {
   VideoLink link=VideoLink.parse(m.group());
   if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){cancelSpeedHold();resetRelatedPanel();if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){closeAlbumSheet(false);cancelSpeedHold();resetRelatedPanel();if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
 }

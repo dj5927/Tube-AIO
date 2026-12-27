@@ -20,4 +20,19 @@
     <string name="album_queue">专辑播放队列</string>
     <string name="album_count">%1$d首</string>
     <string name="album_bad_name">名称为空或已存在</string>
+    <string name="album_song">歌曲</string>
+    <string name="album_video">视频</string>
+    <string name="album_lyrics">歌词</string>
+    <string name="album_shuffle_on">随机播放开启</string>
+    <string name="album_shuffle_off">随机播放关闭</string>
+    <string name="album_repeat_off">关闭循环</string>
+    <string name="album_repeat_all">专辑循环</string>
+    <string name="album_repeat_one">单曲循环</string>
+    <string name="album_refused_saved">播放服务拒绝了请求，已保存播放位置。</string>
+    <string name="album_expired_saved">播放地址续期结束，已保存播放位置。</string>
+    <string name="album_refused_advancing">播放请求被拒绝，正在切换到专辑的下一首歌曲。</string>
+    <string name="album_lyrics_loading">正在检查字幕…</string>
+    <string name="album_lyrics_missing">未提供歌词或字幕，可以自行输入歌词。</string>
+    <string name="album_lyrics_add">输入或编辑歌词</string>
+    <string name="album_lyrics_caption">视频提供的字幕（不一定是歌词）</string>
 </resources>

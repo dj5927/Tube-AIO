@@ -234,11 +234,79 @@ public final class RecoveryProbe extends Instrumentation {
     ((android.widget.ImageView)cover).setImageBitmap(art);
     var shuffle=(android.view.View)field(a,"albumShuffle");shuffle.performClick();
     check(Boolean.TRUE.equals(field(a,"albumShuffleOn"))&&Integer.valueOf(0).equals(field(a,"longIndex")),"live shuffle retains current");
-    shuffle.performClick();check(Boolean.FALSE.equals(field(a,"albumShuffleOn")),"shuffle off");
+    check(shuffle.isSelected()&&shuffle.getBackground() instanceof android.graphics.drawable.RippleDrawable,"shuffle selected and press feedback");
+    check(shuffle.getWidth()==shuffle.getHeight(),"square shuffle touch target");
+    shuffle.performClick();check(Boolean.FALSE.equals(field(a,"albumShuffleOn"))&&!shuffle.isSelected(),"shuffle off");
+    var repeat=(android.view.View)field(a,"albumRepeat");
+    repeat.performClick();check(Integer.valueOf(AlbumQueuePolicy.ALL).equals(field(a,"albumRepeatMode"))&&repeat.isSelected(),"repeat all");
+    repeat.performClick();check(Integer.valueOf(AlbumQueuePolicy.ONE).equals(field(a,"albumRepeatMode"))&&repeat.isSelected()&&repeat.getContentDescription().equals(UiText.t(R.string.album_repeat_one)),"repeat one icon state");
+    repeat.performClick();check(Integer.valueOf(AlbumQueuePolicy.OFF).equals(field(a,"albumRepeatMode"))&&!repeat.isSelected(),"repeat off");
+    check(findText(player,UiText.t(R.string.album_song))!=null&&findText(player,UiText.t(R.string.album_video))!=null,"mode selector");
+    check(findText(player,UiText.t(R.string.album_queue))!=null&&findText(player,UiText.t(R.string.album_lyrics))!=null,"single queue and lyrics");
    });
    SystemClock.sleep(400);
    var screenshot=getUiAutomation().takeScreenshot();
-   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.21.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.22.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   // Exercise the real bottom sheet and real drag on its handle.
+   mainCheck(()->((android.view.View)field(a,"albumQueueTab")).performClick());
+   SystemClock.sleep(850);
+   int[] albumDrag={0,0,0};
+   mainCheck(()->{
+    var sheet=(android.view.View)field(a,"albumSheet");var panel=(android.view.ViewGroup)field(a,"albumSheetPanel");var scene=(android.view.View)field(a,"scene");
+    check(sheet!=null&&sheet.isShown()&&sheet.getAlpha()>.99f&&panel.getHeight()>scene.getHeight()*.5f&&Math.abs(panel.getTranslationY())<2,"queue slides up");
+    check(findText(sheet,songs.get(0).title())!=null&&findText(sheet,songs.get(1).title())!=null,"queue track rows");
+    var grip=panel.getChildAt(0);int[] at=new int[2];grip.getLocationOnScreen(at);albumDrag[0]=at[0]+grip.getWidth()/2;albumDrag[1]=at[1]+grip.getHeight()/2;albumDrag[2]=Math.round(92*a.getResources().getDisplayMetrics().density);
+   });
+   var listShot=getUiAutomation().takeScreenshot();
+   if(listShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-queue-1.0.22.png"))){listShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   long adown=SystemClock.uptimeMillis();
+   sendPointerSync(android.view.MotionEvent.obtain(adown,adown,android.view.MotionEvent.ACTION_DOWN,albumDrag[0],albumDrag[1],0));
+   for(int i=1;i<=5;i++){SystemClock.sleep(30);sendPointerSync(android.view.MotionEvent.obtain(adown,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_MOVE,albumDrag[0],albumDrag[1]+albumDrag[2]*i/5,0));}
+   sendPointerSync(android.view.MotionEvent.obtain(adown,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,albumDrag[0],albumDrag[1]+albumDrag[2],0));
+   SystemClock.sleep(370);
+   mainCheck(()->{
+    check(field(a,"albumSheet")==null,"queue drag closes");
+    // Plain user-provided lyric text stays local and can be viewed without a service.
+    c.getSharedPreferences("album_lyrics",0).edit().putString("qaAlbum0001","QA original line one\nQA original line two").apply();
+    ((android.view.View)field(a,"albumLyricsTab")).performClick();
+   });
+   SystemClock.sleep(360);
+   mainCheck(()->{
+    var sheet=(android.view.View)field(a,"albumSheet");check(sheet!=null&&findText(sheet,"QA original line one\nQA original line two")!=null,"local lyrics panel");
+    invoke(a,"closeAlbumSheet",new Class<?>[]{boolean.class},false);
+    c.getSharedPreferences("album_lyrics",0).edit().remove("qaAlbum0001").apply();
+    var info=(org.schabi.newpipe.extractor.stream.StreamInfo)field(a,"current");
+    var track=new org.schabi.newpipe.extractor.stream.SubtitlesStream.Builder().setId("qa").setContent("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"0s\" end=\"2s\">QA caption one</p><p begin=\"2s\" end=\"4s\">QA caption two</p></div></body></tt>",false).setMediaFormat(org.schabi.newpipe.extractor.MediaFormat.TTML).setLanguageCode("en").setAutoGenerated(false).build();
+    info.setSubtitles(java.util.List.of(track));((android.view.View)field(a,"albumLyricsTab")).performClick();
+   });
+   check(await(()->{try{return field(a,"albumLyricsTimeline")!=null;}catch(Exception ex){return false;}},5000),"provided caption lyric text");
+   mainCheck(()->{invoke(a,"closeAlbumSheet",new Class<?>[]{boolean.class},false);});
+   // Real local synthetic video (no audio, no network) on the same PlayerView.
+   java.io.File clip=new java.io.File(c.getCacheDir(),"qa-album-inline.mp4");
+   try(var in=getContext().getAssets().open("qa-album-inline.mp4");var out=new java.io.FileOutputStream(clip)){in.transferTo(out);}
+   final androidx.media3.exoplayer.ExoPlayer[] local={null};final boolean[] firstFrame={false};
+   try{
+    mainCheck(()->{
+     check(PlaybackService.player==null,"isolated playback fixture");
+     local[0]=new androidx.media3.exoplayer.ExoPlayer.Builder(a).build();
+     local[0].addListener(new androidx.media3.common.Player.Listener(){@Override public void onRenderedFirstFrame(){firstFrame[0]=true;}});
+     PlaybackService.player=local[0];put(a,"changedPlayback",true);put(a,"playingMusic",false);invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
+     local[0].setMediaItem(androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(clip)));local[0].setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_ONE);local[0].prepare();local[0].play();
+    });
+    check(await(()->firstFrame[0],8000),"real inline frame");
+    mainCheck(()->{
+     var pv=(android.view.View)field(a,"view");var slot=(android.view.View)field(a,"albumVideoSpace");var main=(android.view.View)field(a,"albumArtwork");
+     check(pv.getParent()==slot&&slot.isShown()&&main.isShown(),"video stays in player");
+     check(Math.abs(slot.getWidth()*9f/16f-slot.getHeight())<3,"inline 16:9");
+     check(((android.view.View)field(a,"albumVideoTab")).isSelected(),"video tab active");
+    });
+    var videoShot=getUiAutomation().takeScreenshot();
+    if(videoShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-video-1.0.22.png"))){videoShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+    mainCheck(()->{
+     put(a,"playingMusic",true);invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
+     var pv=(android.view.View)field(a,"view");check(pv.getParent()==field(a,"videoFrame")&&((android.view.View)field(a,"albumCover")).isShown(),"audio cover restores");
+    });
+   }finally{mainCheck(()->{PlaybackService.player=null;invoke(a,"setObservedPlayer",new Class<?>[]{androidx.media3.common.Player.class},(Object)null);if(local[0]!=null)local[0].release();put(a,"changedPlayback",false);});}
    mainCheck(()->{
     var player=(android.view.View)field(a,"albumArtwork");
     invoke(a,"displayWatch",new Class<?>[]{boolean.class},false);
@@ -246,7 +314,7 @@ public final class RecoveryProbe extends Instrumentation {
    });
    MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
    check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
-   result.putString("stream","PASS: actual album UI, drawer, portrait full player/cover/controls, live shuffle, HTML catalog and Shorts count, finite queue, fullscreen comments");
+   result.putString("stream","PASS: square icons and ripple, repeat 3 states, live shuffle, animated queue drag, local lyrics and caption text, actual inline local video frame, finite queue, Shorts counts and fullscreen comments");
   }finally{MusicAlbums.delete(c,album.id());runOnMainSync(a::finish);}
  }
  private void verifyMetadata(Bundle result)throws Exception{

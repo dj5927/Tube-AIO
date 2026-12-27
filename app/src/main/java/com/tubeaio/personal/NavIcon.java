@@ -5,20 +5,28 @@ import android.graphics.drawable.Drawable;
 
 final class NavIcon extends Drawable {
  static final int BACK=4, SEARCH=5, MORE=6, PLAY=7, PAUSE=8, CLOSE=9, SETTINGS=10, EXPAND=11, SHRINK=12, MENU=13, GAME=14, FILM=15, PODCAST=16, LIVE=17, HISTORY=18, DOWNLOAD=19, AUDIO=20, QUEUE=21, SHARE=22, LIKE=23, COPY=24, PICTURE_IN_PICTURE=25, HYPE=26, FOLLOWS=27, TRASH=28, PREVIOUS=29, NEXT=30,GLOBE=31,CAPTIONS=32;
- static final int BELL=33,BELL_OFF=34,SPEED=35,ALBUM=36,ADD_ALBUM=37,SHUFFLE=38,COMMENTS=39,FOLLOW=40,FOLLOWED=41;
+ static final int BELL=33,BELL_OFF=34,SPEED=35,ALBUM=36,ADD_ALBUM=37,SHUFFLE=38,COMMENTS=39,FOLLOW=40,FOLLOWED=41,REPEAT=42,REPEAT_ONE=43;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final int kind, offsetY;
  NavIcon(int kind,int color){this(kind,color,0);}
  NavIcon(int kind,int color,int offsetY){this.offsetY=offsetY;this.kind=kind;p.setColor(color);p.setStrokeWidth(1.85f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);}
  @Override public void draw(Canvas c){
   Rect b=getBounds();int saved=c.save();
-  c.translate(b.left,b.top+offsetY);c.scale(b.width()/24f,b.height()/24f);
+  float side=Math.min(b.width(),b.height());c.translate(b.left+(b.width()-side)/2f,b.top+(b.height()-side)/2f+offsetY);c.scale(side/24f,side/24f);
   p.setStyle(Paint.Style.STROKE);Path path=new Path();
   switch(kind){
    case ALBUM:
    case ADD_ALBUM:
     c.drawRoundRect(3,4,20,20,3,3,p);c.drawCircle(11,12,4,p);
     if(kind==ADD_ALBUM){int old=p.getColor();p.setStyle(Paint.Style.FILL);c.drawCircle(20,19,5,p);p.setColor(Color.BLACK);p.setStyle(Paint.Style.STROKE);c.drawLine(17.5f,19,22.5f,19,p);c.drawLine(20,16.5f,20,21.5f,p);p.setColor(old);}
+    break;
+   case REPEAT:
+   case REPEAT_ONE:
+    path.moveTo(4,11);path.lineTo(4,7);path.quadTo(4,5,7,5);path.lineTo(20,5);
+    path.moveTo(17,2);path.lineTo(20,5);path.lineTo(17,8);
+    path.moveTo(20,13);path.lineTo(20,17);path.quadTo(20,19,17,19);path.lineTo(4,19);
+    path.moveTo(7,16);path.lineTo(4,19);path.lineTo(7,22);c.drawPath(path,p);
+    if(kind==REPEAT_ONE){p.setStyle(Paint.Style.FILL);p.setTextSize(9);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextAlign(Paint.Align.CENTER);c.drawText("1",12,15,p);}
     break;
    case SHUFFLE:
     c.drawLine(3,5,6,5,p);c.drawLine(6,5,18,19,p);c.drawLine(18,19,21,19,p);

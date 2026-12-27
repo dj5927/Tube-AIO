@@ -20,4 +20,19 @@
     <string name="album_queue">アルバムの再生リスト</string>
     <string name="album_count">%1$d曲</string>
     <string name="album_bad_name">名前が空か既に存在します</string>
+    <string name="album_song">曲</string>
+    <string name="album_video">動画</string>
+    <string name="album_lyrics">歌詞</string>
+    <string name="album_shuffle_on">シャッフルオン</string>
+    <string name="album_shuffle_off">シャッフルオフ</string>
+    <string name="album_repeat_off">リピートオフ</string>
+    <string name="album_repeat_all">全曲リピート</string>
+    <string name="album_repeat_one">1曲リピート</string>
+    <string name="album_refused_saved">再生サービスに拒否されました。再生位置は保存済みです。</string>
+    <string name="album_expired_saved">再生URLの更新が終了しました。再生位置は保存済みです。</string>
+    <string name="album_refused_advancing">再生が拒否されたため次の曲に進みます。</string>
+    <string name="album_lyrics_loading">字幕を確認中…</string>
+    <string name="album_lyrics_missing">歌詞・字幕はありません。歌詞を入力できます。</string>
+    <string name="album_lyrics_add">歌詞を入力・編集</string>
+    <string name="album_lyrics_caption">動画の字幕です（歌詞とは限りません）</string>
 </resources>
