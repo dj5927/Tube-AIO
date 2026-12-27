@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.tubeaio.personal'
  compileSdk 36
- defaultConfig { applicationId 'com.tubeaio.personal'; minSdk 26; targetSdk 35; versionCode 80; versionName '1.0.24'; testInstrumentationRunner 'com.tubeaio.personal.RecoveryProbe' }
+ defaultConfig { applicationId 'com.tubeaio.personal'; minSdk 26; targetSdk 35; versionCode 81; versionName '1.0.25'; testInstrumentationRunner 'com.tubeaio.personal.RecoveryProbe' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  // Keep the existing certificate; include compatible JAR and modern signature schemes.
  signingConfigs { debug { enableV1Signing true; enableV2Signing true; enableV3Signing true } }

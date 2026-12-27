@@ -1,0 +1,8 @@
+Tube AIO 1.0.25 (versionCode 81)
+- Music player upward swipe enters immersive sensor-landscape fullscreen; downward swipe returns to previous orientation and music player, second downward swipe minimizes.
+- Current media presentation preserved (video fits viewport without cropping; audio-only retains artwork), same player instance, queue position, pause/play state and independent lyric overlay.
+- Tap fullscreen for title, close, previous/play/next and seek. Existing left/right track skip, seek exclusion, short/diagonal rejection, and album queue remain.
+- No playback-access policy or ordinary video subtitle settings changed.
+- Android 16 offline QA: MotionEvent up/down rotation, full viewport, paused position, same playing player on return, tap control, previous album/Shorts/view count regression. Synthetic silent video fixture only; real phone/online playback unverified.
+- Gradle assembleDebug/assembleDebugAndroidTest/lintDebug succeeded. Gesture JVM smoke passed. APK v2/v3 verification and signer unchanged.
+- APK SHA256 2b83d102c722697d7b041b2f90e69fe29aa2648c136dbfac0186e57c1eb15c89; size 78036261.

@@ -433,6 +433,29 @@ public final class RecoveryProbe extends Instrumentation {
      check(((android.view.View)field(a,"albumLyricNow")).isShown(),"separate lyrics remains visible");
      captions.setEnabled(pref);
     });
+    int[] fullGesture={0,0,0};
+    mainCheck(()->{var art=(android.view.View)field(a,"albumArtSpace");int[] spot=new int[2];art.getLocationOnScreen(spot);fullGesture[0]=spot[0]+art.getWidth()/2;fullGesture[1]=spot[1]+art.getHeight()*2/3;fullGesture[2]=Math.round(110*a.getResources().getDisplayMetrics().density);});
+    sendMusicSwipe(fullGesture[0],fullGesture[1],0,-fullGesture[2]);
+    check(await(()->{try{return Boolean.TRUE.equals(field(a,"full"))&&a.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;}catch(Exception ex){return false;}},8000),"music swipe up rotates landscape");
+    SystemClock.sleep(450);
+    mainCheck(()->{
+     var art=(android.view.View)field(a,"albumArtSpace");var frame=(android.view.View)field(a,"videoFrame");var slot=(android.view.View)field(a,"albumVideoSpace");
+     check(PlaybackService.player==local[0]&&Math.abs(local[0].getCurrentPosition()-2200)<300&&!local[0].getPlayWhenReady(),"fullscreen preserves player position and pause");
+     check(slot.getWidth()==art.getWidth()&&slot.getHeight()==art.getHeight()&&art.getWidth()>=frame.getWidth()-3,"fullscreen video fills frame");
+     check(!((android.view.View)field(a,"albumWords")).isShown()&&((android.view.View)field(a,"albumLyricNow")).isShown(),"fullscreen hides ordinary music chrome, keeps lyric");
+     int[] spot=new int[2];art.getLocationOnScreen(spot);fullGesture[0]=spot[0]+art.getWidth()/2;fullGesture[1]=spot[1]+art.getHeight()/3;fullGesture[2]=Math.round(110*a.getResources().getDisplayMetrics().density);
+    });
+    var fullscreenShot=getUiAutomation().takeScreenshot();
+    if(fullscreenShot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"music-fullscreen-1.0.25.png"))){fullscreenShot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+    sendMusicSwipe(fullGesture[0],fullGesture[1],0,0);
+    mainCheck(()->{check(((android.view.View)field(a,"musicFullControls")).isShown(),"fullscreen tap reveals controls");local[0].play();});
+    sendMusicSwipe(fullGesture[0],fullGesture[1],0,fullGesture[2]);
+    check(await(()->{try{return Boolean.FALSE.equals(field(a,"full"))&&a.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT;}catch(Exception ex){return false;}},8000),"music swipe down restores portrait");
+    SystemClock.sleep(450);
+    mainCheck(()->{
+     check(PlaybackService.player==local[0]&&local[0].getPlayWhenReady()&&((android.view.View)field(a,"albumWords")).isShown(),"restore same music player and position");
+     local[0].pause();local[0].seekTo(2200);
+    });
     int[] seekGesture={0,0,0};
     mainCheck(()->{
      var seek=(android.view.View)field(a,"albumSeek");int[] at=new int[2];seek.getLocationOnScreen(at);
@@ -471,7 +494,7 @@ public final class RecoveryProbe extends Instrumentation {
    });
    MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
    check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
-   result.putString("stream","PASS: Music ordinary captions hidden, lyrics preserved, horizontal album tabs and direct album selection, actual right/left swipe, short/seek exclusion, vertical minimize, previous Music UI and Shorts regressions");
+   result.putString("stream","PASS: Music fullscreen up/down real rotation, full viewport and same paused/playing player, tap controls, ordinary captions hidden, lyrics retained, album tabs, right/left, short/seek exclusion, vertical minimize and Shorts regressions");
   }finally{MusicAlbums.delete(c,album.id());for(var extra:extraAlbums)MusicAlbums.delete(c,extra.id());runOnMainSync(a::finish);}
  }
  private void verifyMetadata(Bundle result)throws Exception{
