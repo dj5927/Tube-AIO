@@ -11,13 +11,13 @@ import java.util.regex.Pattern;
 import org.schabi.newpipe.extractor.exceptions.ParsingException;
 import org.schabi.newpipe.extractor.utils.Utils;
 
-final class LocalizedViewCount {
+public final class LocalizedViewCount {
     private static final Pattern CJK = Pattern.compile("[\\p{IsHangul}\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}]");
     private static final Pattern COUNT = Pattern.compile("([0-9]+(?:[.,][0-9]+)*)((?:천만|千万|千萬|백만|百万|百萬|[천만억조千万萬億兆KMB])?)",
             Pattern.CASE_INSENSITIVE);
     private LocalizedViewCount() {}
 
-    static long parse(String text, boolean mixed) throws ParsingException {
+    public static long parse(String text, boolean mixed) throws ParsingException {
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC)
                 .replaceAll("[\\p{Cf}\\p{Zs}\\s]+", " ").trim();
         String numeric = normalized

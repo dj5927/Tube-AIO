@@ -51,18 +51,30 @@ final class ShortsCatalog {
     collect(a.optJSONObject(key),out,depth+1);
   }
  }
+ // Only a labelled count from the existing catalog response is a view count.
+ static long viewCount(String text){
+  if(text==null||text.isBlank()||text.contains("✪"))return -1;
+  String normalized=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFKC).trim();
+  if(!Pattern.compile("(?i)^(?:조회\\s*수\\s*없음|조회\\s*없음|視聴回数なし|暂无观看|暫無觀看|no views|(?:조회\\s*수|視聴回数|观看次数|觀看次數|views?)\\s*[:：]?\\s*[0-9][0-9.,\\s]*(?:천만|백만|[천만억조千万萬億兆KMB])?\\s*(?:회|回|次)?|[0-9][0-9.,\\s]*(?:천만|백만|[천만억조千万萬億兆KMB])?\\s*(?:회(?:\\s*조회)?|views?|回視聴|次观看|次觀看|次播放))$").matcher(normalized).matches())return -1;
+  try{return org.schabi.newpipe.extractor.services.youtube.extractors.LocalizedViewCount.parse(normalized,true);}
+  catch(Exception ignored){return -1;}
+ }
  private static void add(JSONObject s,Map<String,InfoItem> out){
   JSONObject e=object(s,"onTap","innertubeCommand","reelWatchEndpoint"), title=object(s,"overlayMetadata","primaryText");
   if(e==null||title==null)return;
   String id=e.optString("videoId"), name=title.optString("content");
   if(!ID.matcher(id).matches()||name.isEmpty()||out.containsKey(id))return;
   StreamInfoItem i=new StreamInfoItem(0,"https://www.youtube.com/watch?v="+id,name,StreamType.VIDEO_STREAM);
-  i.setShortFormContent(true);i.setUploaderName("");i.setDuration(-1);
+  i.setShortFormContent(true);i.setUploaderName("");i.setDuration(-1);i.setViewCount(-1);
   JSONObject v=object(s,"thumbnailViewModel","thumbnailViewModel","image");
   JSONArray a=v==null?null:v.optJSONArray("sources");JSONObject thumb=a==null?null:a.optJSONObject(0);
   String url=thumb==null?"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg":thumb.optString("url");
   JSONObject detail=object(s,"overlayMetadata","secondaryText");
-  if(detail!=null)i.setShortDescription(detail.optString("content",""));
+  if(detail!=null){
+   String text=detail.optString("content","");
+   i.setShortDescription(text);
+   i.setViewCount(viewCount(text));
+  }
   i.setThumbnails(Collections.singletonList(new Image(url,thumb==null?480:thumb.optInt("width"),thumb==null?360:thumb.optInt("height"),Image.ResolutionLevel.MEDIUM)));
   out.put(id,i);
  }

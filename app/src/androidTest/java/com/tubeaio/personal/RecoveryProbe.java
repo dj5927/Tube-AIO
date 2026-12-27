@@ -131,6 +131,16 @@ public final class RecoveryProbe extends Instrumentation {
     check(findText(resultsView,album.name())!=null,"album name visible");
     check(findText(resultsView,songs.get(0).title())!=null,"song visible");
     check(findText(resultsView,UiText.t(R.string.album_play_all))!=null&&findText(resultsView,UiText.t(R.string.album_shuffle))!=null,"play/shuffle buttons");
+    // Exercise the separate HTML catalog path used by the Shorts feed, not just NewPipe.
+    String raw="{\"contents\":{\"twoColumnSearchResultsRenderer\":{\"primaryContents\":{\"sectionListRenderer\":{\"contents\":[{\"shortsLockupViewModel\":{\"onTap\":{\"innertubeCommand\":{\"reelWatchEndpoint\":{\"videoId\":\"qaAlbum0001\"}}},\"overlayMetadata\":{\"primaryText\":{\"content\":\"QA catalog\"},\"secondaryText\":{\"content\":\"조회수 1.5만회\"}}}}]}}}}}";
+    var extracted=ShortsCatalog.parse("var ytInitialData = "+raw+";");
+    check(extracted.size()==1&&((org.schabi.newpipe.extractor.stream.StreamInfoItem)extracted.get(0)).getViewCount()==15000,"HTML Shorts catalog view count");
+    check(ShortsCatalog.viewCount("조회수 없음")==0&&ShortsCatalog.viewCount("1.2K views")==1200&&ShortsCatalog.viewCount("2 days ago")==-1&&ShortsCatalog.viewCount("3 comments 2 views")==-1,"catalog no fabricated count");
+    var catalogTile=(android.view.View)invoke(a,"shortTile",new Class<?>[]{org.schabi.newpipe.extractor.stream.StreamInfoItem.class,Runnable.class},extracted.get(0),(Runnable)()->{});
+    check(findText(catalogTile,UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(15000)+UiText.t(R.string.ui_views))!=null,"catalog rendered count");
+    invoke(a,"explore",new Class<?>[]{});
+    check(findText((android.view.View)field(a,"drawer"),UiText.t(R.string.my_albums))!=null,"drawer album entry");
+    invoke(a,"closeDrawer",new Class<?>[]{});
     // Verify the actual Shorts poster view, including zero counts.
     var row=new org.schabi.newpipe.extractor.stream.StreamInfoItem(0,"https://www.youtube.com/shorts/qaAlbum0001","QA Shorts title",org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM);
     row.setShortFormContent(true);row.setViewCount(15000);
@@ -139,6 +149,13 @@ public final class RecoveryProbe extends Instrumentation {
     check(findText(tile,UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(15000)+UiText.t(R.string.ui_views))!=null,"Shorts count below title");
     row.setViewCount(0);tile=(android.view.View)invoke(a,"shortTile",new Class<?>[]{org.schabi.newpipe.extractor.stream.StreamInfoItem.class,Runnable.class},row,(Runnable)()->{});
     check(findText(tile,UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(0)+UiText.t(R.string.ui_views))!=null,"zero views visible");
+    row.setViewCount(-1);
+    tile=(android.view.View)invoke(a,"shortTile",new Class<?>[]{org.schabi.newpipe.extractor.stream.StreamInfoItem.class,Runnable.class},row,(Runnable)()->{});
+    var detail=new org.schabi.newpipe.extractor.stream.StreamInfo(0,row.getUrl(),row.getUrl(),org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM,"qaAlbum0001","QA Shorts",0);
+    detail.setViewCount(22000);put(a,"shortPlayback",true);
+    invoke(a,"rememberShortViewCount",new Class<?>[]{org.schabi.newpipe.extractor.stream.StreamInfo.class},detail);
+    check(findText(tile,UiText.t(R.string.ui_views_fc950)+WatchSocial.compact(22000)+UiText.t(R.string.ui_views))!=null,"detail count refreshes existing tile");
+    put(a,"shortPlayback",false);
     // Populate the normal navigation path with an album and verify the terminal item cannot advance.
     PlaybackService.offerNavigation(songs.get(2).url(),songs.stream().map(MusicAlbums.Track::url).toList(),2,0,album.id());
     var mark=new PlaybackBookmark(songs.get(2).url(),songs.get(2).title(),0,false,true,true,false,null);
@@ -191,9 +208,45 @@ public final class RecoveryProbe extends Instrumentation {
    sendPointerSync(android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,gesture[0],gesture[1]+gesture[2],0));
    SystemClock.sleep(450);
    mainCheck(()->{check(field(a,"commentSheet")==null&&Boolean.TRUE.equals(field(a,"full")),"drag dismissal keeps fullscreen");});
+   mainCheck(()->{
+    invoke(a,"setFull",new Class<?>[]{boolean.class},false);
+    put(a,"albumPlaybackId",album.id());put(a,"playingMusic",true);put(a,"longIndex",0);
+    var entry=Class.forName("com.tubeaio.personal.MainActivity$LongEntry").getDeclaredConstructor(String.class,boolean.class);entry.setAccessible(true);
+    @SuppressWarnings("unchecked") java.util.List<Object> queue=(java.util.List<Object>)field(a,"longQueue");
+    queue.clear();for(var song:songs)queue.add(entry.newInstance(song.url(),true));
+    invoke(a,"displayWatch",new Class<?>[]{boolean.class},true);
+   });
+   check(await(()->{try{var scene=(android.view.View)field(a,"scene");return scene.getHeight()>scene.getWidth()&&scene.getWidth()>0;}catch(Exception e){return false;}},8000),"album portrait");
+   SystemClock.sleep(300);
+   mainCheck(()->{
+    var player=(android.view.View)field(a,"albumArtwork");var scene=(android.view.View)field(a,"scene");
+    var cover=(android.view.View)field(a,"albumCover");
+    check(player.isShown()&&player.getHeight()>=scene.getHeight()*.9f,"dedicated album occupies player area");
+    check(cover.getHeight()>scene.getHeight()*.36f&&cover.getWidth()>scene.getWidth()*.78f&&Math.abs(cover.getWidth()-cover.getHeight())<=2,"large square cover");
+    check(!((android.view.View)field(a,"header")).isShown()&&!((android.view.View)field(a,"watchScroll")).isShown(),"no regular video UI");
+    check(((android.view.View)field(a,"albumSeek")).isShown()&&((android.view.View)field(a,"albumPlay")).isShown()&&((android.view.View)field(a,"albumNext")).isShown(),"seek and transport visible");
+    var art=android.graphics.Bitmap.createBitmap(480,480,android.graphics.Bitmap.Config.ARGB_8888);
+    var canvas=new android.graphics.Canvas(art);
+    var paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    paint.setShader(new android.graphics.LinearGradient(0,0,480,480,0xff598cbc,0xff1a334b,android.graphics.Shader.TileMode.CLAMP));canvas.drawRect(0,0,480,480,paint);
+    paint.setShader(null);paint.setColor(0xffd9e7f2);canvas.drawCircle(240,240,130,paint);
+    paint.setColor(0xff437491);canvas.drawCircle(240,240,105,paint);paint.setColor(0xffe0eff4);canvas.drawCircle(240,240,22,paint);
+    ((android.widget.ImageView)cover).setImageBitmap(art);
+    var shuffle=(android.view.View)field(a,"albumShuffle");shuffle.performClick();
+    check(Boolean.TRUE.equals(field(a,"albumShuffleOn"))&&Integer.valueOf(0).equals(field(a,"longIndex")),"live shuffle retains current");
+    shuffle.performClick();check(Boolean.FALSE.equals(field(a,"albumShuffleOn")),"shuffle off");
+   });
+   SystemClock.sleep(400);
+   var screenshot=getUiAutomation().takeScreenshot();
+   if(screenshot!=null)try(var output=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"album-player-1.0.21.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);}
+   mainCheck(()->{
+    var player=(android.view.View)field(a,"albumArtwork");
+    invoke(a,"displayWatch",new Class<?>[]{boolean.class},false);
+    check(!player.isShown(),"album player minimizes");
+   });
    MusicAlbums.remove(c,album.id(),songs.get(1).id());check(MusicAlbums.find(c,album.id()).tracks().size()==2,"remove track");
    check(MusicAlbums.rename(c,album.id(),album.name()+" renamed"),"rename");
-   result.putString("stream","PASS: actual album UI, persistent add/duplicate/remove/rename, Shorts title/count incl zero, finite queue, full-screen buttons, one-third scrollable comments and dismissal");
+   result.putString("stream","PASS: actual album UI, drawer, portrait full player/cover/controls, live shuffle, HTML catalog and Shorts count, finite queue, fullscreen comments");
   }finally{MusicAlbums.delete(c,album.id());runOnMainSync(a::finish);}
  }
  private void verifyMetadata(Bundle result)throws Exception{

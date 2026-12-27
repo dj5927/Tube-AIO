@@ -1,0 +1,20 @@
+Tube AIO 1.0.21 / code 77
+APK bytes 78297250
+SHA-256 79c8eb2ad73b8461f7fe9537c7220e9af0a4c06c006d60f8d12cd8b38d104e3f
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+Shorts: HTML catalog now assigns a verified labelled view count to StreamInfoItem,
+using the same localized parser as normal NewPipe results. Unknown is -1, not
+fabricated zero. Visible tiles update from the already-loaded detail metadata
+when it is available, without additional requests. Landing display cache v3.
+My albums: drawer shortcut, adaptive dedicated player, large square cover,
+song and artist, timeline and elapsed/duration, previous/play/next, shuffle,
+video, queue, share and add. Album queue remains finite; back minimizes playback.
+
+Gradle 9.9.2 offline assembleDebug, assembleDebugAndroidTest and lintDebug passed.
+Android 16 offline instrumentation: real catalog parser and rendered counts,
+unknown/zero handling, detail count refresh, drawer album entry, portrait
+full player, square artwork, transport controls and shuffle retaining track,
+finite queue and fullscreen comment sheet regression. Six NewPipe list renderer
+checks passed. Synthetic metadata only; no live YouTube music playback or
+physical-device testing. Screenshot depicts synthetic QA cover and track.
