@@ -48,6 +48,7 @@ public:
         return control_.requestOpen();
     }
     void close(){display_.close();control_.requestClose();began_=false;if(audioPrepared_){audioPrepared_=false;if(audio_.revoke)audio_.revoke();}}
+    bool capturing()const{return began_||control_.snapshot().requested;}
     bool touch(TouchKind kind,int x,int y,int screen){return display_.handleLowerTouch(kind,x,y,screen);}
     int pollTimeout(int defaultMs)const{return control_.snapshot().requested?std::min(defaultMs,16):display_.pollTimeout(defaultMs);}
     GainPair gains()const{

@@ -1,0 +1,146 @@
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -51,6 +51,7 @@
+ #include "nas.h"
+ #include "gbarun.h"
+ #include "menumem.h"
++#include "tube/rgds_game_binding.hpp"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -3938,7 +3939,7 @@
+ 	bool mouseOn = false;
+ 	bool keysOn = false;
+ 	int mkxpTextWrite = -1;
+-	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi)
++	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi, tube::RgdsGameBinding* tubeBinding = nullptr)
+ 	{
+ 		auto markMkxpQuit = [&]() {
+ 			if (gameSysId != "mkxp") return;
+@@ -4089,6 +4090,25 @@
+ 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
+ 			settingsView.gbaAttach(gbaHost.get());
+ 		}
++		// Disabled unless the trusted pre-game supervisor supplied a qualified binding.
++		auto* tubePanel = tubeBinding ? tubeBinding->controller : nullptr;
++		bool tubeRestoring=false, tubeRestoreSubmitted=false;
++		const bool tubeParental=tubePanel && parental::on(o.data);
++		auto tubeFacts = [&]() {
++			tube::LowerPolicy p{};
++			if (!tubePanel || !tubeBinding->ready || !tubeBinding->awake) return p;
++			p.runtimeQualified = tubeBinding->ready();
++			p.gameAlive = true;
++			p.topLease = paint && gameScreen == 0 && !pspDuoLease && disp.leasedScreen() == 0;
++			p.singleScreen = p.topLease && !nativeControl && !nativeKyuhachi && !scummPanel && !swanNative;
++			p.lowerTouch = input.hasTouch(panelScreen);
++			p.awake = tubeBinding->awake();
++			p.menuOpen = settingsView.runningGameSettingsOpen() || settingsView.rpgMenuActive() || settingsView.swanMenuActive();
++			p.modalOpen = settingsView.gameQuitPending() || tubeParental || !noticeTitle(nowMs()).empty() || (volume && volume->active(nowMs()));
++			const auto view = settingsView.gamePanelView();
++			p.companionOpen = companion.active() || gameComp.active() || !!gbaHost || settingsView.gameKeysOpen() || (!view.empty() && view != "game");
++			return p;
++		};
+ 		gameNoticeScreen = panelScreen;	// (the notifications on the panel meanwhile)
+ 		be.invalidate();
+ 		bool want = true;
+@@ -4189,7 +4209,17 @@
+ 				const bool pspMenuVisible=editing || settingsView.rpgMenuActive();
+ 				const bool canPaint=paint && (!pspDuoLease ||
+ 					(!pspMenuFallback && (pspMenuVisible || (volume && volume->active(t)))));
+-				if (canPaint && want && !disp.flipPending())
++				bool tubeOwnsPanel = false;
++				if (tubePanel)
++				{
++					auto facts = tubeFacts();
++					if (settingsView.gameTubeOffer(tubePanel->offer(facts, disp, panelScreen))) want = true;
++					auto state = tubePanel->tick<Damage>(facts, disp, be, panelScreen);
++					tubeOwnsPanel = state == tube::LowerPresent::waiting || state == tube::LowerPresent::presented;
++					if (state == tube::LowerPresent::restore) { tubeRestoring=true; tubeRestoreSubmitted=false; want=true; }
++					if (tubeRestoring && tubeRestoreSubmitted && !disp.flipPending()) { tubeRestoring=false; tubeRestoreSubmitted=false; }
++				}
++				if (canPaint && !tubeOwnsPanel && want && !disp.flipPending())
+ 				{
+                     if (editing) {
+                         // The emulator owns gameScreen through its existing DRM lease.
+@@ -4224,7 +4254,7 @@
+                         const uint32_t* pixels[2]={be.pixels(0),be.pixels(1)};
+                         Damage submission[2]={be.takeDamage(0),be.takeDamage(1)};
+                         submission[gameScreen]=Damage{};
+-                        disp.present(pixels,submission);
++                        if (disp.present(pixels,submission) && tubeRestoring && disp.frameSubmitted()) tubeRestoreSubmitted=true;
+                         // Discard queued activation events until Banana's editor
+                         // is visible on its own panel; do not press A here again.
+                         bfSettingsAcceptInput=true;
+@@ -4277,14 +4307,14 @@
+ 					if(!volumeActive || volumeShown) volumeBottom=false;
+ 					const uint32_t* scr[2] = { be.pixels(0), be.pixels(1) };
+ 					Damage dmg[2] = { be.takeDamage(0), be.takeDamage(1) };
+-					disp.present(scr, dmg);
++					if (disp.present(scr, dmg) && tubeRestoring && disp.frameSubmitted()) tubeRestoreSubmitted=true;
+                         want = false;
+                     }
+ 				}
+ 			}
+ 			// for testing over SSH (as /run/banana/launch): "x y" in /run/banana/panel-tap, a tap on the game panel at
+ 			// that place of a 640x480 panel (the companion's tabs and pages, with no hands on the handheld)
+-			if (paint && !pspDuoLease && access("/run/banana/panel-tap", F_OK) == 0)
++			if (paint && !pspDuoLease && (!tubePanel || (!tubePanel->capturing() && !tubeRestoring)) && access("/run/banana/panel-tap", F_OK) == 0)
+ 			{
+ 				// ("tab N": the game companion's page N, 0-6, 7 the Game tab)
+ 				float tx = -1, ty = -1;
+@@ -4329,7 +4359,8 @@
+ 			for (int i = 0; i < ni; i++) fds[nf++] = { in[i], POLLIN, 0 };
+ 			if (outFd >= 0) { outAt = nf; fds[nf++] = { outFd, POLLIN, 0 }; }
+ 			if (pidFd >= 0) { pidAt = nf; fds[nf++] = { pidFd, POLLIN, 0 }; }
+-			if (poll(fds, nf, compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100)) <= 0) continue;	// (an export's answer is looked for, not signalled)
++			const int panelWait = compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100);
++			if (poll(fds, nf, tubePanel ? tubePanel->pollTimeout(panelWait) : panelWait) <= 0) continue;	// (an export's answer is looked for, not signalled)
+ 			if (pidAt >= 0 && (fds[pidAt].revents & POLLIN)) continue;	// it ended: waitpid above
+ 			if (fds[0].revents & POLLIN) disp.handleEvents();
+ 			if (outAt >= 0 && (fds[outAt].revents & POLLIN))
+@@ -4395,6 +4426,7 @@
+ 					{
+ 						// the buttons are the game's; F and a Companion button (the back button's job by default) also
+ 						// switch the panel between its menu and the companion
++						if (tubePanel && ev.type == InputEvent::PRESS && ev.key == Key::MENU) { if(tubePanel->capturing()){tubeRestoring=true;tubeRestoreSubmitted=false;} tubePanel->close(); want = true; }
+ 						if (ev.type == InputEvent::PRESS)
+ 						{
+ 							std::lock_guard<std::mutex> l(worker.uiLock);
+@@ -4460,6 +4492,16 @@
+ 							}
+ 							return;
+ 						}
++                        if(tubePanel && (tubePanel->capturing() || tubeRestoring) && ev.screen==panelScreen) {
++                            if(ev.touchCancelled) { tubeRestoring=true;tubeRestoreSubmitted=false;tubePanel->close(); want=true; return; }
++                            if(!ev.touchPrimary) return;
++                            if(ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_MOVE || ev.type==InputEvent::TOUCH_UP) {
++                                bottomIdle.activity(nowMs());
++                                auto kind=ev.type==InputEvent::TOUCH_DOWN?tube::TouchKind::down:ev.type==InputEvent::TOUCH_UP?tube::TouchKind::up:tube::TouchKind::move;
++                                tubePanel->touch(kind,static_cast<int>(ev.x),static_cast<int>(ev.y),ev.screen);
++                                return; // never feed a covered tile
++                            }
++                        }
+                         if(paint && settingsView.runningGameSettingsOpen()) {
+                             if(!ev.touchPrimary || ev.touchCancelled) return;
+                             const int editorScreen=nativeEasy && settingsView.rpgTopMenu()?gameScreen:panelScreen;
+@@ -4502,6 +4544,11 @@
+ 							syncRpgPause();
+ 						}
+ 						want = true;
++						if (a == Settings::G_TUBE) {
++							std::lock_guard<std::mutex> l(worker.uiLock);
++							if(tubePanel) tubePanel->tapLaunch(tubeFacts(), disp, panelScreen);
++							return; // only the native touch route, never an emulator command
++						}
+ 						char slotCmd[32];
+ 						snprintf(slotCmd, sizeof slotCmd, "LOAD_STATE_SLOT %d\n", settingsView.gameSlot());
+ 						if(nativeEasy && (a==Settings::G_SAVE || a==Settings::G_LOAD))
+@@ -4520,6 +4567,8 @@
+ 		}
+         {
+             std::lock_guard<std::mutex> l(worker.uiLock);
++            if(tubePanel) tubePanel->close();
++            settingsView.gameTubeOffer(false);
+             settingsView.closeRunningGameSettings();
+         }
+ 		if (pidFd >= 0) ::close(pidFd);
