@@ -19,7 +19,9 @@ cleanup(){
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 # Use system Python environment before adding the app's private runtime libs.
-python3 "$D/../preview.py" --port 8765 --mode standalone --game-panels none --ready-file "$run/ready" &
+set -- --port 8765 --mode standalone --game-panels none --ready-file "$run/ready"
+if [ -n "${TUBE_LIBRARY_FILE:-}" ]; then set -- "$@" --library-file "$TUBE_LIBRARY_FILE"; fi
+python3 "$D/../preview.py" "$@" &
 server=$!
 i=0
 while [ "$i" -lt 100 ]; do

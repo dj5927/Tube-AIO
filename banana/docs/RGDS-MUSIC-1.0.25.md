@@ -1,0 +1,11 @@
+# RG DS Tube AIO — Android 1.0.25 interaction port
+2026-12-28 source candidate (not a firmware or installable package).
+
+- Native target link: 52153658109 passed using the preserved exact SDK; native offline 52153658147 passed. The fd boundary is unchanged and failure remains closed.
+- Fixed browser's reserved window.top identifier after reproducing the previously invisible UI in real Chromium.
+- Local music catalog and named albums, existing/new album addition, play whole/shuffle, current/album horizontal tabs, previous/next, single-track ALL/ONE, local history/save/like, user-entered text/LRC, local share link, separate official player transport and position control. Unknown view counts stay unknown; only known local metadata is displayed, no fabricated count.
+- In fixed dual screens, vertical gesture on lower player's title bar toggles larger player (not phone rotation); right next/left previous require deliberate 72 px directional motion. No gestures over the official iframe; official controls remain visible. During a single-screen game the 640x480 lower screen fits the official player (at least 200 px each dimension) plus controls and all three sound modes without requiring scroll. Dual games remain excluded.
+- New explicit load creates a new official iframe sequence; old callbacks cannot advance a new session. On explicit access denial in an album, move forward to a different not-refused item only, never retry same denied item or wrap automatically. No protected media retrieval, audio extraction or hidden playback.
+- A supervisor-provisioned private owned library file via --library-file / TUBE_LIBRARY_FILE allows atomic ID/library persistence. Default preview is session-only. Native owner and PCM contracts are unchanged.
+- Passed Windows Chromium real DOM/pointer offline test, 15 Python tests in local RGDS WSL, JS official player mock. Target/native CI for new source pending on push.
+- Remaining: official metadata/search/comments API and OAuth account actions are not connected (no API key or account authorization). Audio-only YouTube stream is not provided through official embed; native separate game/video gains remain available. Device runtime closure, root-owned runtime setup, sandbox-enabled firmware requirements and physical playback/audio/pad/lid tests still needed. No user firmware updated.

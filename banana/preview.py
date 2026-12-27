@@ -8,15 +8,18 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit
 from session import Session
+from library_store import LibraryStore
 from host_control import HostControl
 
 WEB = Path(__file__).resolve().parent / 'web'
 
 
-def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None):
+def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None, library_file: Path | None = None):
     if owner_managed and (preview or mode!="in-game" or game_panels!="single" or control_socket is None):
         raise ValueError("owner-managed mode requires explicit single-screen game and private control socket")
     session = Session(); session.configure(mode, game_panels)
+    store = LibraryStore(library_file) if library_file else None
+    if store:store.load(session)
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, data, typ='application/json; charset=utf-8'):
@@ -32,7 +35,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
             path = urlsplit(self.path).path
             if path == '/api/state':
                 with lock: state = session.snapshot()
-                self.reply(200, {**state, 'preview': preview}); return
+                self.reply(200, {**state, 'preview': preview,'library_persistent':store is not None}); return
             files = {'/': ('index.html','text/html; charset=utf-8'), '/app.js': ('app.js','application/javascript; charset=utf-8'), '/style.css': ('style.css','text/css; charset=utf-8')}
             if path not in files: self.reply(404, {'error':'not found'}); return
             name, typ = files[path]; self.reply(200, (WEB/name).read_bytes(), typ)
@@ -52,8 +55,11 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                         session.configure(value['mode'], value['game_panels'])
                     elif name == 'open' and owner_managed: raise ValueError('native owner owns display launch')
                     else: session.action(name, value)
+                    if store and (name in ('load','album_add','album_remove','album_play','queue_select','skip','save','like','lyrics') or name=='player_event' and isinstance(value,dict) and value.get('event') in ('state','error')):store.save(session)
                     result = session.snapshot()
-                self.reply(200, {**result,'preview':preview})
+                self.reply(200, {**result,'preview':preview,'library_persistent':store is not None})
+            except OSError:
+                self.reply(503, {'error':'로컬 보관함 저장 실패'})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
                 self.reply(400, {'error':str(exc)})
     server = ThreadingHTTPServer(('127.0.0.1',port), Handler)
@@ -82,5 +88,5 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
 
 if __name__ == '__main__':
     p=argparse.ArgumentParser(); p.add_argument('--port', type=int, default=8765); p.add_argument('--preview',action='store_true')
-    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true');p.add_argument('--ready-file',type=Path)
-    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed,args.ready_file)
+    p.add_argument('--mode',choices=['standalone','in-game'],default='standalone');p.add_argument('--game-panels',choices=['none','single','dual'],default='none');p.add_argument('--control-socket',type=Path);p.add_argument('--owner-managed',action='store_true');p.add_argument('--ready-file',type=Path);p.add_argument('--library-file',type=Path)
+    args=p.parse_args();serve(args.port,args.preview,args.mode,args.game_panels,args.control_socket,args.owner_managed,args.ready_file,args.library_file)
