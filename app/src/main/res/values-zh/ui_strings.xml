@@ -375,4 +375,9 @@
     <string name="diagnostics_clear_confirm">清除播放诊断记录？</string>
     <string name="access_refused_title">播放访问被拒绝</string>
     <string name="access_refused">视频服务拒绝了播放请求。</string>
+    <string name="ota_package_unreadable">无法读取APK信息，请尝试直接安装已验证的发布版本。</string>
+    <string name="ota_package_mismatch">应用包名或信息不匹配。</string>
+    <string name="ota_version_mismatch">APK版本与发布版本不匹配。</string>
+    <string name="ota_signer_unreadable">无法读取签名证书。</string>
+    <string name="ota_signer_mismatch">签名证书与已安装应用不匹配。</string>
 </resources>

@@ -26,7 +26,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -261,27 +260,55 @@ final class PrivateUpdates {
  @SuppressWarnings("deprecation")
  private static void verifyPackage(Context context, File file, String expectedVersion) throws Exception {
   PackageManager pm = context.getPackageManager();
-  int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
-  PackageInfo current = pm.getPackageInfo(context.getPackageName(), flags);
-  PackageInfo update = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
-  if (update == null || !context.getPackageName().equals(update.packageName) ||
-      (expectedVersion != null && !expectedVersion.equals(update.versionName)) ||
-      !sameSigner(current, update))
-   throw new UpdateError(UiText.t(R.string.ui_app_id_version_or_signature_doesn_t_match_the_installed_tube_aio));
-  long currentCode = Build.VERSION.SDK_INT >= 28 ? current.getLongVersionCode() : current.versionCode;
-  long updateCode = Build.VERSION.SDK_INT >= 28 ? update.getLongVersionCode() : update.versionCode;
+  SignedPackage currentRecord=readSignedPackage(pm,context.getPackageName(),null);
+  SignedPackage updateRecord=readSignedPackage(pm,context.getPackageName(),file);
+  PackageInfo current=currentRecord.info, update=updateRecord.info;
+  if(!context.getPackageName().equals(current.packageName)||!context.getPackageName().equals(update.packageName))
+   throw new UpdateError(UiText.t(R.string.ota_package_mismatch));
+  if(expectedVersion!=null&&!expectedVersion.equals(update.versionName))
+   throw new UpdateError(UiText.t(R.string.ota_version_mismatch));
+  if(!UpdateSignerPolicy.matches(currentRecord.signers,updateRecord.signers,currentRecord.legacy||updateRecord.legacy))
+   throw new UpdateError(UiText.t(R.string.ota_signer_mismatch));
+  long currentCode=versionCode(current), updateCode=versionCode(update);
   if (updateCode <= currentCode || compareVersions(update.versionName, current.versionName) <= 0)
    throw new UpdateError(UiText.t(R.string.ui_this_version_is_not_newer_than_the_installed_app));
  }
 
+ private record SignedPackage(PackageInfo info,java.util.Set<String> signers,boolean legacy){}
  @SuppressWarnings("deprecation")
- private static boolean sameSigner(PackageInfo installed, PackageInfo candidate) {
-  Signature[] a = Build.VERSION.SDK_INT >= 28 ?
-   (installed.signingInfo == null ? null : installed.signingInfo.getApkContentsSigners()) : installed.signatures;
-  Signature[] b = Build.VERSION.SDK_INT >= 28 ?
-   (candidate.signingInfo == null ? null : candidate.signingInfo.getApkContentsSigners()) : candidate.signatures;
-  return a != null && b != null && a.length > 0 && a.length == b.length &&
-   new HashSet<>(Arrays.asList(a)).equals(new HashSet<>(Arrays.asList(b)));
+ private static long versionCode(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
+ @SuppressWarnings("deprecation")
+ private static SignedPackage readSignedPackage(PackageManager pm,String installedId,File archive)throws Exception{
+  PackageInfo modern=null;
+  if(Build.VERSION.SDK_INT>=28){
+   Signature[] signatures=null;
+   try{
+    modern=archive==null?pm.getPackageInfo(installedId,PackageManager.GET_SIGNING_CERTIFICATES):
+       pm.getPackageArchiveInfo(archive.getAbsolutePath(),PackageManager.GET_SIGNING_CERTIFICATES);
+    if(modern!=null&&modern.signingInfo!=null)signatures=modern.signingInfo.getApkContentsSigners();
+   }catch(RuntimeException|LinkageError unsupported){/* custom firmware may not expose modern signing data */}
+   if(modern!=null&&signatures!=null&&signatures.length>0)
+    return new SignedPackage(modern,fingerprints(signatures),false);
+  }
+  // Only missing signing data is eligible for compatibility lookup. Never ignore a mismatch.
+  PackageInfo legacy=archive==null?pm.getPackageInfo(installedId,PackageManager.GET_SIGNATURES):
+    pm.getPackageArchiveInfo(archive.getAbsolutePath(),PackageManager.GET_SIGNATURES);
+  if(legacy==null)throw new UpdateError(UiText.t(R.string.ota_package_unreadable));
+  if(modern!=null&&(!java.util.Objects.equals(modern.packageName,legacy.packageName)||
+    !java.util.Objects.equals(modern.versionName,legacy.versionName)||versionCode(modern)!=versionCode(legacy)))
+   throw new UpdateError(UiText.t(R.string.ota_package_mismatch));
+  if(legacy.signatures==null||legacy.signatures.length==0)
+   throw new UpdateError(UiText.t(R.string.ota_signer_unreadable));
+  return new SignedPackage(legacy,fingerprints(legacy.signatures),true);
+ }
+ private static java.util.Set<String> fingerprints(Signature[] signatures)throws Exception{
+  java.util.Set<String> result=new HashSet<>();
+  MessageDigest sha=MessageDigest.getInstance("SHA-256");
+  for(Signature s:signatures){
+   if(s==null||!result.add(hex(sha.digest(s.toByteArray()))))
+    throw new UpdateError(UiText.t(R.string.ota_signer_unreadable));
+  }
+  return result;
  }
 
  private static int compareVersions(String a, String b) throws IOException {

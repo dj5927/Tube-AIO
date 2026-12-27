@@ -375,4 +375,9 @@
     <string name="diagnostics_clear_confirm">再生診断ログを削除しますか？</string>
     <string name="access_refused_title">再生アクセスが拒否されました</string>
     <string name="access_refused">動画サービスが再生リクエストを拒否しました。</string>
+    <string name="ota_package_unreadable">APKの情報を読み取れません。検証済みのAPKを直接インストールしてください。</string>
+    <string name="ota_package_mismatch">パッケージIDまたは情報が一致しません。</string>
+    <string name="ota_version_mismatch">APKのバージョンがリリースと一致しません。</string>
+    <string name="ota_signer_unreadable">署名証明書を読み取れません。</string>
+    <string name="ota_signer_mismatch">インストール済みアプリと署名証明書が一致しません。</string>
 </resources>

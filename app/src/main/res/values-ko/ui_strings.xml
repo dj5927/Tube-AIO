@@ -375,4 +375,9 @@
     <string name="diagnostics_clear_confirm">재생 진단 기록을 지울까요?</string>
     <string name="access_refused_title">재생 접근 거부</string>
     <string name="access_refused">영상 서비스에서 재생 요청을 거부했습니다.</string>
+    <string name="ota_package_unreadable">APK 정보를 읽을 수 없어요. 검증된 릴리스 APK를 직접 설치해 보세요.</string>
+    <string name="ota_package_mismatch">앱 ID 또는 패키지 정보가 일치하지 않아요.</string>
+    <string name="ota_version_mismatch">APK 버전이 릴리스와 일치하지 않아요.</string>
+    <string name="ota_signer_unreadable">APK 서명 인증서를 읽을 수 없어요.</string>
+    <string name="ota_signer_mismatch">설치된 앱과 서명 인증서가 일치하지 않아요.</string>
 </resources>

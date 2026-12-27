@@ -12,8 +12,8 @@ import java.util.Collections;
 /** Emulator-only integration probe. No test hook in the production APK. */
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
- private boolean music,screenOff,denied;
- @Override public void onCreate(Bundle args){super.onCreate(args);music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));denied="true".equals(args.getString("denied"));start();}
+ private boolean music,screenOff,denied,ota;
+ @Override public void onCreate(Bundle args){super.onCreate(args);music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));denied="true".equals(args.getString("denied"));ota="true".equals(args.getString("ota"));start();}
  private void check(boolean value,String message){if(!value)throw new AssertionError(message);}
  private boolean await(java.util.function.BooleanSupplier condition,long timeout){
   long end=SystemClock.elapsedRealtime()+timeout;
@@ -22,9 +22,25 @@ public final class RecoveryProbe extends Instrumentation {
    if(result[0])return true;SystemClock.sleep(250);
   }return false;
  }
+ @SuppressWarnings("deprecation")
+ private void verifyOta(Bundle result)throws Exception{
+  Context c=getTargetContext();
+  var pm=c.getPackageManager();
+  var archive=new java.io.File(c.getApplicationInfo().sourceDir);
+  var legacy=pm.getPackageArchiveInfo(archive.getAbsolutePath(),android.content.pm.PackageManager.GET_SIGNATURES);
+  var installed=pm.getPackageInfo(c.getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES);
+  check(legacy!=null&&legacy.signatures!=null&&installed.signatures!=null&&legacy.signatures.length==1&&installed.signatures.length==1&&legacy.signatures[0].equals(installed.signatures[0]),"legacy package signatures match");
+  var verify=PrivateUpdates.class.getDeclaredMethod("verifyPackage",Context.class,java.io.File.class,String.class);verify.setAccessible(true);
+  try{verify.invoke(null,c,archive,legacy.versionName);throw new AssertionError("accepted equal version");}
+  catch(java.lang.reflect.InvocationTargetException expected){
+   check(UiText.t(R.string.ui_this_version_is_not_newer_than_the_installed_app).equals(expected.getCause().getMessage()),"real APK verified before equal-version rejection");
+  }
+  result.putString("stream","PASS: real installed APK legacy signature lookup and strict OTA identity/version check");
+ }
  @Override public void onStart(){
   Bundle result=new Bundle();
   try{
+   if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
    Intent launch=new Intent(Intent.ACTION_SEND).setClass(getTargetContext(),MainActivity.class).setType("text/plain")
     .putExtra(Intent.EXTRA_TEXT,"https://"+(music?"music":"www")+".youtube.com/watch?v=aqz-KE-bpKQ").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
    Activity activity=startActivitySync(launch);

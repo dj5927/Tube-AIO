@@ -3046,7 +3046,7 @@ public class MainActivity extends Activity {
     });
    }
    try{
-    StreamInfo info=attachedInfo!=null?attachedInfo:resume!=null?streamWarmup.refresh(url):streamWarmup.get(url);
+    StreamInfo info=attachedInfo!=null?attachedInfo:streamWarmup.loadForPlayback(getApplicationContext(),url,resume!=null);
     android.util.Log.d("TubeTiming","stream info "+(SystemClock.elapsedRealtime()-started)+"ms warm="+warm);
     ui.post(()->{
      if(!validPlayback(openSeries))return;
@@ -3087,7 +3087,7 @@ public class MainActivity extends Activity {
      watchStatus.setText(UiText.t(R.string.ui_previous_playback_information_is_unavailable_press_play_to_retry));
      button(related,UiText.t(R.string.ui_try_again),()->restore(resume),false);return;
     }
-    now.setText(UiText.t(R.string.ui_can_t_play));fullTitle.setText(UiText.t(R.string.ui_can_t_play));watchStatus.setText(UiText.t(R.string.ui_couldn_t_load_video_information));LinearLayout r=row();related.addView(r);button(r,UiText.t(R.string.ui_try_again),()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
+    now.setText(UiText.t(R.string.ui_can_t_play));fullTitle.setText(UiText.t(R.string.ui_can_t_play));watchStatus.setText(UiText.t(R.string.ui_couldn_t_load_video_information)+" ("+MetadataFailure.description(e)+")");LinearLayout r=row();related.addView(r);button(r,UiText.t(R.string.ui_try_again),()->open(url,audio,reel,at,historyOpen,knownKind,keepLongQueue),false);
     String id=shortVideoKey(url);
     if(id.matches("[A-Za-z0-9_-]{11}")){
      if(shortPlayback)showShortFailure(id,()->open(url,audio,reel,at,historyOpen,knownKind));

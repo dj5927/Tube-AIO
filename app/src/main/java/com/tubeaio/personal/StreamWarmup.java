@@ -23,6 +23,21 @@ final class StreamWarmup {
   return e!=null&&SystemClock.elapsedRealtime()-e.at<TTL?e.info:null;
  }
  boolean isWarm(String url){return ready(url)!=null;}
+ StreamInfo loadForPlayback(android.content.Context context,String url,boolean refresh)throws Exception{
+  long started=SystemClock.elapsedRealtime();
+  for(int attempt=1;;attempt++){
+   try{
+    StreamInfo result=refresh?refresh(url):get(url);
+    PlaybackDiagnostics.add(context,"METADATA_READY attempt="+attempt+" elapsed_ms="+(SystemClock.elapsedRealtime()-started)+" sdk="+android.os.Build.VERSION.SDK_INT);
+    return result;
+   }catch(Exception failure){
+    boolean retry=attempt==1&&!Thread.currentThread().isInterrupted()&&MetadataFailure.retryable(failure);
+    PlaybackDiagnostics.add(context,"METADATA_FAILED attempt="+attempt+" elapsed_ms="+(SystemClock.elapsedRealtime()-started)+" sdk="+android.os.Build.VERSION.SDK_INT+" http="+MetadataFailure.status(failure)+" error_type="+MetadataFailure.label(failure)+" retry="+retry);
+    if(!retry)throw failure;
+    Thread.sleep(500);
+   }
+  }
+ }
  StreamInfo refresh(String url)throws Exception{
   String k=key(url);cache.remove(k);
   // A prefetch may still be running with the expired address. Do not join it.

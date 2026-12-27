@@ -375,4 +375,9 @@
     <string name="diagnostics_clear_confirm">Clear playback diagnostics?</string>
     <string name="access_refused_title">Playback access refused</string>
     <string name="access_refused">The service refused playback.</string>
+    <string name="ota_package_unreadable">Couldn\'t read the APK package. Try installing the verified release directly.</string>
+    <string name="ota_package_mismatch">The package ID or package information doesn\'t match.</string>
+    <string name="ota_version_mismatch">The APK version doesn\'t match the release.</string>
+    <string name="ota_signer_unreadable">The signing certificate couldn\'t be read.</string>
+    <string name="ota_signer_mismatch">The signing certificate doesn\'t match the installed app.</string>
 </resources>
