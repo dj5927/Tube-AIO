@@ -87,6 +87,8 @@ public:
 int run(RgdsGameLaunchProfile& profile){
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_GAMECONTROLLER)!=0)return 3;
+    std::vector<SDL_GameController*> controllers;
+    for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i))if(auto* c=SDL_GameControllerOpen(i))controllers.push_back(c);
     int result=4;
     {
         View views[2];
@@ -123,6 +125,7 @@ int run(RgdsGameLaunchProfile& profile){
             worker.stop();audio.stop();host.stop();
         }
     }
+    for(auto* c:controllers)SDL_GameControllerClose(c);
     SDL_Quit();return result;
 }
 }
