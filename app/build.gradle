@@ -2,20 +2,21 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.tubeaio.personal'
  compileSdk 36
- defaultConfig { applicationId 'com.tubeaio.personal'; minSdk 26; targetSdk 35; versionCode 74; versionName '1.0.18'; testInstrumentationRunner 'com.tubeaio.personal.RecoveryProbe' }
+ defaultConfig { applicationId 'com.tubeaio.personal'; minSdk 26; targetSdk 35; versionCode 75; versionName '1.0.19'; testInstrumentationRunner 'com.tubeaio.personal.RecoveryProbe' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  // Keep the existing certificate; include compatible JAR and modern signature schemes.
  signingConfigs { debug { enableV1Signing true; enableV2Signing true; enableV3Signing true } }
  buildTypes { release { minifyEnabled false } }
 }
-// Keep the upstream extractor intact except for the checked-in HDR format table.
+// Replace only the checked-in HDR and localized view-count classes.
 configurations {
  extractorOriginal { transitive = false }
  extractorPatchAnnotations { transitive = false }
+ extractorPatchJson { transitive = false }
 }
 def hdrClasses = tasks.register('compileExtractorHdrTable', JavaCompile) {
  source = rootProject.fileTree('third_party/newpipe-hdr') { include '**/*.java' }
- classpath = configurations.extractorOriginal + configurations.extractorPatchAnnotations
+ classpath = configurations.extractorOriginal + configurations.extractorPatchAnnotations + configurations.extractorPatchJson
  destinationDirectory = layout.buildDirectory.dir('extractor-hdr/classes')
  options.release = 17
  options.encoding = 'UTF-8'
@@ -27,6 +28,16 @@ def hdrExtractor = tasks.register('packageExtractorHdr', Jar) {
  from({ zipTree(configurations.extractorOriginal.singleFile) }) {
   exclude 'org/schabi/newpipe/extractor/services/youtube/ItagItem.class'
   exclude 'org/schabi/newpipe/extractor/services/youtube/ItagItem$*.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeStreamInfoItemExtractor.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeStreamInfoItemExtractor$*.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeStreamInfoItemLockupExtractor.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeStreamInfoItemLockupExtractor$*.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeReelInfoItemExtractor.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeReelInfoItemExtractor$*.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeShortsLockupInfoItemExtractor.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeShortsLockupInfoItemExtractor$*.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeMusicSongOrVideoInfoItemExtractor.class'
+  exclude 'org/schabi/newpipe/extractor/services/youtube/extractors/YoutubeMusicSongOrVideoInfoItemExtractor$*.class'
   exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/MANIFEST.MF'
  }
  from(hdrClasses.flatMap { it.destinationDirectory })
@@ -42,6 +53,7 @@ dependencies {
  implementation 'androidx.media3:media3-exoplayer-dash:1.9.2'
  extractorOriginal 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
  extractorPatchAnnotations 'com.google.code.findbugs:jsr305:3.0.2'
+ extractorPatchJson 'com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996'
  implementation files(hdrExtractor.flatMap { it.archiveFile }).builtBy(hdrExtractor)
  // Exact upstream v0.27.1 runtime dependencies.
  implementation 'org.jsoup:jsoup:1.24.1'

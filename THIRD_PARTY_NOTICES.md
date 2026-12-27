@@ -7,7 +7,7 @@ Tube AIO의 자체 작성 소스는 GNU GPL v3입니다. 외부 구성 요소의
 | Component | Version | License / source |
 | --- | --- | --- |
 | NewPipeExtractor (Team NewPipe and contributors) | v0.27.1 | [GPL-3.0](docs/licenses/NewPipeExtractor-GPL-3.0.txt), [exact upstream source](https://github.com/TeamNewPipe/NewPipeExtractor/tree/v0.27.1) |
-| NewPipeExtractor HDR modification | Tube AIO | [modified source](third_party/newpipe-hdr/), GPL-3.0; adds VP9 HDR format entries |
+| NewPipeExtractor HDR and localized view-count modifications | Tube AIO | [modified source](third_party/newpipe-hdr/), GPL-3.0; adds VP9 HDR format entries and fixes localized counts in listing renderers |
 | TeamNewPipe nanojson | e9d656ddb49a412a5a0a5d5ef20ca7ef09549996 | [Apache-2.0; original source and copyright headers](https://github.com/TeamNewPipe/nanojson/tree/e9d656ddb49a412a5a0a5d5ef20ca7ef09549996) |
 | AndroidX Media3 | 1.9.2 | [Apache-2.0](docs/licenses/Media3-Apache-2.0.txt), [source](https://github.com/androidx/media/tree/1.9.2) |
 | jsoup | 1.24.1 | [MIT](https://github.com/jhy/jsoup) |

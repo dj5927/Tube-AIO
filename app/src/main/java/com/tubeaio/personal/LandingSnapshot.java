@@ -10,7 +10,7 @@ import java.util.*;
 /** A small local display snapshot, not a cache of playable URLs or credentials. */
 final class LandingSnapshot {
  private static final int LIMIT=60;
- private static String key(int mode){return "v1_"+mode+"_"+ContentLocale.current().toLanguageTag();}
+ private static String key(int mode){return "v2_"+mode+"_"+ContentLocale.current().toLanguageTag();}
  private static String image(List<Image> images){
   if(images==null||images.isEmpty())return "";
   for(Image i:images)if(i.getWidth()>=240&&i.getWidth()<=720)return i.getUrl();

@@ -12,7 +12,7 @@ import java.util.Collections;
 /** Emulator-only integration probe. No test hook in the production APK. */
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
- private boolean music,screenOff,denied,ota,metadata,metadataFixture;
+ private boolean music,screenOff,denied,ota,metadata,metadataFixture,viewCountFixture;
  private String candidate,locale;
  @Override public void onCreate(Bundle args){
   super.onCreate(args);
@@ -20,6 +20,7 @@ public final class RecoveryProbe extends Instrumentation {
   denied="true".equals(args.getString("denied"));ota="true".equals(args.getString("ota"));
   metadata="true".equals(args.getString("metadata"));locale=args.getString("locale","ko-KR");
   metadataFixture="true".equals(args.getString("metadataFixture"));
+  viewCountFixture="true".equals(args.getString("viewCountFixture"));
   candidate=args.getString("candidate");
   start();
  }
@@ -50,6 +51,41 @@ public final class RecoveryProbe extends Instrumentation {
    verify.invoke(null,c,newer,candidate);
    result.putString("stream","PASS: installed app validated staged upgrade and rejected equal version");
   }else result.putString("stream","PASS: real installed APK legacy signature lookup and strict OTA identity/version check");
+ }
+ private static com.grack.nanojson.JsonObject obj(String key,Object value){
+  var o=new com.grack.nanojson.JsonObject();o.put(key,value);return o;
+ }
+ private static com.grack.nanojson.JsonArray arr(Object... values){
+  var a=new com.grack.nanojson.JsonArray();for(Object v:values)a.add(v);return a;
+ }
+ private void verifyViewCount(Bundle result)throws Exception{
+  String raw="조회수 1.5만회";
+  var full=new org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamInfoItemExtractor(obj("viewCountText",obj("simpleText",raw)),null);
+  var shortCount=new org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamInfoItemExtractor(obj("shortViewCountText",obj("simpleText",raw)),null);
+  var reel=new org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeReelInfoItemExtractor(obj("viewCountText",obj("simpleText",raw)));
+  var type=Class.forName("org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeShortsLockupInfoItemExtractor");
+  var ctor=type.getDeclaredConstructor(com.grack.nanojson.JsonObject.class);ctor.setAccessible(true);
+  var shorts=(org.schabi.newpipe.extractor.stream.StreamInfoItemExtractor)ctor.newInstance(obj("overlayMetadata",obj("secondaryText",obj("content",raw))));
+  var rows=arr(obj("metadataParts",arr(obj("text",obj("content","Test")))),
+    obj("metadataParts",arr(obj("text",obj("content",raw)),obj("text",obj("content","1 day ago")))));
+  var lockup=obj("metadata",obj("lockupMetadataViewModel",obj("metadata",obj("contentMetadataViewModel",obj("metadataRows",rows)))));
+  lockup.put("contentImage",obj("thumbnailViewModel",obj("overlays",arr())));
+  var modern=new org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamInfoItemLockupExtractor(lockup,null);
+  var musicItem=new org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMusicSongOrVideoInfoItemExtractor(obj("unused",""),arr(obj("text",raw),obj("text",""),obj("text","")),"music_videos");
+  var config=new android.content.res.Configuration(getTargetContext().getResources().getConfiguration());
+  config.setLocale(java.util.Locale.KOREA);
+  var contextField=UiText.class.getDeclaredField("context");contextField.setAccessible(true);
+  Object previous=contextField.get(null);
+  contextField.set(null,getTargetContext().createConfigurationContext(config));
+  try{
+   for(var renderer:java.util.List.of(full,shortCount,reel,shorts,modern,musicItem)){
+    long value=renderer.getViewCount();
+    check(value==15000,renderer.getClass().getSimpleName()+" count="+value);
+    check("1.5만회".equals(WatchSocial.compact(value)+UiText.t(R.string.ui_views)),"Korean list label");
+   }
+   check("1회".equals(WatchSocial.compact(1)+UiText.t(R.string.ui_views)),"real one view preserved");
+   result.putString("stream","PASS: six Android list renderers, Korean 1.5만회 and actual 1회");
+  }finally{contextField.set(null,previous);}
  }
  private void verifyMetadata(Bundle result)throws Exception{
   Extractor.init();
@@ -102,6 +138,7 @@ public final class RecoveryProbe extends Instrumentation {
   Bundle result=new Bundle();
   try{
    if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
+   if(viewCountFixture){verifyViewCount(result);finish(Activity.RESULT_OK,result);return;}
    if(metadataFixture){verifyMetadataFixture(result);finish(Activity.RESULT_OK,result);return;}
    if(metadata){verifyMetadata(result);finish(Activity.RESULT_OK,result);return;}
    Intent launch=new Intent(Intent.ACTION_SEND).setClass(getTargetContext(),MainActivity.class).setType("text/plain")

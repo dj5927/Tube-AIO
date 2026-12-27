@@ -1,0 +1,15 @@
+Tube AIO 1.0.19 / code 75
+APK bytes 77932654
+SHA-256 2ee0fedb1c23ff0f266106a5dd0379b426c379ccd56ddd3a4d976cd8bcd05fb7
+Signer SHA-256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823
+
+Based on released 1.0.18 (2b601fd). NewPipeExtractor v0.27.1 mixedNumberWordToLong
+interprets 1.5만회 as 1; fix only listing view-count parsing across regular, lockup,
+reel, shorts and music video extractors. Replace stale landing display snapshot
+version; no playback or service access changes. The patched source is included.
+Offline Gradle assembleDebug/lintDebug and assembleDebugAndroidTest passed.
+161 JVM checks passed, including actual upstream error reproduction, six list
+renderers, supported CJK/English unit counts, and genuine zero/one views.
+Same signing certificate and v1/v2/v3 checks. Android instrumentation fixture
+compiled, but emulator package service was unavailable; actual Android UI and
+user's reported specific video have not been verified on device.
