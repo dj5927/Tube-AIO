@@ -1,0 +1,20 @@
+{
+  "board": "rgds",
+  "version": "0.8.0.43.4",
+  "sha256": "fc1e67cc76d1d6f34d6ac8c100b0d0c31f86529687a189ed848f71774c030487",
+  "size": 636590080,
+  "rootfs_sha256": "1305231d7e62ad929945afc522cd74171ed095d9f1565279e609545cb69d25c7",
+  "rootfs_size": 510582784,
+  "runtime_pin": "c1d5744893587960119065c168b76fb1bd18ab245e77741ae49aab22e416cabf",
+  "base_0433_sha256": "f4e621f42ae457810aa12a27b4ccae556679884d01863434dfc65c15c07e2b24",
+  "changed_paths": [
+    "etc/banana/tube-runtime-pin.json",
+    "etc/banana/version",
+    "etc/fonts",
+    "etc/fonts/fonts.conf",
+    "etc/init.d/rcS",
+    "usr/libexec/banana/tube/render_access.py",
+    "usr/libexec/banana/tube/standalone-owner"
+  ],
+  "private_trial": true
+}
