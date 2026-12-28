@@ -1,0 +1,19 @@
+{
+  "board": "rgds-plus",
+  "version": "0.8.0.43.2",
+  "sha256": "4bdf80092840a051039051c59f0009a9e7e32c248494954ea63a979e28b7ea62",
+  "archive": "banana-rgds-plus-0.8.0.43.2.update.tar",
+  "size": 636631040,
+  "rootfs_size": 510619648,
+  "rootfs_sha256": "da15e2878d792285889379d77a192852404f1ba1be0b547964f46a4b3777943f",
+  "base_0431_sha256": "7bc61b7770f87139de69562d7d989649c61370e707c7ba3331f29263ef69d628",
+  "owner_sha256": "ab1d4aed2c9185475b4728f2a70c922b8eba8afc2aa1108738b72679c75f5d1d",
+  "wrapper_sha256": "6527993efa46b56944f12b98b5dcebcc9b301bf23fc40f3e4e56a5d4c171f0e3",
+  "changed_paths": [
+    "etc/banana/version",
+    "usr/libexec/banana/tube/standalone-owner",
+    "usr/share/banana/apps/Tube-AIO (BananaOS).sh"
+  ],
+  "unchanged_paths": 13983,
+  "private_trial": true
+}
