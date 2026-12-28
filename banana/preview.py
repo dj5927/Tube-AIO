@@ -43,6 +43,146 @@ def resolve_playback(key, mode):
         return None
 
 
+class DirectAudio:
+    """One native decoder for the already selected authorized source.
+
+    Only private owner state can choose the PCM scope; browser heartbeats
+    carry bounded clock/control values, never URLs or an audio device.
+    """
+    def __init__(self):
+        from threading import RLock
+        self.lock = RLock()
+        self.worker = None
+        self.sequence = self.serial = -1
+        self.position = 0
+        self.playing = False
+
+    @staticmethod
+    def _reap(p):
+        import subprocess
+        try:
+            if p.poll() is None:
+                p.terminate()
+                try: p.wait(timeout=.3)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+        except OSError:
+            pass
+        for stream in (p.stdin,p.stdout):
+            try: stream.close()
+            except (AttributeError,OSError): pass
+
+    def close(self, wait=True, sequence=None):
+        from threading import Thread
+        with self.lock:
+            if sequence is not None and self.sequence!=sequence:return
+            p,self.worker=self.worker,None
+            self.sequence=self.serial=-1
+            self.playing=False
+        if p is None:return
+        try:p.stdin.close()
+        except OSError:pass
+        # Native owner control has an 80 ms reply budget. Don't wait for
+        # decoder process teardown on that menu/close control thread.
+        if wait:self._reap(p)
+        else:Thread(target=self._reap,args=(p,),daemon=True).start()
+
+    def start(self, seq, source):
+        import subprocess, select, time
+        self.close()
+        root=Path('/run/banana/tube-runtime')
+        binary=root/'app/bin/tube-direct-audio'
+        run=os.environ.get('XDG_RUNTIME_DIR')
+        home=os.environ.get('HOME')
+        if not binary.is_file() or not run or not home:return False
+        url=source.get('audio') or source.get('video')
+        if not isinstance(url,str):return False
+        try:
+            u=urlsplit(url)
+            if (len(url)>16384 or u.scheme!='https' or not u.hostname or
+                not u.hostname.endswith('.googlevideo.com') or u.username is not None
+                or u.port is not None or u.fragment or any(ord(c)<33 or ord(c)>126 for c in url)):return False
+        except ValueError:return False
+        env=dict(PATH='/usr/bin:/bin', HOME=home, LANG='C.UTF-8', XDG_RUNTIME_DIR=run,
+                 LD_LIBRARY_PATH=str(root/'lib'), ALSA_CONFIG_PATH=run+'/tube-video.conf')
+        try:
+            with self.lock:
+                p=subprocess.Popen([str(binary)],stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,bufsize=0)
+                self.worker=p;self.sequence=seq;self.serial=-1
+                self.position=0;self.playing=False
+            encoded=(url+'\n').encode('ascii')
+            with self.lock:
+                if self.worker is not p:return False
+                # The bounded source line may exceed the pipe's capacity.
+                # Decoder launch must not hold the native UI session lock.
+            sent=0;deadline=time.monotonic()+12
+            os.set_blocking(p.stdin.fileno(),False)
+            while sent<len(encoded):
+                left=deadline-time.monotonic()
+                if left<=0 or not select.select([],[p.stdin],[],left)[1]:raise OSError('source pipe timeout')
+                try:n=os.write(p.stdin.fileno(),encoded[sent:])
+                except BlockingIOError:continue
+                if n<=0:raise OSError('source pipe closed')
+                sent+=n
+            # The worker acknowledges only after opening the audio decoder
+            # and receiving a private broker credit. A spawn alone is not
+            # enough to mute the browser's audio.
+            answer=b''
+            while b'\n' not in answer and len(answer)<64:
+                ready,_,_=select.select([p.stdout],[],[],max(0,deadline-time.monotonic()))
+                part=os.read(p.stdout.fileno(),64-len(answer)) if ready else b''
+                if not part:break
+                answer+=part
+            with self.lock:
+                success=self.worker is p and p.poll() is None and answer==b'ready\n'
+            if not success:self.close(sequence=seq)
+            return success
+        except (OSError,ValueError,subprocess.SubprocessError):
+            self.close(sequence=seq)
+            return False
+
+    def _command(self, session, playing):
+        import time
+        p=self.worker
+        if p is None:return {}
+        if p.poll() is not None:return {'audio_error':p.returncode or 1}
+        gain=100 if session.mode=='in-game' else session.gains['video']
+        try:
+            # This short pipe record fits PIPE_BUF, so it is atomic.
+            os.write(p.stdin.fileno(),
+                f'{self.position/1000:.3f} {int(playing)} {gain} {time.monotonic():.6f}\n'.encode('ascii'))
+            self.playing=playing
+        except BlockingIOError:
+            pass # transient backpressure; next heartbeat carries fresh state
+        except OSError:
+            return {'audio_error':13}
+        return {}
+
+    def tick(self, session, value):
+        with self.lock:
+            if value.get('sequence')!=self.sequence or session.sequence!=self.sequence:return {}
+            if self.worker is None:return {}
+            pos,serial=value.get('ms'),value.get('serial')
+            if type(pos)!=int or not 0<=pos<=86400000 or type(serial)!=int or not self.serial<serial<=2**53-1:return {}
+            self.serial=serial;self.position=pos
+            playing=bool(value.get('playing') is True and session.opened and not session.menu_suspended and session.resume_intent)
+            return self._command(session,playing)
+
+    def sync_session(self, session):
+        cancel=None
+        with self.lock:
+            if self.worker is None:return
+            if self.sequence!=session.sequence or not session.opened or not session.selected:
+                cancel=self.sequence
+            elif self.playing and (session.menu_suspended or not session.resume_intent):
+                # Real F/menu ownership signal pauses immediately, independent
+                # of a hidden or delayed browser heartbeat. Only a subsequent
+                # playing heartbeat may resume the decoder.
+                self._command(session,False)
+        if cancel is not None:self.close(wait=False,sequence=cancel)
+
 def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None, library_file: Path | None = None, sd_library: bool = False):
     if owner_managed and (preview or mode!="in-game" or game_panels!="single" or control_socket is None):
         raise ValueError("owner-managed mode requires explicit single-screen game and private control socket")
@@ -63,6 +203,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
         return {'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None,
                 'comments_available':isinstance(metadata,MetadataAPI)}
     requests={'search':0}
+    audio = DirectAudio()
     playback_lock = Lock()
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
@@ -95,7 +236,17 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                     source = resolve_playback(key, mode)
                     with lock:
                         if not current() or session.selected!=key: self.reply(409, {}); return
-                    self.reply(200 if source else 503, source or {})
+                    # Decoder initialization may take time; never hold the
+                    # session lock while awaiting its actual broker receipt.
+                    native_ready=bool(source and audio.start(sequence,source))
+                    with lock:
+                        if not current() or session.selected!=key:
+                            audio.close(wait=False,sequence=sequence);self.reply(409, {});return
+                        if native_ready:
+                            audio.sync_session(session)
+                            source=dict(video=source['video'],audio=None,native=True)
+                        else:source=None # no alternate media resolution/retry
+                    self.reply(200 if source else 503, source or {'audio_error':1})
                 return
 
             if path == '/api/state':
@@ -116,6 +267,10 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 n = int(self.headers.get('Content-Length','0'))
                 if not 0 < n <= 4096: raise ValueError('invalid request size')
                 request = json.loads(self.rfile.read(n)); name = request['action']; value = request.get('value')
+                if name=='sound' and not preview and isinstance(value,dict):
+                    with lock: result=audio.tick(session,value)
+                    self.reply(200,result)
+                    return
                 if name in ('home','search','comments'):
                     if not metadata:raise ValueError('공식 YouTube Data API 키가 연결되지 않았습니다.')
                     if name in ('home','search'):
@@ -144,7 +299,9 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                         if not preview: raise ValueError('host owns display policy')
                         session.configure(value['mode'], value['game_panels'])
                     elif name == 'open' and owner_managed: raise ValueError('native owner owns display launch')
-                    else: session.action(name, value)
+                    else:
+                        session.action(name, value)
+                        audio.sync_session(session)
                     if store and (name in ('load','album_add','album_remove','album_play','queue_select','skip','save','like','lyrics') or name=='player_event' and isinstance(value,dict) and value.get('event') in ('state','error')):store.save(session)
                     result = session.snapshot(self.known('lib'))
                 self.reply(200, {**result,**public_fields()})
@@ -157,7 +314,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
     host = None
     ready_identity = None
     try:
-        host = HostControl(control_socket, session, lock, owner_managed) if control_socket else None
+        host = HostControl(control_socket, session, lock, owner_managed, audio.sync_session) if control_socket else None
         if ready_file:
             parent=ready_file.parent.lstat()
             if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.getuid() or parent.st_mode&0o077:
@@ -170,6 +327,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
         server.serve_forever()
     finally:
         server.server_close()
+        audio.close()
         if host:host.close()
         if ready_file and ready_identity:
             try:

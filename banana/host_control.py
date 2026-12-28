@@ -10,7 +10,7 @@ from pathlib import Path
 from threading import Thread
 
 
-def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int, owner_managed: bool = False) -> dict:
+def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int, owner_managed: bool = False, on_change=None) -> dict:
     if peer_uid not in (0, owner_uid):
         return {'ok':False,'error':'unauthorized host peer'}
     try:
@@ -30,6 +30,7 @@ def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int, owner_manag
             elif op=='configure':session.configure(req['mode'],req['game_panels'])
             elif op=='close':session.action('close')
             elif op!='snapshot':raise ValueError('unsupported host operation')
+            if on_change is not None and op not in ('native_state','snapshot'):on_change(session)
             if op.startswith('native_'):
                 g=session.gains
                 # Native caller needs only a bounded control receipt, never
@@ -41,7 +42,7 @@ def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int, owner_manag
 
 
 class HostControl:
-    def __init__(self, path: Path, session, lock, owner_managed=False):
+    def __init__(self, path: Path, session, lock, owner_managed=False, on_change=None):
         path=path.absolute(); parent=path.parent
         if not parent.exists(): parent.mkdir(mode=0o700, parents=False)
         info=parent.lstat()
@@ -58,7 +59,7 @@ class HostControl:
                     line=self.rfile.readline(4097)
                     if not line:return
                     if len(line)>4096 or not line.endswith(b'\n'):raise ValueError('bounded JSON line required')
-                    response=dispatch_host(json.loads(line),session,lock,peer_uid,uid,owner_managed)
+                    response=dispatch_host(json.loads(line),session,lock,peer_uid,uid,owner_managed,on_change)
                 except (ValueError,TypeError,KeyError) as exc:response={'ok':False,'error':str(exc)}
                 if 'native' in response:
                     self.wfile.write(('TUBE1 %d %d %d %d\n' % tuple(response['native'])).encode('ascii'))

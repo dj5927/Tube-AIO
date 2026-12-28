@@ -46,24 +46,25 @@ public final class PlaybackSource extends Downloader {
         return "https".equals(u.getScheme()) && u.getHost()!=null && u.getHost().endsWith(".googlevideo.com")
             && u.getPort()==-1 && u.getUserInfo()==null;
     }
-    static int height(VideoStream v){return Math.min(v.getWidth(),v.getHeight());}
+    static int height(VideoStream v){return PlaybackQuality.height(v.getWidth(),v.getHeight());}
     static VideoStream pick(List<VideoStream> list,int cap){
         return list.stream().filter(v->direct(v)&&v.getFormat()==MediaFormat.MPEG_4
-            &&height(v)>0&&height(v)<=cap&&v.getFps()<=30)
+            &&PlaybackQuality.accepts(v.getWidth(),v.getHeight(),v.getFps(),cap))
             .max(Comparator.comparingInt(PlaybackSource::height)).orElse(null);
     }
     public static void main(String[] args)throws Exception{
         if(args.length!=2||!args[0].matches("[a-zA-Z0-9_-]{11}"))return;
         NewPipe.init(new PlaybackSource());
         var info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+args[0]);
-        var combined=pick(info.getVideoStreams(),360);
-        if(combined!=null){System.out.println(combined.getContent());return;}
-        var video=pick(info.getVideoOnlyStreams(),args[1].equals("in-game")?240:360);
+        var combined=pick(info.getVideoStreams(),PlaybackQuality.MAX_HEIGHT);
+        var video=pick(info.getVideoOnlyStreams(),PlaybackQuality.MAX_HEIGHT);
         var audio=info.getAudioStreams().stream().filter(a->direct(a)&&a.getFormat()==MediaFormat.M4A)
             .min(Comparator.comparingInt(a->Math.abs(a.getAverageBitrate()-96))).orElse(null);
-        if(video!=null&&audio!=null){
+        if(PlaybackQuality.separate(combined==null?0:height(combined),video==null?0:height(video),audio!=null)){
             System.out.println(video.getContent());
             System.out.println(audio.getContent());
+        }else if(combined!=null){
+            System.out.println(combined.getContent());
         }
     }
 }
