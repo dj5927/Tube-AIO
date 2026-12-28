@@ -16,6 +16,33 @@ from host_control import HostControl
 WEB = Path(__file__).resolve().parent / 'web'
 
 
+# Never hold the session lock while resolving media. At most one small JVM
+# runs for playback, and a stale selection never receives a stream.
+def resolve_playback(key, mode):
+    from metadata_public import RUNTIME
+    import subprocess
+    home = os.environ.get('HOME', '/tmp')
+    tmp = os.environ.get('XDG_RUNTIME_DIR', home)
+    env = dict(PATH='/usr/bin:/bin', LANG='C.UTF-8', HOME=home, TMPDIR=tmp)
+    cmd = [str(RUNTIME/'jre/bin/java'), '-Xms8m', '-Xmx96m', '-XX:+UseSerialGC',
+           '-XX:ActiveProcessorCount=1', '-Djava.awt.headless=true',
+           '-Djava.io.tmpdir='+tmp, '-cp', str(RUNTIME/'jars/*'),
+           'PlaybackSource', key, mode]
+    try:
+        result = subprocess.run(cmd, env=env, timeout=32, check=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        urls = result.stdout.decode('ascii').splitlines()
+        if len(urls) not in (1, 2): return None
+        for url in urls:
+            u = urlsplit(url)
+            if (len(url)>16384 or u.scheme!='https' or not u.hostname or
+                not u.hostname.endswith('.googlevideo.com') or u.username is not None
+                or u.port is not None): return None
+        return {'video':urls[0], 'audio':urls[1] if len(urls)==2 else None}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket: Path | None = None, owner_managed: bool = False, ready_file: Path | None = None, library_file: Path | None = None, sd_library: bool = False):
     if owner_managed and (preview or mode!="in-game" or game_panels!="single" or control_socket is None):
         raise ValueError("owner-managed mode requires explicit single-screen game and private control socket")
@@ -36,6 +63,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
         return {'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None,
                 'comments_available':isinstance(metadata,MetadataAPI)}
     requests={'search':0}
+    playback_lock = Lock()
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
         def known(self,name):
@@ -46,12 +74,30 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
             self.send_response(status); self.send_header('Content-Type', typ)
             self.send_header('Content-Length', str(len(data))); self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self'; img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube.com; connect-src 'self'; base-uri 'none'; form-action 'self'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self'; img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube.com; media-src 'self' https://*.googlevideo.com; connect-src 'self'; base-uri 'none'; form-action 'self'")
             self.end_headers(); self.wfile.write(data)
         def do_GET(self):
             if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
                 self.reply(403, {'error':'local host required'}); return
             path = urlsplit(self.path).path
+            if path == '/api/playback' and not preview:
+                expected = f'http://127.0.0.1:{self.server.server_port}'
+                if self.headers.get('X-Tube-Playback') != '1' or self.headers.get('Origin',expected)!=expected:
+                    self.reply(403, {}); return
+                sequence = self.known('sequence')
+                def current():
+                    return (session.opened and session.selected and sequence==session.sequence
+                            and session.selected not in session.refused)
+                with playback_lock:
+                    with lock:
+                        if not current(): self.reply(409, {}); return
+                        key, mode = session.selected, session.mode
+                    source = resolve_playback(key, mode)
+                    with lock:
+                        if not current() or session.selected!=key: self.reply(409, {}); return
+                    self.reply(200 if source else 503, source or {})
+                return
+
             if path == '/api/state':
                 with lock:
                     state=None if self.known('since')==session.revision else session.snapshot(self.known('lib'))

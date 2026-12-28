@@ -25,6 +25,84 @@ function reportPlayer(generation,kind,data=null){
 }
 function disposePlayer(){frameGeneration++;officialSequence=-1;lastPosition=-1;clearPlayerTimer();playerStatus='';apiReady=false;lastVideoGain=-1;if(apiPlayer){try{apiPlayer.destroy();}catch{}apiPlayer=null;}}
 function volumeSync(){const gain=state?.mode==='in-game'?100:state?.gains.video;if(apiReady&&apiPlayer&&state&&lastVideoGain!==gain){try{apiPlayer.setVolume(gain);lastVideoGain=gain}catch{}}}
+// The local UI stays mounted. WPE hands MP4/M4A directly to GStreamer.
+function attachDirectPlayer(vp){
+    const generation=frameGeneration;
+    officialSequence=state.sequence;
+    lastTransport=state.transport?.serial??-1;
+    const controller=new AbortController();
+    const video=el('video',{playsinline:'',preload:'metadata'});
+    const status=el('div',{'data-player-status':'yes',class:'player-status',role:'status'});
+    const wrap=el('div',{class:'player-frame direct'});
+    wrap.append(video);vp.append(wrap,status);
+    const live=()=>generation===frameGeneration&&state.sequence===officialSequence;
+    let audio=null,wanted=!!state.resume_intent,failed=false,last=-1,started=false;
+    const tracks=()=>audio?[video,audio]:[video];
+    function event(code){
+        if(!live()||failed||last===code)return;
+        last=code;status.hidden=code===1;
+        reportPlayer(generation,'state',code);
+        notifyOfficial(generation,'state',code);
+    }
+    function pause(){for(const m of tracks())m.pause();}
+    function fail(){
+        if(!live()||failed)return;
+        failed=true;wanted=false;pause();status.hidden=false;
+        reportPlayer(generation,'error',5);notifyOfficial(generation,'error',5);
+    }
+    function play(){
+        if(!live()||failed||state.menu_suspended||!wanted||!started)return;
+        Promise.all(tracks().map(m=>m.play())).catch(e=>{
+            if(!live()||!wanted||e.name==='AbortError')return;
+            if(e.name==='NotAllowedError'){wanted=false;pause();event(2);reportPlayer(generation,'blocked');}
+            else fail();
+        });
+    }
+    function sync(){
+        if(!live()||failed||!wanted||state.menu_suspended||video.seeking||video.paused)return;
+        if(audio){
+            if(audio.readyState<2||audio.paused||audio.seeking)return;
+            // Audio is the clock. Never seek audio on periodic time updates.
+            if(Math.abs(video.currentTime-audio.currentTime)>.35){
+                video.currentTime=audio.currentTime;return;
+            }
+        }
+        if(video.readyState>=2)event(1);
+    }
+    apiPlayer={
+        playVideo(){wanted=true;play();},
+        pauseVideo(){wanted=false;pause();event(2);},
+        seekTo(t){for(const m of tracks())m.currentTime=t;},
+        getCurrentTime:()=>video.currentTime,getDuration:()=>video.duration,
+        setVolume(g){const out=audio||video;out.muted=false;out.volume=Math.max(0,Math.min(1,g/100));},
+        destroy(){controller.abort();pause();for(const m of tracks()){m.removeAttribute('src');m.load();}}
+    };
+    if(state.mode==='in-game'){
+        const toggle=()=>send('focus',!state.focus);
+        wrap.append(icon('⛶','전체 화면 전환',toggle,'panel-toggle'));
+        video.addEventListener('click',()=>state.focus?toggle():send('transport',{op:state.playing?'pause':'play'}));
+    }
+    status.textContent='영상 연결 중…';
+    fetch('/api/playback?sequence='+officialSequence,{headers:{'X-Tube-Playback':'1'},signal:controller.signal})
+    .then(r=>r.ok?r.json():Promise.reject()).then(source=>{
+        if(!live())return;
+        if(source.audio){audio=el('audio',{preload:'metadata'});video.muted=true;}
+        for(const m of tracks()){
+            m.addEventListener('error',fail);
+            m.addEventListener('playing',sync);
+            m.addEventListener('waiting',()=>{if(wanted)event(3);});
+        }
+        video.addEventListener('timeupdate',sync);
+        video.addEventListener('ended',()=>{if(live()){wanted=false;pause();event(0);}});
+        video.src=source.video;
+        if(audio)audio.src=source.audio;
+        started=true;apiReady=true;volumeSync();
+        wanted=!!state.resume_intent&&!state.menu_suspended;
+        transportSync();
+        if(wanted)play();else event(5);
+    }).catch(fail);
+}
+
 function attachOfficialPlayer(frame){
     const generation=frameGeneration;officialSequence=state?.sequence??-1;lastTransport=state?.transport?.serial??-1;reportPlayer(generation,'loading');
     clearPlayerTimer();playerTimeout=setTimeout(()=>reportPlayer(generation,'timeout'),15000);
@@ -220,7 +298,7 @@ function render(){if(!state)return;const layout=[panel,state.mode,state.game_pan
 const category=$('.category-toggle');if(category){category.textContent='☰ '+labels[state.tab];category.setAttribute('aria-expanded',String(menuOpen));}const popup=$('.category-menu');if(popup)popup.hidden=!menuOpen;
 const hp=$('.header-play');if(hp){hp.textContent=state.playing?'Ⅱ':'▶';hp.disabled=!state.selected||state.refused?.includes(state.selected);}const hs=$('.header-stop');if(hs)hs.disabled=!state.selected;
 for(const b of root.querySelectorAll('[data-audio]'))b.classList.toggle('active',b.dataset.audio===state.audio);for(const b of root.querySelectorAll('[data-tab]'))b.classList.toggle('active',b.dataset.tab===state.tab);for(const i of root.querySelectorAll('[data-volume]'))if(document.activeElement!==i)i.value=state[i.dataset.volume];const title=$('#tab-title');if(title)title.textContent=labels[state.tab];const error=$('.err');if(error)error.textContent=userError;
-const vp=$('[data-player]');const key=state.video_panel&&state.selected?`${state.video_panel}/${state.sequence}/${state.selected}`:'empty';if(vp&&playerKey!==key){playerKey=key;disposePlayer();vp.replaceChildren();if(key==='empty'){const empty=el('div',{class:'player-empty'});empty.append(el('div',{class:'brand'},'Tube AIO'),el('p',{},'재생할 영상을 선택하세요.'));vp.append(empty);}else{const frame=el('iframe',{title:'YouTube 공식 플레이어',allow:'autoplay; accelerometer; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',src:`https://www.youtube.com/embed/${encodeURIComponent(state.selected)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`});const wrap=el('div',{class:'player-frame'});wrap.append(frame);vp.append(wrap,el('div',{'data-player-status':'yes',class:'player-status',role:'status'}));attachOfficialPlayer(frame);}}
+const vp=$('[data-player]');const key=state.video_panel&&state.selected?`${state.video_panel}/${state.sequence}/${state.selected}`:'empty';if(vp&&playerKey!==key){playerKey=key;disposePlayer();vp.replaceChildren();if(key==='empty'){const empty=el('div',{class:'player-empty'});empty.append(el('div',{class:'brand'},'Tube AIO'),el('p',{},'재생할 영상을 선택하세요.'));vp.append(empty);}else if(!state.preview){attachDirectPlayer(vp);}else{const frame=el('iframe',{title:'YouTube 공식 플레이어',allow:'autoplay; accelerometer; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',src:`https://www.youtube.com/embed/${encodeURIComponent(state.selected)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`});const wrap=el('div',{class:'player-frame'});wrap.append(frame);vp.append(wrap,el('div',{'data-player-status':'yes',class:'player-status',role:'status'}));attachOfficialPlayer(frame);}}
 // Only the video volume is sent to the visible iframe. The game gain is an
 // intent for the future native mixer, never a system-volume write here.
 volumeSync();transportSync();const lowerScreen=$('.lower');if(lowerScreen){lowerScreen.classList.toggle('focus-mode',!!state.focus);lowerScreen.classList.toggle('details-open',showQueue||!!albumTarget||expandedEditor||showComments);lowerScreen.classList.toggle('browse-open',state.mode==='in-game'&&!state.selected);}refreshStrip();renderLibrary();}

@@ -40,3 +40,9 @@
 .manual-link-box{display:flex;gap:6px;padding:6px 0;flex-shrink:0;background:#161616}.manual-link-box input{flex:1;min-width:0;padding:7px}.manual-link-box button{min-height:34px;padding:4px 8px}
 .music-strip .strip-actions .primary{display:none}
 .ingame-controls:not(.browse-open)>.info{display:none}
+
+.direct video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:black}
+.player-status[hidden]{display:none}
+.direct .panel-toggle{position:absolute;right:6px;bottom:6px;background:#17171799;color:white;font-size:22px}
+.single .ingame-controls.focus-mode>.player:has(.direct){position:fixed;inset:0;width:100vw;height:100vh;z-index:1000;margin:0;padding:0}
+.single .ingame-controls.focus-mode .direct .panel-toggle{display:none}

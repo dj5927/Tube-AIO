@@ -24,6 +24,8 @@
 #include <signal.h>
 #include <new>
 #include "lower_ipc.hpp"
+#include "frame_pacer.hpp"
+#include "wpe_audio_scope.hpp"
 #include <sys/syscall.h>
 #include <cerrno>
 #include <climits>
@@ -62,6 +64,8 @@ struct Panel {
     int w=640,h=480,windowW=640,windowH=480;
     uint32_t id=0;
     bool dirty=false, frame_pending=false, failed=false;
+    bool fullscreen=false;
+    tube::FramePacer pacer;
     unsigned frames=0;
     std::vector<wpe_dmabuf_pool_entry*> entries;
     std::vector<uint32_t> pixels;
@@ -160,6 +164,22 @@ bool createView(Panel& p){
     if(!wk)return false;
     p.view=WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,"backend",wk,nullptr));
     if(!p.view)return false;
+    auto* settings=webkit_web_view_get_settings(p.view);
+    // The only production page is the local Tube UI; the player is inserted
+    // only when the user selects a video. Allow that selection to carry
+    // through the async local request to the direct media elements.
+    webkit_settings_set_media_playback_requires_user_gesture(settings,FALSE);
+    webkit_settings_set_media_playback_allows_inline(settings,TRUE);
+    webkit_settings_set_enable_fullscreen(settings,TRUE);
+    // Each WPE view already owns a fixed panel-sized offscreen surface. DOM
+    // fullscreen needs no second window, modeset, or DRM ownership handoff.
+    // Without this callback libwpe's platform_set_fullscreen returns false.
+    wpe_view_backend_set_fullscreen_handler(p.backend,+[](void* ctx,bool enable)->bool{
+        auto& panel=*static_cast<Panel*>(ctx);
+        panel.fullscreen=enable;
+        std::fprintf(stderr,"Tube WPE: panel fullscreen=%d %dx%d\n",enable?1:0,panel.w,panel.h);
+        return true;
+    },&p);
     g_signal_connect(p.view,"web-process-terminated",G_CALLBACK(+[](WebKitWebView*,WebKitWebProcessTerminationReason reason,gpointer ctx){
         std::fprintf(stderr,"Tube WPE: web process terminated reason=%d\n",int(reason));static_cast<Panel*>(ctx)->failed=true;
     }),&p);
@@ -189,7 +209,7 @@ void present(Panel& p){
         SDL_RenderPresent(p.renderer);
     }
     p.dirty=false;
-    if(p.frame_pending){if(p.pool)wpe_view_backend_dmabuf_pool_fdo_dispatch_frame_complete(p.pool);else wpe_view_backend_exportable_fdo_dispatch_frame_complete(p.exporter);p.frame_pending=false;}
+    if(p.frame_pending&&p.pacer.complete()){if(p.pool)wpe_view_backend_dmabuf_pool_fdo_dispatch_frame_complete(p.pool);else wpe_view_backend_exportable_fdo_dispatch_frame_complete(p.exporter);p.frame_pending=false;}
 }
 void pointer(Panel& p,int x,int y,int kind){
     if(!p.backend)return;
@@ -244,6 +264,9 @@ int lowerLoop(tube::FrameMailbox& box,int touchFd,std::uint64_t generation,bool 
     using namespace tube;
     if(!initializeRenderer())return 3;
     Panel p;p.w=lowerWidth;p.h=lowerHeight;
+    // Game and compositor share a small SoC. Keep standalone views at their
+    // existing cadence; give the in-game browser a 30 Hz completion cadence.
+    if(!synthetic)p.pacer=tube::FramePacer(std::chrono::milliseconds(33));
     if(!createView(p))return 3;
     if(synthetic){
         webkit_web_view_load_html(p.view,"<!doctype html><html><body style='margin:0;background:#ff4157;height:100vh' onclick=\"document.body.style.background='#0000ff'\"></body></html>","http://127.0.0.1/");
@@ -260,7 +283,7 @@ int lowerLoop(tube::FrameMailbox& box,int touchFd,std::uint64_t generation,bool 
         pump();if(p.failed)return 4;
         if(!p.frames&&std::chrono::steady_clock::now()>=end){std::fprintf(stderr,"Tube WPE: lower first-frame timeout\n");return 4;}
         if(p.dirty)box.publish(generation,p.pixels.data(),p.pixels.size());
-        present(p);std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        present(p);std::this_thread::sleep_for(std::chrono::milliseconds(synthetic||p.frame_pending?4:8));
     }
     return 0;
 }
@@ -439,6 +462,14 @@ int main(int argc,char** argv){
     if(!test&&!lowerWorker&&!dualWorker&&(argc!=2||std::string(argv[1])!="--rgds-standalone")){std::fprintf(stderr,"Use --rgds-standalone, --rgds-lower-offscreen GENERATION (owner-managed fds 3/4), or local self-test\n");return 2;}
     if(!test && (geteuid()==0||std::getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"))){
         std::fprintf(stderr,"Refusing browsing as root or with WebKit sandbox override\n");return 2;
+    }
+    if(lowerWorker||dualWorker){
+        const char* run=std::getenv("XDG_RUNTIME_DIR");
+        const char* config=std::getenv("ALSA_CONFIG_PATH");
+        auto socket=run&&config?tube::videoAudioSandboxPath(run,config,geteuid(),getegid()):std::nullopt;
+        if(!socket){std::fprintf(stderr,"Tube WPE: private video audio scope invalid\n");return 2;}
+        webkit_web_context_add_path_to_sandbox(webkit_web_context_get_default(),socket->c_str(),TRUE);
+        std::fprintf(stderr,"Tube WPE: scoped audio socket exposed\n");
     }
     if(dualTest)return selftestDualMailbox();
     if(dualWorker)return runDualWorker(argv[2]);
