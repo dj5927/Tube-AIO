@@ -1,0 +1,18 @@
+{
+  "board": "rgds-plus",
+  "version": "0.8.0.43.3",
+  "sha256": "5909f4b2a61c9d43f22ec619dae2f943e1b33b1635cbcc22d88724b3f8e47849",
+  "archive": "banana-rgds-plus-0.8.0.43.3.update.tar",
+  "size": 636631040,
+  "rootfs_size": 510623744,
+  "rootfs_sha256": "9f29c2c0bdb40e19327644e75634a07da26a5266ceb72262b93ff9bbf79bd085",
+  "base_0432_sha256": "4bdf80092840a051039051c59f0009a9e7e32c248494954ea63a979e28b7ea62",
+  "runtime_pin": "a23e2b80a225e3c8c15378bc382b2841ab58b2d1fbf7967edee2dcb7a3699bbf",
+  "sidecar_zip_sha256": "a5b54aa5a6da4405c2ddccb9d39be45aea6945c92c05322747a1cd9a95923fa4",
+  "changed_paths": [
+    "etc/banana/tube-runtime-pin.json",
+    "etc/banana/version"
+  ],
+  "unchanged_paths": 13984,
+  "private_trial": true
+}
