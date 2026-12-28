@@ -17,6 +17,8 @@ struct View {
     int w=0,h=0;Uint32 id=0;
     std::vector<std::uint32_t> pixels=std::vector<std::uint32_t>(lowerPixels);
     std::uint64_t sequence=0;
+    bool cursorVisible=false,cursorDirty=false;int cursorX=320,cursorY=240;
+    void cursor(bool show,int x,int y){cursorVisible=show;cursorX=x;cursorY=y;cursorDirty=true;}
     ~View(){if(texture)SDL_DestroyTexture(texture);if(renderer)SDL_DestroyRenderer(renderer);if(window)SDL_DestroyWindow(window);}
     bool open(int display){
         SDL_Rect b{};
@@ -38,8 +40,14 @@ struct View {
     }
     bool draw(FrameMailbox& box,std::uint64_t gen){
         bool first=sequence==0;
-        if(!box.readLatest(gen,pixels.data(),pixels.size(),sequence))return true;
-        if(SDL_UpdateTexture(texture,nullptr,pixels.data(),640*4)!=0||SDL_RenderCopy(renderer,texture,nullptr,nullptr)!=0)return false;
+        bool fresh=box.readLatest(gen,pixels.data(),pixels.size(),sequence);
+        if(!fresh&&(!cursorDirty||!sequence))return true;
+        if((fresh&&SDL_UpdateTexture(texture,nullptr,pixels.data(),640*4)!=0)||SDL_RenderCopy(renderer,texture,nullptr,nullptr)!=0)return false;
+        if(cursorVisible){int cx=cursorX*w/640,cy=cursorY*h/480;
+            SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_Rect outer{cx-9,cy-9,18,18};SDL_RenderDrawRect(renderer,&outer);
+            SDL_SetRenderDrawColor(renderer,255,255,255,255);SDL_Rect inner{cx-8,cy-8,16,16};SDL_RenderDrawRect(renderer,&inner);
+        }
+        cursorDirty=false;
         SDL_RenderPresent(renderer);
         if(first)std::fprintf(stderr,"Tube owner: first panel frame window=%u sequence=%llu\n",id,(unsigned long long)sequence);
         return true;
@@ -113,13 +121,35 @@ int run(RgdsGameLaunchProfile& profile){
                 const char* first=std::getenv("SDL_KMSDRM_FIRST");
                 const bool dsi2First=!first||std::string_view(first)!="DSI-1";
                 TouchContact contacts[2];bool touchLogged[2]={false,false},unmappedLogged=false;
+                int cursorPanel=1,px=320,py=240;
                 std::fprintf(stderr,"Tube owner: SDL touch devices=%d; first connector=%s\n",SDL_GetNumTouchDevices(),dsi2First?"DSI-2":"DSI-1");
                 while(!stopRequested&&profile.awake()&&profile.runtimeReady()&&audio.ready()&&host.ready()&&worker.live()){
                     SDL_Event e;
                     while(SDL_PollEvent(&e)){
                         if(e.type==SDL_QUIT||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE)||
-                           (e.type==SDL_CONTROLLERBUTTONDOWN&&(e.cbutton.button==SDL_CONTROLLER_BUTTON_B||e.cbutton.button==SDL_CONTROLLER_BUTTON_BACK))){
+                           (e.type==SDL_CONTROLLERBUTTONDOWN&&(e.cbutton.button==SDL_CONTROLLER_BUTTON_A||e.cbutton.button==SDL_CONTROLLER_BUTTON_BACK))){
                             stopRequested=1;break;
+                        }
+                        // RG DS Nintendo face layout: SDL B/east is physical A,
+                        // SDL A/south is physical B. A selects, B exits.
+                        if(e.type==SDL_CONTROLLERBUTTONDOWN){
+                            int dx=0,dy=0;bool select=false,switchPanel=false;
+                            switch(e.cbutton.button){
+                                case SDL_CONTROLLER_BUTTON_DPAD_LEFT:dx=-24;break;
+                                case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:dx=24;break;
+                                case SDL_CONTROLLER_BUTTON_DPAD_UP:dy=-24;break;
+                                case SDL_CONTROLLER_BUTTON_DPAD_DOWN:dy=24;break;
+                                case SDL_CONTROLLER_BUTTON_B:select=true;break;
+                                case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:switchPanel=true;break;
+                                default:break;
+                            }
+                            if(dx||dy||select||switchPanel){
+                                if(switchPanel){views[cursorPanel].cursor(false,px,py);cursorPanel=1-cursorPanel;}
+                                px=std::clamp(px+dx,0,639);py=std::clamp(py+dy,0,479);views[cursorPanel].cursor(true,px,py);
+                                worker.touch(cursorPanel,TouchKind::move,px,py);
+                                if(select&&(!worker.touch(cursorPanel,TouchKind::down,px,py)||!worker.touch(cursorPanel,TouchKind::up,px,py))){stopRequested=1;break;}
+                            }
+                            continue;
                         }
                         Uint32 id=0;int x=0,y=0;TouchKind kind=TouchKind::move;bool touch=false,normalized=false;
                         int physical=-1;
@@ -136,6 +166,7 @@ int run(RgdsGameLaunchProfile& profile){
                         if(normalized){
                             if(i<0){if(!unmappedLogged){std::fprintf(stderr,"Tube owner: unmapped SDL touch (window=%u device=%lld)\n",id,(long long)e.tfinger.touchId);unmappedLogged=true;}continue;}
                             if(!contacts[i].accept(kind,e.tfinger.touchId,e.tfinger.fingerId))continue;
+                            views[0].cursor(false,px,py);views[1].cursor(false,px,py);
                             if(!touchLogged[i]){std::fprintf(stderr,"Tube owner: touch routed panel=%d window=%u via=%s\n",i,id,physical>=0?"evdev":"window");touchLogged[i]=true;}
                             if(kind==TouchKind::down)worker.touch(i,TouchKind::move,x,y);
                         }

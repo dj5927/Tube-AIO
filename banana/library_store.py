@@ -45,7 +45,7 @@ class LibraryStore:
                 raise ValueError("invalid catalog item")
             api_at=row.get("api_at")
             expired=api_at is not None and (type(api_at) is not int or not 0<=time.time()-api_at<=30*86400)
-            s._track({"url":key,"title":key if expired else row.get("title"),"kind":row["kind"],"views":None if expired else row.get("views")})
+            s._track({"url":key,"title":key if expired else row.get("title"),"kind":row["kind"],"views":None if expired else row.get("views"),"channel":'' if expired else row.get('channel',''),"thumb":'' if expired else row.get('thumb','')})
             if api_at is not None and not expired:s.tracks[key]["api_at"]=api_at
         def entries(arr,limit,kind=None):
             if not isinstance(arr,list) or len(arr)>limit or any(not isinstance(x,str) or x not in s.tracks or kind and s.tracks[x]["kind"]!=kind for x in arr):

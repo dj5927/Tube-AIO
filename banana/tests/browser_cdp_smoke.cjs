@@ -27,13 +27,13 @@ async function run(){
   await cmd('Page.navigate',{url:base+'/?panel=preview'});
   await until(()=>ev("!!document.querySelector('[data-tab=music]')"),'music tab').catch(async e=>{console.error(await ev('location.href+"\\n"+document.body.innerText'));throw e;});
   await click('[data-tab=music]');await until(async()=>(await state()).tab==='music','music selected');
-  await val('#video-url','qaAlbum0001');await val('.track-title-input','QA song one');
+  await val('#video-url','qaAlbum0001');
   await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='재생').click()");
   await until(()=>ev("!!document.querySelector('.upper iframe')"),'official upper iframe');
   await click('.add-track');await until(()=>ev("!!document.querySelector('.composer input')"),'album composer');
   await val('.composer input','QA 앨범');await click('[aria-label="앨범 추가"]');
   await until(async()=>(await state()).albums['QA 앨범']?.length===1,'album adds song');
-  await val('#video-url','qaAlbum0002');await val('.track-title-input','QA song two');
+  await val('#video-url','qaAlbum0002');
   await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='재생').click()");
   await until(async()=>(await state()).selected==='qaAlbum0002','second song');
   await click('.add-track');await until(()=>ev("!!document.querySelector('.composer select')"),'second composer');

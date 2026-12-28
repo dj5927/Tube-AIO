@@ -10,6 +10,7 @@ from urllib.parse import urlsplit, parse_qs
 from session import Session
 from library_store import LibraryStore, SdLibraryStore
 from metadata_api import MetadataAPI
+from metadata_public import PublicMetadata
 from host_control import HostControl
 
 WEB = Path(__file__).resolve().parent / 'web'
@@ -30,7 +31,10 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
         store=None
         print("Tube local library unavailable; session-only", flush=True)
     key=os.environ.get('TUBE_YOUTUBE_DATA_API_KEY')
-    metadata=MetadataAPI(key) if key and not preview else None
+    metadata=MetadataAPI(key) if key and not preview else PublicMetadata() if not preview and PublicMetadata.available() else None
+    def public_fields():
+        return {'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None,
+                'comments_available':isinstance(metadata,MetadataAPI)}
     requests={'search':0}
     lock = Lock()
     class Handler(BaseHTTPRequestHandler):
@@ -52,8 +56,8 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 with lock:
                     state=None if self.known('since')==session.revision else session.snapshot(self.known('lib'))
                 if state is None:self.reply(204,b'');return
-                self.reply(200, {**state, 'preview': preview,'library_persistent':store is not None,'metadata_available':metadata is not None}); return
-            files = {'/': ('index.html','text/html; charset=utf-8'), '/app.js': ('app.js','application/javascript; charset=utf-8'), '/style.css': ('style.css','text/css; charset=utf-8')}
+                self.reply(200, {**state, **public_fields()}); return
+            files = {'/': ('index.html','text/html; charset=utf-8'), '/app.js': ('app.js','application/javascript; charset=utf-8'), '/hangul.js': ('hangul.js','application/javascript; charset=utf-8'), '/style.css': ('style.css','text/css; charset=utf-8')}
             if path not in files: self.reply(404, {'error':'not found'}); return
             name, typ = files[path]; self.reply(200, (WEB/name).read_bytes(), typ)
         def do_POST(self):
@@ -66,25 +70,29 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                 n = int(self.headers.get('Content-Length','0'))
                 if not 0 < n <= 4096: raise ValueError('invalid request size')
                 request = json.loads(self.rfile.read(n)); name = request['action']; value = request.get('value')
-                if name in ('search','comments'):
+                if name in ('home','search','comments'):
                     if not metadata:raise ValueError('공식 YouTube Data API 키가 연결되지 않았습니다.')
-                    if name=='search':
+                    if name in ('home','search'):
                         if not isinstance(value,dict):raise ValueError('invalid search')
                         with lock:
                             tab=session.tab;requests['search']+=1;ticket=requests['search']
-                        rows=metadata.search(value.get('query'),tab)
+                        query=value.get('query','') if name=='search' else ''
+                        if name=='home':
+                            rows=metadata.home(tab) if isinstance(metadata,PublicMetadata) else metadata.search('인기 동영상' if tab=='home' else '음악' if tab=='music' else '쇼츠',tab)
+                        else:rows=metadata.search(query,tab)
                         with lock:
                             if requests['search']==ticket and session.tab==tab:
-                                session.search_rows=rows;session.search_query=value['query'];session.search_tab=tab;session.revision+=1;session.library_revision+=1
+                                session.search_rows=rows;session.search_query=query;session.search_tab=tab;session.revision+=1;session.library_revision+=1
                             result=session.snapshot(self.known('lib'))
                     else:
+                        if not isinstance(metadata,MetadataAPI):raise ValueError('공식 댓글 API가 연결되지 않았습니다.')
                         with lock:key,sequence=session.selected,session.sequence
                         rows=metadata.comments(key)
                         with lock:
                             if session.sequence==sequence and session.selected==key:
                                 session.comment_rows=rows;session.comment_sequence=sequence;session.revision+=1;session.library_revision+=1
                             result=session.snapshot(self.known('lib'))
-                    self.reply(200,{**result,'preview':preview,'library_persistent':store is not None,'metadata_available':True});return
+                    self.reply(200,{**result,**public_fields()});return
                 with lock:
                     if name == 'preview_mode':
                         if not preview: raise ValueError('host owns display policy')
@@ -93,7 +101,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                     else: session.action(name, value)
                     if store and (name in ('load','album_add','album_remove','album_play','queue_select','skip','save','like','lyrics') or name=='player_event' and isinstance(value,dict) and value.get('event') in ('state','error')):store.save(session)
                     result = session.snapshot(self.known('lib'))
-                self.reply(200, {**result,'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None})
+                self.reply(200, {**result,**public_fields()})
             except OSError:
                 self.reply(503, {'error':'로컬 보관함 저장 실패'})
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:

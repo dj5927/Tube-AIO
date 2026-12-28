@@ -7,8 +7,8 @@ import argparse, hashlib, json, os, shutil, stat, subprocess
 from pathlib import Path
 from qualify_runtime_closure import digest
 
-APP=("preview.py","session.py","library_store.py","metadata_api.py","host_control.py",
-     "web/index.html","web/style.css","web/app.js","rgds/runtime-env.sh","rgds/standalone-launch.sh","rgds/lower-launch.sh","rgds/dual-launch.sh")
+APP=("preview.py","session.py","library_store.py","metadata_api.py","metadata_public.py","host_control.py",
+     "web/index.html","web/style.css","web/app.js","web/hangul.js","rgds/runtime-env.sh","rgds/standalone-launch.sh","rgds/lower-launch.sh","rgds/dual-launch.sh")
 def verified_copy(src,dest):
     if src.is_symlink() or not src.is_file():raise ValueError("invalid source "+str(src))
     dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dest)

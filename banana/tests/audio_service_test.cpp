@@ -29,12 +29,15 @@ int main(){
  };
  auto expect=[&](int value){assert(std::all_of(s.lastBlockForTest().begin(),s.lastBlockForTest().end(),[&](auto x){return x==value;}));};
  period();period();period();expect(1000);
- assert(s.setVideoSession(72));int f=connectAt(vp);AudioClient video(f,72);
+ assert(s.setVideoSession(72));s.setGains({0,100});period();period();period();expect(0);
+ int f=connectAt(vp);AudioClient video(f,72);
  s.setGains({0,100});period(&video);period(&video);period(&video);expect(2000);
  s.setGains({100,100});period(&video);period(&video);period(&video);expect(3000);
  assert(s.setVideoSession(0));period();period();period();expect(1000);
  close(f);assert(!s.setVideoSession(72));assert(s.setVideoSession(73));f=connectAt(vp);AudioClient newer(f,73);s.setGains({50,50});period(&newer);period(&newer);period(&newer);expect(1500);
- close(f);period();period();period();expect(1000);
+ close(f);period();period();period();expect(500);
+ s.setGains({0,100});period();period();period();expect(0);
+ assert(s.setVideoSession(0));period();period();period();expect(1000);
  close(g);assert(s.tick()==AudioTick::gameEnded);assert(access(gp.c_str(),F_OK)<0&&access(vp.c_str(),F_OK)<0);rmdir(dir.c_str());
- std::puts("TUBE_AUDIO_SERVICE_OK pre-game route, late/reconnected video, independent gains, video loss restores game, cleanup");
+ std::puts("TUBE_AUDIO_SERVICE_OK pre-game route, mute before video PCM, independent gains, video loss honors selection, panel close restores game, cleanup");
 }

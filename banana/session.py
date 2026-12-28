@@ -153,6 +153,10 @@ class Session:
         if views is not None and (type(views) is not int or views<0 or views>10**12):
             raise ValueError("invalid view count")
         self.tracks[key]={"id":key,"title":title,"kind":kind,"views":views}
+        source=found or prior or value
+        channel=source.get('channel','');thumb=source.get('thumb','')
+        if isinstance(channel,str) and 0<len(channel)<=80:self.tracks[key]['channel']=''.join(c for c in channel if ord(c)>=32)
+        if isinstance(thumb,str) and len(thumb)<=400 and urlparse(thumb).scheme=='https' and urlparse(thumb).hostname=='i.ytimg.com':self.tracks[key]['thumb']=thumb
         if found:self.tracks[key]["api_at"]=found["api_at"]
         elif prior and "api_at" in prior:self.tracks[key]["api_at"]=prior["api_at"]
         return key

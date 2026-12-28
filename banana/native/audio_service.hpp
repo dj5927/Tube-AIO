@@ -4,6 +4,7 @@
 #pragma once
 #include "audio_broker.hpp"
 #include <atomic>
+#include <cstdio>
 #include <string>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -65,6 +66,7 @@ class AudioService {
     std::atomic<std::uint64_t> latestVideoGeneration_,requestedVideoGeneration_{0};
     std::atomic<uint32_t> desired_{100u<<16};
     bool started_=false,used_=false,gameValid_=false,reconnectGame_=false;
+    uint32_t lastLoggedGain_=UINT32_MAX;
     std::array<int16_t,audioPeriod*2> output_{};
     void closeGame(){if(game_>=0){::close(game_);game_=-1;broker_.detachGame();}}
     void closeVideo(){
@@ -93,14 +95,14 @@ public:
     // for an absent video client. Game remains on the same physical route.
     AudioTick tick(){
         if(!started_)return AudioTick::outputFailed;
-        if(game_<0){game_=gameListener_.acceptPeer();if(game_>=0&&!broker_.attachGame(game_))return AudioTick::outputFailed;}
+        if(game_<0){game_=gameListener_.acceptPeer();if(game_>=0){if(!broker_.attachGame(game_))return AudioTick::outputFailed;std::fprintf(stderr,"Tube audio: game PCM attached\n");}}
         auto gen=requestedVideoGeneration_.load(std::memory_order_acquire);
         if(video_>=0&&activeVideoGeneration_!=gen)closeVideo();
         if(!gen){
             for(int i=0;i<4;++i){int fd=videoListener_.acceptPeer();if(fd<0)break;::close(fd);}
         }else if(video_<0){
             int fd=videoListener_.acceptPeer();
-            if(fd>=0){if(broker_.attachVideo(fd,gen)){video_=fd;activeVideoGeneration_=gen;}else ::close(fd);}
+            if(fd>=0){if(broker_.attachVideo(fd,gen)){video_=fd;activeVideoGeneration_=gen;std::fprintf(stderr,"Tube audio: video PCM attached\n");}else ::close(fd);}
         }
         if(game_>=0&&!broker_.drain(AudioSource::game)){
             closeGame();if(!reconnectGame_){stop();return AudioTick::gameEnded;}
@@ -108,7 +110,12 @@ public:
         if(video_>=0&&!broker_.drain(AudioSource::video)){closeVideo();}
         if(game_<0&&video_<0)return AudioTick::idle;
         auto pair=desired_.load(std::memory_order_acquire);
-        broker_.policyGain(video_>=0?static_cast<int>(pair>>16):100,video_>=0?static_cast<int>(pair&65535U):0);
+        // Panel-open policy applies even before the video decoder connects,
+        // while paused, buffering, or after a transient PCM disconnect.
+        // Only closing/revoking the entire panel restores the default game gain.
+        const auto effective=gen?pair:100u<<16;
+        broker_.policyGain(static_cast<int>(effective>>16),static_cast<int>(effective&65535U));
+        if(lastLoggedGain_!=effective){lastLoggedGain_=effective;std::fprintf(stderr,"Tube audio: applied game=%u video=%u\n",effective>>16,effective&65535U);}
         if(!broker_.prepare(output_.data(),audioPeriod)||sink_.write(output_.data(),audioPeriod)<0||!broker_.commit()){
             stop();return AudioTick::outputFailed;
         }

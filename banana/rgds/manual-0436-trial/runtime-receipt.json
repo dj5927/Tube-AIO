@@ -1,0 +1,21 @@
+{
+  "algorithm": "sha256",
+  "format": 1,
+  "superblock": false,
+  "data_block_size": 4096,
+  "hash_block_size": 4096,
+  "data_blocks": 29486,
+  "root_hash": "234d7b76ed1889a3ced1040adef7f5854ae82aa09185d89021725a4ddd67e409",
+  "salt": "df8f39dc4e10fe41b0e6583f35dc2625e774ee07836ac8d231f0b43933825d81",
+  "image": {
+    "bytes": 120774656,
+    "sha256": "df8f39dc4e10fe41b0e6583f35dc2625e774ee07836ac8d231f0b43933825d81"
+  },
+  "tree": {
+    "bytes": 958464,
+    "sha256": "aa590f520b44f20b8e4b0724570345395d7c5e76bc5766a525f0488172e66776"
+  },
+  "tampered_rejected": true,
+  "scope": "regular-file verification only; requires immutable firmware receipt and real device dm-verity qualification; no mount or distribution",
+  "trial_enabled": true
+}
