@@ -14,21 +14,42 @@ def verified_copy(src,dest):
     dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src,dest)
     if digest(src)!=digest(dest):raise ValueError("copy hash mismatch")
 
+def normalize_runtime_permissions(root):
+    """Immutable runtime is read/executable by banana-tube, never writable."""
+    root = root.resolve(strict=True)
+    for p in [root, *sorted(root.rglob("*"))]:
+        st = p.lstat()
+        if stat.S_ISLNK(st.st_mode):
+            continue  # inventory verifies alias containment without following it
+        if stat.S_ISDIR(st.st_mode):
+            p.chmod(0o755)
+        elif stat.S_ISREG(st.st_mode):
+            if st.st_mode & 0o6000:
+                raise ValueError("privileged file " + str(p))
+            p.chmod(0o755 if st.st_mode & 0o111 else 0o644)
+        else:
+            raise ValueError("special file " + str(p))
+
+
 def inventory(root):
-    files={};aliases={};root=root.resolve(strict=True)
-    for p in sorted(root.rglob("*")):
+    files={};aliases={};directories={};root=root.resolve(strict=True)
+    for p in [root,*sorted(root.rglob("*"))]:
         name=p.relative_to(root).as_posix()
         st=p.lstat()
+        mode=stat.S_IMODE(st.st_mode)
         if stat.S_ISLNK(st.st_mode):
             target=os.readlink(p)
             if Path(target).is_absolute() or not p.resolve(strict=True).is_relative_to(root):
                 raise ValueError("alias escapes private runtime "+name)
             aliases[name]=target
         elif stat.S_ISREG(st.st_mode):
-            if st.st_mode&0o6000:raise ValueError("privileged file "+name)
-            files[name]={"sha256":digest(p),"bytes":st.st_size}
-        elif not stat.S_ISDIR(st.st_mode):raise ValueError("special file "+name)
-    return {"files":files,"aliases":aliases}
+            if mode not in (0o644,0o755):raise ValueError("wrong runtime file mode "+name)
+            files[name]={"sha256":digest(p),"bytes":st.st_size,"mode":mode}
+        elif stat.S_ISDIR(st.st_mode):
+            if mode!=0o755:raise ValueError("wrong runtime directory mode "+name)
+            directories[name]=mode
+        else:raise ValueError("special file "+name)
+    return {"files":files,"aliases":aliases,"directories":directories}
 
 def assemble(repo,work,out):
     stage=work/"private-runtime-stage";root=stage/"runtime";app=root/"app"
@@ -56,8 +77,11 @@ def assemble(repo,work,out):
         if f.is_file():verified_copy(f,notice/name)
     readme="Private RG DS SD-runtime qualification candidate.\nSources/patches: dj5927/Tube-AIO banana-linux, exact Buildroot/RG DS pins in metadata.json.\nNo runtime binary distribution until corresponding source/notice obligations and physical verification are complete. Device system libraries, sandbox and CA support remain firmware requirements.\n"
     (notice/"README.txt").write_text(readme,encoding="utf-8")
+    normalize_runtime_permissions(root)
     witness=inventory(root)
-    (root/"runtime-manifest.json").write_text(json.dumps(witness,sort_keys=True,indent=2))
+    manifest=root/"runtime-manifest.json"
+    manifest.write_text(json.dumps(witness,sort_keys=True,indent=2))
+    manifest.chmod(0o644)
     # .42 root uses Zstd squashfs. This immutable file keeps symlinks and
     # executable bits on exFAT SD without copying 200MiB into tmpfs/RAM.
     image=work/"tube-rgds-runtime-candidate.squashfs"
