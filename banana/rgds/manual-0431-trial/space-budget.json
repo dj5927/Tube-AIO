@@ -1,0 +1,16 @@
+{
+  "rgds": {
+    "archive": 636590080,
+    "unpacked": 636564648,
+    "extracted_runtime": 76996608,
+    "reserve": 33554432,
+    "total": 1383705768
+  },
+  "rgds-plus": {
+    "archive": 636620800,
+    "unpacked": 636599985,
+    "extracted_runtime": 76996608,
+    "reserve": 33554432,
+    "total": 1383771825
+  }
+}
