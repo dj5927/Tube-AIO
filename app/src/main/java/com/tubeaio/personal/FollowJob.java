@@ -54,8 +54,12 @@ public final class FollowJob extends JobService {
   int job=params.getJobId();active.put(job,params);
   running.put(job,worker.submit(()->{
    boolean retry=false;int checked=0,posted=0;
+   List<FollowStore.Channel> channels=FollowStore.alertChannels(this);
+   SharedPreferences scan=getSharedPreferences("follow_alert_scan",MODE_PRIVATE);
+   String key=FollowBatch.key(channels);int offset=key.equals(scan.getString("key",""))?scan.getInt("next",0):0;
+   var batch=FollowBatch.window(channels,offset);
    try{
-    for(var channel:FollowStore.alertChannels(this)){
+    for(var channel:batch.entries()){
      if(Thread.currentThread().isInterrupted()||!FollowStore.alerts(this)||!permitted(this))break;
      if(!FollowStore.isCurrent(this,channel))continue;
      try{
@@ -76,7 +80,8 @@ public final class FollowJob extends JobService {
     }
    }finally{
     android.util.Log.d("TubeFollow","check finished channels="+checked+" posted="+posted+" retry="+retry);
-    final boolean again=retry;
+    if(!Thread.currentThread().isInterrupted())scan.edit().putString("key",key).putInt("next",batch.next()).apply();
+    final boolean again=retry&&batch.total()<=FollowBatch.SIZE;
     if(!Thread.currentThread().isInterrupted())main.post(()->{
      if(active.get(job)!=params)return;
      active.remove(job);running.remove(job);

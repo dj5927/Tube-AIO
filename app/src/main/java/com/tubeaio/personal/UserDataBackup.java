@@ -10,7 +10,7 @@ import java.util.*;
 
 /** Export only app-owned preferences. Never include accounts, tokens, stream URLs or downloads. */
 final class UserDataBackup {
- static final int MAX_BYTES=4*1024*1024;
+ static final int MAX_BYTES=16*1024*1024;
  static final String[] SIGNALS={InterestProfile.SEARCH,InterestProfile.WATCH,InterestProfile.MUSIC_SEARCH,
   InterestProfile.MUSIC_ARTIST,InterestProfile.MUSIC_TRACK,InterestProfile.MUSIC_GENRE};
  private UserDataBackup(){}

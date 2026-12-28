@@ -2125,7 +2125,8 @@ public class MainActivity extends Activity {
   if(!InterestProfile.enabled(getPreferences(0)))return FeedRotation.blendedTerms(shorts,ContentLocale.current(),new Random(),List.of(),List.of(),List.of());
   List<String> searched=InterestProfile.ranked(getPreferences(0),InterestProfile.SEARCH);
   List<String> personal=InterestProfile.ranked(getPreferences(0),InterestProfile.WATCH);
-  List<String> follows=new ArrayList<>();for(var c:FollowStore.all(this))follows.add(c.name);
+    List<FollowStore.Channel> followed=FollowStore.all(this);if(followed.size()>FollowBatch.SIZE)Collections.shuffle(followed,new Random());
+  List<String> follows=new ArrayList<>();for(int i=0;i<Math.min(FollowBatch.SIZE,followed.size());i++)follows.add(followed.get(i).name);
   try{
    JSONArray saved=new JSONArray(getPreferences(0).getString("local_interests","[]"));
    if(searched.isEmpty())for(int i=0;i<saved.length();i++)searched.add(saved.optString(i));
@@ -2402,17 +2403,33 @@ public class MainActivity extends Activity {
   }
   HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
   LinearLayout bar=row();strip.addView(bar);results.addView(strip);
-  for(var ch:channels)button(bar,ch.name,()->openChannel(ch.url(),ch.name),false);
-  LinearLayout listing=column();results.addView(listing);
+  if(channels.size()>FollowBatch.SIZE)button(bar,getString(R.string.follow_all_channels,channels.size()),()->showAllFollowChannels(channels),false);
+  for(var ch:channels.subList(0,Math.min(channels.size(),channels.size()>FollowBatch.SIZE?12:channels.size())))button(bar,ch.name,()->openChannel(ch.url(),ch.name),false);
   var future=exploreCache().follows(channels,refresh);
+  Button nextBatch=null;var batch=exploreCache().followWindow();
+  if(batch!=null&&batch.total()>FollowBatch.SIZE){
+   LinearLayout paging=row();paging.setGravity(Gravity.CENTER_VERTICAL);paging.setPadding(dp(12),0,dp(8),0);results.addView(paging);
+   TextView status=label(getString(R.string.follow_batch_range,batch.start()+1,batch.end(),batch.total()),12,muted);paging.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+   nextBatch=button(paging,UiText.t(R.string.follow_next_batch),()->openFollows(true),false);nextBatch.setEnabled(future.isDone());
+  }
+  final Button next=nextBatch;
+  LinearLayout listing=column();results.addView(listing);
   List<FollowFeed.Post> saved=exploreCache().savedFollows(channels);
   if(future.isDone()){renderFollowMenu(listing,future.getNow(null),saved);return;}
   if(!saved.isEmpty())showFollowBatch(listing,saved,0,followReel(saved));
   else followHeading(listing,UiText.t(R.string.ui_loading_new_videos));
   future.whenComplete((posts,error)->ui.post(()->{
    if(!valid(token)||!browsingFollows||listing.getParent()!=results)return;
+   if(next!=null)next.setEnabled(true);
    renderFollowMenu(listing,error==null?posts:null,saved);
   }));
+ }
+ private void showAllFollowChannels(List<FollowStore.Channel> channels){
+  final AlertDialog[] holder={null};
+  LinearLayout body=FollowChannelPicker.build(this,channels,null,ch->{if(holder[0]!=null)holder[0].dismiss();openChannel(ch.url(),ch.name);});
+  body.setPadding(dp(16),0,dp(16),dp(8));
+  holder[0]=new AlertDialog.Builder(this).setTitle(getString(R.string.follow_all_channels,channels.size())).setView(body).setNegativeButton(android.R.string.cancel,null).create();
+  holder[0].show();
  }
  private void renderFollowMenu(LinearLayout listing,List<FollowFeed.Post> posts,List<FollowFeed.Post> saved){
   AutoTail tail=tailAt(results);if(tail!=null)tail.remove();
@@ -2451,7 +2468,10 @@ public class MainActivity extends Activity {
    }catch(ActivityNotFoundException ignored){}});body.addView(settings);
   }
   if(channels.isEmpty())body.addView(label(UiText.t(R.string.ui_no_subscriptions_yet),15,ink));
-  else{
+  else if(channels.size()>FollowBatch.SIZE){
+   body.addView(label(UiText.t(R.string.follow_alert_batch_hint),12,muted));
+   body.addView(FollowChannelPicker.build(this,channels,chosen,null));
+  }else{
    ScrollView list=new ScrollView(this);LinearLayout rows=column();list.addView(rows);
    for(var ch:channels){
     LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setMinimumHeight(dp(54));
@@ -2492,7 +2512,7 @@ public class MainActivity extends Activity {
   long days=Math.max(0,(System.currentTimeMillis()-post.published)/86400000L);
   String sub=post.channel+"  ·  "+(days==0?UiText.t(R.string.ui_today):days+UiText.t(R.string.ui_days_ago))+(post.shorts?UiText.t(R.string.ui_shorts_7f690):"");
   String ownerUrl="",photo="";
-  for(FollowStore.Channel ch:FollowStore.all(this))if(Objects.equals(ch.name,post.channel)){ownerUrl=ch.url();photo=ch.avatar;break;}
+  FollowStore.Channel ch=FollowStore.findByName(this,post.channel);if(ch!=null){ownerUrl=ch.url();photo=ch.avatar;}
   addFeedCard(dest,post.title,post.channel,sub,post.art(),photo,ownerUrl,"",()->{
    if(post.shorts)for(int i=0;i<reel.size();i++)if(sameVideo(reel.get(i).getUrl(),post.url())){open(post.url(),false,reel,i);return;}
    open(post.url(),false,null,-1);
@@ -2526,7 +2546,7 @@ public class MainActivity extends Activity {
  }
  private void addFollowHome(){
   List<FollowStore.Channel> channels=FollowStore.all(this);if(channels.isEmpty())return;
-  String key=channels.stream().map(c->c.id).sorted().collect(java.util.stream.Collectors.joining(","));
+  String key=FollowBatch.key(channels);
   if(!key.equals(followHomeKey)){
    followHomeKey=key;followHomePosts=Collections.emptyList();followHomeSuggestions=Collections.emptyList();
    followHomeReady=false;followHomeLoading=false;followHomeGeneration++;
@@ -3117,7 +3137,7 @@ public class MainActivity extends Activity {
    if(owner!=null&&(owner!=current||!watching))return;
    if(FollowStore.has(this,id))FollowStore.remove(this,id);
    else if(!FollowStore.add(this,id,name,avatar)){
-    Toast.makeText(this,UiText.t(R.string.ui_you_can_save_up_to_50_subscriptions),Toast.LENGTH_SHORT).show();return;
+    Toast.makeText(this,getString(R.string.follow_limit_dynamic,FollowStore.MAX_CHANNELS),Toast.LENGTH_SHORT).show();return;
    }
    FollowJob.schedule(this); updateAlertBell();
    if(owner!=null){

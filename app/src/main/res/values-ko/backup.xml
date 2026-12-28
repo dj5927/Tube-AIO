@@ -33,4 +33,12 @@
  <string name="newpipe_added">구독 %1$d개를 추가했습니다.</string>
  <string name="newpipe_none">추가할 새로운 유튜브 구독이 없습니다.</string>
  <string name="newpipe_failed">구독 JSON을 가져오지 못했습니다. 전체 데이터베이스 백업이 아닌 NewPipe 구독 내보내기 파일을 선택하세요.</string>
+ <string name="follow_limit_dynamic">구독은 최대 %1$d개까지 저장할 수 있어요.</string>
+ <string name="follow_all_channels">전체 구독 (%1$d개)</string>
+ <string name="follow_channel_search">채널 이름 또는 ID 검색</string>
+ <string name="follow_batch_range">구독 %1$d~%2$d / 총 %3$d개 조회</string>
+ <string name="follow_next_batch">다음 구독 불러오기</string>
+ <string name="follow_alert_batch_hint">알림은 배터리와 통신량을 줄이기 위해 구독을 50개씩 순차 확인합니다.</string>
+ <string name="backup_applying">데이터 적용 중…</string>
+ <string name="backup_limit_error">지원하는 백업 용량 또는 항목 수를 초과했습니다(최대 16MiB). 기존 데이터는 변경되지 않았습니다.</string>
 </resources>

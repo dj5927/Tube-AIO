@@ -23,6 +23,7 @@ final class ExploreCache implements AutoCloseable {
  private CompletableFuture<HypeChart.Listing> hype;
  private CompletableFuture<List<FollowFeed.Post>> follows;
  private String followKey="";
+ private volatile long followGeneration; private volatile FollowBatch.Window<FollowStore.Channel> followWindow;
  ExploreCache(Context c){context=c.getApplicationContext();}
  private SharedPreferences prefs(){return context.getSharedPreferences("explore_snapshot",0);}
  private String region(String key){return key+"_"+ContentLocale.current().toLanguageTag();}
@@ -97,29 +98,38 @@ final class ExploreCache implements AutoCloseable {
    }catch(Exception e){return null;}
   },workers);return hype;
  }
- private static String followsKey(List<FollowStore.Channel> channels){
-  return channels.stream().map(c->c.id).sorted().collect(java.util.stream.Collectors.joining(","));
- }
+ FollowBatch.Window<FollowStore.Channel> followWindow(){return followWindow;}
  List<FollowFeed.Post> savedFollows(List<FollowStore.Channel> channels){
-  if(!followsKey(channels).equals(prefs().getString("follow_key","")))return Collections.emptyList();
+  return savedFollows(FollowBatch.key(channels));
+ }
+ private List<FollowFeed.Post> savedFollows(String key){
+  if(!key.equals(prefs().getString("follow_key","")))return Collections.emptyList();
   try{
    JSONArray a=new JSONArray(prefs().getString("follow_posts","[]"));List<FollowFeed.Post> posts=new ArrayList<>();
-   for(int i=0;i<Math.min(120,a.length());i++){JSONObject r=a.getJSONObject(i);String id=r.getString("id");if(id.matches("[A-Za-z0-9_-]{11}"))posts.add(new FollowFeed.Post(id,r.getString("title"),r.optString("channel"),r.getLong("published"),r.optBoolean("shorts")));}
+   for(int i=0;i<Math.min(FollowBatch.POST_CAP,a.length());i++){JSONObject r=a.getJSONObject(i);String id=r.getString("id");if(id.matches("[A-Za-z0-9_-]{11}"))posts.add(new FollowFeed.Post(id,r.getString("title"),r.optString("channel"),r.getLong("published"),r.optBoolean("shorts")));}
    return posts;
   }catch(Exception e){return Collections.emptyList();}
  }
  CompletableFuture<List<FollowFeed.Post>> follows(List<FollowStore.Channel> channels,boolean refresh){
-  String key=followsKey(channels);
+  String key=FollowBatch.key(channels);
   if(channels.isEmpty())return CompletableFuture.completedFuture(Collections.emptyList());
   if(follows!=null&&key.equals(followKey)&&(!refresh||!follows.isDone()))return follows;
-  followKey=key;
+  followKey=key;long generation=++followGeneration;
+  SharedPreferences p=prefs();int offset=key.equals(p.getString("follow_scan_key",""))?p.getInt("follow_scan_next",0):0;
+  var batch=FollowBatch.window(channels,offset);followWindow=batch;
   follows=CompletableFuture.supplyAsync(()->{
    try{
-    var posts=FollowFeed.latest(channels,refresh);JSONArray a=new JSONArray();
-    for(int i=0;i<Math.min(120,posts.size());i++){var r=posts.get(i);a.put(new JSONObject().put("id",r.id).put("title",r.title).put("channel",r.channel).put("published",r.published).put("shorts",r.shorts));}
-    prefs().edit().putString("follow_key",key).putString("follow_posts",a.toString()).apply();
-    return List.copyOf(posts);
+    var current=FollowFeed.latest(batch.entries(),refresh);
+    List<FollowFeed.Post> posts=batch.total()>FollowBatch.SIZE?FollowBatch.merge(savedFollows(key),current):List.copyOf(current);
+    JSONArray a=new JSONArray();
+    for(int i=0;i<Math.min(FollowBatch.POST_CAP,posts.size());i++){var r=posts.get(i);a.put(new JSONObject().put("id",r.id).put("title",r.title).put("channel",r.channel).put("published",r.published).put("shorts",r.shorts));}
+    if(generation==followGeneration)p.edit().putString("follow_key",key).putString("follow_posts",a.toString()).apply();
+    return posts;
    }catch(Exception e){return null;}
+   finally{
+    // A failed group must not block the remaining groups. Next explicit refresh advances.
+    if(generation==followGeneration)p.edit().putString("follow_scan_key",key).putInt("follow_scan_next",batch.next()).apply();
+   }
   },workers);return follows;
  }
  @Override public void close(){workers.shutdownNow();}

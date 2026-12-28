@@ -6,7 +6,7 @@ import java.util.*;
 
 /** NewPipe subscriptions-only export. No URL fetching or full app database import. */
 final class NewPipeSubscriptions {
- static final int MAX_ROWS=5000;
+ static final int MAX_ROWS=10000;
  record Entry(String id,String name){}
  record Preview(List<Entry> candidates,int duplicates,int otherServices,int invalid,int remaining){
   Preview{candidates=List.copyOf(candidates);}

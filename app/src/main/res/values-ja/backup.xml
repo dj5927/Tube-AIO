@@ -33,4 +33,12 @@
  <string name="newpipe_added">%1$d件の登録を追加しました。</string>
  <string name="newpipe_none">追加可能な新しいYouTubeチャンネルはありません。</string>
  <string name="newpipe_failed">登録JSONを読み込めませんでした。データベース全体ではなくNewPipeの登録エクスポートを選択してください。</string>
+ <string name="follow_limit_dynamic">最大 %1$d件の登録を保存できます。</string>
+ <string name="follow_all_channels">すべての登録（%1$d件）</string>
+ <string name="follow_channel_search">チャンネル名またはIDを検索</string>
+ <string name="follow_batch_range">登録 %1$d〜%2$d / 全 %3$d件確認中</string>
+ <string name="follow_next_batch">次の登録グループ</string>
+ <string name="follow_alert_batch_hint">バッテリーと通信量を抑えるため、通知は50件ずつ順に確認します。</string>
+ <string name="backup_applying">データを適用中…</string>
+ <string name="backup_limit_error">バックアップが対応サイズまたは件数の上限（最大16MiB）を超えています。既存のデータは変更されていません。</string>
 </resources>

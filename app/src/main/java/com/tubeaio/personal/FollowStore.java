@@ -6,7 +6,8 @@ import org.json.*;
 import java.util.*;
 
 final class FollowStore {
- static final int MAX_CHANNELS=50;
+ static final int MAX_CHANNELS=5000;
+ private static String cachedRaw; private static List<Channel> cached=Collections.emptyList(); private static Map<String,Channel> byId=Collections.emptyMap(),byName=Collections.emptyMap();
  private FollowStore(){}
  static final class Channel{
   final String id,name,avatar;final long added,seen;
@@ -17,23 +18,28 @@ final class FollowStore {
  }
  private static SharedPreferences prefs(Context c){return c.getSharedPreferences("local_follows",Context.MODE_PRIVATE);}
  static boolean valid(String id){return id!=null&&id.matches("UC[A-Za-z0-9_-]{22}");}
- static synchronized List<Channel> all(Context c){
+ private static void load(Context c){
+  String raw=prefs(c).getString("channels","[]");
+  if(Objects.equals(raw,cachedRaw))return;
   List<Channel> out=new ArrayList<>();
   try{
-   JSONArray a=new JSONArray(prefs(c).getString("channels","[]"));
+   JSONArray a=new JSONArray(raw);
    for(int i=0;i<a.length();i++){
     JSONObject j=a.optJSONObject(i);if(j==null)continue;
     String id=j.optString("id");
     if(valid(id))out.add(new Channel(id,j.optString("name",UiText.t(R.string.ui_channel)),j.optString("avatar"),j.optLong("added"),j.optLong("seen")));
    }
   }catch(JSONException ignored){}
-  return out;
+    cachedRaw=raw;cached=List.copyOf(out);Map<String,Channel> index=new HashMap<>(),names=new HashMap<>();
+  for(Channel row:out){index.putIfAbsent(row.id,row);names.putIfAbsent(row.name,row);}
+  byId=Collections.unmodifiableMap(index);byName=Collections.unmodifiableMap(names);
  }
- static synchronized boolean has(Context c,String id){for(Channel row:all(c))if(row.id.equals(id))return true;return false;}
+ static synchronized List<Channel> all(Context c){load(c);return new ArrayList<>(cached);}
+ static synchronized boolean has(Context c,String id){load(c);return byId.containsKey(id);}
+ static synchronized Channel findByName(Context c,String name){load(c);return byName.get(name);}
  static synchronized boolean isCurrent(Context c,Channel checked){
   if(!selectedIds(c).contains(checked.id))return false;
-  for(Channel ch:all(c))if(ch.id.equals(checked.id)&&ch.added==checked.added&&ch.seen==checked.seen)return true;
-  return false;
+  load(c);Channel ch=byId.get(checked.id);return ch!=null&&ch.added==checked.added&&ch.seen==checked.seen;
  }
  static synchronized boolean add(Context c,String id,String name,String avatar){
   selectedIds(c);
@@ -84,7 +90,7 @@ final class FollowStore {
  }
  static synchronized Set<String> selectedIds(Context c){
   SharedPreferences p=prefs(c);
-  Set<String> valid=new HashSet<>();for(Channel ch:all(c))valid.add(ch.id);
+  load(c);Set<String> valid=byId.keySet();
   if(!p.contains("alert_channels")){
    Set<String> migrated=p.getBoolean("alerts",false)?new HashSet<>(valid):new HashSet<>();
    p.edit().putStringSet("alert_channels",migrated).remove("alerts").apply();

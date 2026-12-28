@@ -16,12 +16,13 @@ final class BackupPanel {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private volatile BackupLan sender;
  private volatile Socket receiver;
- private AlertDialog active;
+ private AlertDialog active,applying;
  private int generation;
  private boolean destroyed;
  BackupPanel(MainActivity a){this.a=a;}
  private String t(int id){return a.getString(id);}
  private boolean alive(int token){return !destroyed&&token==generation&&!a.isFinishing()&&!a.isDestroyed();}
+ private int errorMessage(Exception e,int fallback){return "size".equals(e.getMessage())?R.string.backup_limit_error:fallback;}
  private void toast(int id){Toast.makeText(a,t(id),Toast.LENGTH_LONG).show();}
  private void finish(int token,int message){a.runOnUiThread(()->{if(alive(token)){stopLan();toast(message);}});}
  void show(){
@@ -61,7 +62,7 @@ final class BackupPanel {
   worker.execute(()->{
    try{
     if(request==EXPORT){
-     byte[] bytes=UserDataBackup.capture(a).bytes();
+     byte[] bytes=UserDataBackup.capture(a).bytes();if(bytes.length>UserDataBackup.MAX_BYTES)throw new IOException("size");
      try(OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(bytes);}
      a.runOnUiThread(()->{if(alive(token))toast(R.string.backup_saved);});
     }else if(request==NEWPIPE){
@@ -73,7 +74,7 @@ final class BackupPanel {
      try(InputStream in=a.getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();backup=UserDataBackup.decode(UserDataBackup.read(in,UserDataBackup.MAX_BYTES));}
      a.runOnUiThread(()->{if(alive(token))confirm(backup);});
     }
-   }catch(Exception e){a.runOnUiThread(()->{if(alive(token))toast(request==NEWPIPE?R.string.newpipe_failed:R.string.backup_failed);});}
+   }catch(Exception e){a.runOnUiThread(()->{if(alive(token))toast(errorMessage(e,request==NEWPIPE?R.string.newpipe_failed:R.string.backup_failed));});}
   });return true;
  }
  private void confirmNewPipe(NewPipeSubscriptions.Parsed parsed){
@@ -110,20 +111,29 @@ final class BackupPanel {
    add.setText(a.getString(R.string.newpipe_add_count,count[0]));add.setEnabled(count[0]>0);
   });
  }
+ private void applyData(Callable<Integer> action,java.util.function.IntConsumer success,int error){
+  if(applying!=null||destroyed)return;
+  AlertDialog progress=new AlertDialog.Builder(a).setMessage(t(R.string.backup_applying)).setCancelable(false).create();
+  applying=progress;progress.show();
+  worker.execute(()->{
+   try{
+    int result=action.call();
+    a.runOnUiThread(()->{if(!destroyed&&!a.isDestroyed()){applying=null;progress.dismiss();success.accept(result);}});
+   }catch(Exception e){a.runOnUiThread(()->{if(!destroyed&&!a.isDestroyed()){applying=null;progress.dismiss();toast(error);}});}
+  });
+ }
  private void mergeNewPipe(java.util.List<NewPipeSubscriptions.Entry> rows){
-  try{
-   int added=FollowStore.importSubscriptions(a,rows);
+  applyData(()->FollowStore.importSubscriptions(a,rows),added->{
    if(added>0)a.onSubscriptionsImported();
    Toast.makeText(a,added==0?t(R.string.newpipe_none):a.getString(R.string.newpipe_added,added),Toast.LENGTH_LONG).show();
-  }catch(Exception e){toast(R.string.newpipe_failed);}
+  },R.string.newpipe_failed);
  }
  private void confirm(UserDataBackup.Backup b){
   try{
    String summary=a.getString(R.string.backup_summary,b.channels(),b.albums(),b.tracks(),t(b.personalized()?R.string.backup_on:R.string.backup_off));
    new AlertDialog.Builder(a).setTitle(t(R.string.backup_import)).setMessage(summary)
     .setPositiveButton(t(R.string.backup_replace),(d,w)->{
-     try{UserDataBackup.restore(a,b);a.onUserDataRestored();toast(R.string.backup_restored);}
-     catch(Exception e){toast(R.string.backup_failed);}
+     applyData(()->{UserDataBackup.restore(a,b);return 0;},n->{a.onUserDataRestored();toast(R.string.backup_restored);},R.string.backup_failed);
     }).setNegativeButton(android.R.string.cancel,null).show();
   }catch(Exception e){toast(R.string.backup_failed);}
  }
@@ -158,8 +168,8 @@ final class BackupPanel {
     clipboard.setPrimaryClip(clip);toast(R.string.backup_copied);
    });
    new Handler(Looper.getMainLooper()).postDelayed(()->{if(alive(token)&&sender==s){stopLan();toast(R.string.backup_expired);}},120000);
-   worker.execute(()->{try{finish(token,s.send()?R.string.backup_sent:R.string.backup_expired);}catch(Exception e){finish(token,R.string.backup_failed);}});
-  }catch(Exception e){stopLan();toast(R.string.backup_wifi_required);}
+   worker.execute(()->{try{finish(token,s.send()?R.string.backup_sent:R.string.backup_expired);}catch(Exception e){finish(token,errorMessage(e,R.string.backup_failed));}});
+  }catch(Exception e){stopLan();toast(errorMessage(e,R.string.backup_wifi_required));}
  }
  private void receive(){
   stopLan();EditText code=new EditText(a);code.setSingleLine(false);code.setHint("192.168.x.x:port:code");code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -192,7 +202,7 @@ final class BackupPanel {
    worker.execute(()->{try{
     UserDataBackup.Backup b=UserDataBackup.decode(BackupLan.receive(address,s));
     a.runOnUiThread(()->{if(alive(token)){stopLan();confirm(b);}});
-   }catch(Exception e){finish(token,R.string.backup_failed);}});
+   }catch(Exception e){finish(token,errorMessage(e,R.string.backup_failed));}});
   }catch(Exception e){toast(R.string.backup_failed);}
  }
  void stopLan(){
@@ -200,5 +210,5 @@ final class BackupPanel {
   Socket r=receiver;receiver=null;if(r!=null)try{r.close();}catch(IOException ignored){}
   AlertDialog d=active;active=null;if(d!=null)d.dismiss();
  }
- void destroy(){destroyed=true;stopLan();worker.shutdownNow();}
+ void destroy(){destroyed=true;stopLan();boolean writing=applying!=null;if(writing){applying.dismiss();applying=null;worker.shutdown();}else worker.shutdownNow();}
 }

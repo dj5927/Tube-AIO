@@ -33,4 +33,12 @@
  <string name="newpipe_added">已添加 %1$d 个订阅。</string>
  <string name="newpipe_none">没有可添加的新 YouTube 频道。</string>
  <string name="newpipe_failed">无法导入订阅 JSON。请选择 NewPipe 导出的订阅文件，而不是整个数据库备份。</string>
+ <string name="follow_limit_dynamic">最多保存 %1$d 个订阅。</string>
+ <string name="follow_all_channels">全部订阅（%1$d 个）</string>
+ <string name="follow_channel_search">搜索频道名称或 ID</string>
+ <string name="follow_batch_range">正在查询第 %1$d–%2$d 个，共 %3$d 个频道</string>
+ <string name="follow_next_batch">下一批订阅</string>
+ <string name="follow_alert_batch_hint">为限制电量和流量消耗，上传提醒每次检查 50 个频道。</string>
+ <string name="backup_applying">正在应用数据…</string>
+ <string name="backup_limit_error">备份超出支持的大小或数量限制（最大 16 MiB）。现有数据未被修改。</string>
 </resources>

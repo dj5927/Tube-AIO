@@ -605,34 +605,46 @@ public final class RecoveryProbe extends Instrumentation {
   var prefs=c.getSharedPreferences("local_follows",0);
   String saved=prefs.getString("channels",null);java.util.Set<String> alerts=prefs.contains("alert_channels")?new java.util.HashSet<>(prefs.getStringSet("alert_channels",java.util.Set.of())):null;
   boolean oldAlert=prefs.getBoolean("alerts",false),hadAlerts=prefs.contains("alerts");
-  BackupPanel[] panel={null};
+  BackupPanel[] panel={null};int limit=FollowStore.MAX_CHANNELS;
   try{
    org.json.JSONArray seed=new org.json.JSONArray();
-   for(int i=0;i<49;i++)seed.put(new org.json.JSONObject().put("id",qaChannel(i)).put("name","Existing "+i).put("avatar","").put("added",7).put("seen",8));
+   for(int i=0;i<limit-1;i++)seed.put(new org.json.JSONObject().put("id",qaChannel(i)).put("name","Existing "+i).put("avatar","").put("added",7).put("seen",8));
    org.json.JSONArray rows=new org.json.JSONArray().put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(0),"Do not overwrite"))
-    .put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(49),"새 채널 A"))
-    .put(newPipeRow(0,"http://m.youtube.com/channel/"+qaChannel(50)+"/","새 채널 B"))
-    .put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(49),"Duplicate"))
+    .put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(limit-1),"새 채널 A"))
+    .put(newPipeRow(0,"http://m.youtube.com/channel/"+qaChannel(limit)+"/","새 채널 B"))
+    .put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(limit-1),"Duplicate"))
     .put(newPipeRow(1,"https://soundcloud.com/fixture","Other service"))
-    .put(newPipeRow(0,"https://www.youtube.com.example.test/channel/"+qaChannel(51),"Bad host"))
+    .put(newPipeRow(0,"https://www.youtube.com.example.test/channel/"+qaChannel(limit+1),"Bad host"))
     .put(newPipeRow(0,"https://www.youtube.com/@fixture","Unresolved handle"));
    byte[] payload=new org.json.JSONObject().put("app_version","0.28.5").put("app_version_int",1010).put("subscriptions",rows).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
    var parsed=NewPipeSubscriptions.decode(payload);
    check(parsed.entries().size()==3&&parsed.duplicates()==1&&parsed.otherServices()==1&&parsed.invalid()==2,"NewPipe dataset counts");
    mainCheck(()->{
+    prefs.edit().putString("channels","[]").putStringSet("alert_channels",java.util.Set.of()).remove("alerts").commit();
+    org.json.JSONArray bulk=new org.json.JSONArray();for(int i=0;i<limit;i++)bulk.put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(i),"Bulk "+i));
+    var large=NewPipeSubscriptions.decode(new org.json.JSONObject().put("subscriptions",bulk).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).preview(FollowStore.all(c)).candidates();
+    check(FollowStore.importSubscriptions(c,large)==limit&&FollowStore.all(c).size()==limit,"5000-channel JSON import in one operation");
+    check(FollowStore.findByName(c,"Bulk "+(limit-1)).id.equals(qaChannel(limit-1)),"indexed channel lookup");
+    var all=FollowStore.all(c).subList(0,225);java.util.Set<String> covered=new java.util.HashSet<>();int cursor=0,groups=0;
+    do{var w=FollowBatch.window(all,cursor);check(w.entries().size()<=50,"request group bound");for(var row:w.entries())check(covered.add(row.id),"no skipped or repeated channel");cursor=w.next();groups++;}while(cursor!=0);
+    check(covered.size()==225&&groups==5,"all channels covered in bounded groups");
+    check(FollowBatch.key(all).equals(FollowBatch.key(FollowStore.all(c).subList(0,225))),"stable subscription group key");
+    try{FollowFeed.latest(all);throw new AssertionError("unbounded feed accepted");}catch(java.io.IOException expected){}
+    var p1=new FollowFeed.Post("abc123XYZ_1","one","c",1,false);var p2=new FollowFeed.Post("abc123XYZ_2","two","c",2,false);
+    check(FollowBatch.merge(java.util.List.of(p1),java.util.List.of(p1,p2)).get(0).id.equals(p2.id)&&FollowBatch.merge(java.util.List.of(p1),java.util.List.of(p1,p2)).size()==2,"merge recent feed groups");
     prefs.edit().putString("channels",seed.toString()).putStringSet("alert_channels",java.util.Set.of(qaChannel(0))).remove("alerts").commit();
     var preview=parsed.preview(FollowStore.all(c));
-    check(preview.candidates().size()==2&&preview.duplicates()==2&&preview.remaining()==1,"49 existing + duplicate + two new boundary");
+    check(preview.candidates().size()==2&&preview.duplicates()==2&&preview.remaining()==1,"capacity minus one + duplicate + two new boundary");
     try{FollowStore.importSubscriptions(c,preview.candidates());throw new AssertionError("overflow accepted");}catch(java.io.IOException expected){}
-    check(FollowStore.all(c).size()==49,"overflow no write");
+    check(FollowStore.all(c).size()==limit-1,"overflow no write");
     var before=UserDataBackup.capture(a);
     check(FollowStore.importSubscriptions(c,java.util.List.of(preview.candidates().get(0)))==1,"selected channel imported");
     check(FollowStore.importSubscriptions(c,java.util.List.of(preview.candidates().get(0)))==0,"idempotent reimport");
-    check(FollowStore.all(c).size()==50&&FollowStore.all(c).get(0).name.equals("Existing 0")&&FollowStore.all(c).get(0).seen==8,"existing fields preserved");
+    check(FollowStore.all(c).size()==limit&&FollowStore.all(c).get(0).name.equals("Existing 0")&&FollowStore.all(c).get(0).seen==8,"existing fields preserved");
     check(FollowStore.selectedIds(c).equals(java.util.Set.of(qaChannel(0))),"new alerts off, original alert kept");
     var after=UserDataBackup.capture(a);
-    check(after.channels()==50&&after.data().getJSONArray("albums").toString().equals(before.data().getJSONArray("albums").toString())&&after.data().getJSONObject("recommendation").toString().equals(before.data().getJSONObject("recommendation").toString()),"other backup groups unchanged");
-    check(UserDataBackup.decode(after.bytes()).channels()==50,"full backup at limit");
+    check(after.channels()==limit&&after.data().getJSONArray("albums").toString().equals(before.data().getJSONArray("albums").toString())&&after.data().getJSONObject("recommendation").toString().equals(before.data().getJSONObject("recommendation").toString()),"other backup groups unchanged");
+    check(UserDataBackup.decode(after.bytes()).channels()==limit,"full backup at expanded limit");
     try{NewPipeSubscriptions.decode(after.bytes());throw new AssertionError("whole backup accepted as NewPipe");}catch(org.json.JSONException expected){}
     // Reset to one free slot for the actual overflow selection UI.
     prefs.edit().putString("channels",seed.toString()).commit();
@@ -652,10 +664,55 @@ public final class RecoveryProbe extends Instrumentation {
    check(await(()->a.hasWindowFocus(),6000),"returned from picker");
    java.io.File doc=new java.io.File(c.getCacheDir(),"qa-newpipe-"+System.nanoTime()+".json");java.nio.file.Files.write(doc.toPath(),payload);
    mainCheck(()->{panel[0]=new BackupPanel(a);check(panel[0].result(BackupPanel.NEWPIPE,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(doc))),"document result");});
-   check(clickUiText("새 채널 B · "+qaChannel(50),SystemClock.elapsedRealtime()+6000),"choose intended overflow row");
+   check(clickUiText("새 채널 B · "+qaChannel(limit),SystemClock.elapsedRealtime()+6000),"choose intended overflow row");
    check(clickUiText(a.getString(R.string.newpipe_add_count,1),SystemClock.elapsedRealtime()+5000),"confirm one selected channel");
-   check(await(()->FollowStore.has(c,qaChannel(50))&&!FollowStore.has(c,qaChannel(49))&&FollowStore.all(c).size()==50,6000),"only explicitly chosen new channel imported");
-   result.putString("stream","PASS: actual Android NewPipe file picker and selected overflow import; duplicate/other-service/invalid counts; 49+2 boundary and 50-channel backup; no overwrite, alerts/history/albums unchanged, repeat idempotent");
+   check(await(()->FollowStore.has(c,qaChannel(limit))&&!FollowStore.has(c,qaChannel(limit-1))&&FollowStore.all(c).size()==limit,10000),"only explicitly chosen new channel imported");
+   check(await(()->{try{return field(panel[0],"applying")==null;}catch(Exception e){return false;}},6000),"import progress finished");
+   mainCheck(()->{
+    var channels=FollowStore.all(c);check(channels.size()==limit,"expanded collection");
+    java.util.Set<String> chosen=new java.util.HashSet<>();
+    long start=SystemClock.elapsedRealtime();
+    android.widget.LinearLayout pickerUi=FollowChannelPicker.build(a,channels,chosen,null);
+    var search=(android.widget.EditText)pickerUi.getChildAt(0);var list=(android.widget.ListView)pickerUi.getChildAt(1);
+    check(list.getAdapter().getCount()==limit&&list.getChildCount()<100,"large list virtualized");
+    search.setText("Existing "+(limit-2));check(list.getAdapter().getCount()==1,"search all 5000 channels");
+    var row=list.getAdapter().getView(0,null,list);list.performItemClick(row,0,0);
+    check(chosen.contains(qaChannel(limit-2)),"large list selection");
+    result.putString("largePickerMillis",Long.toString(SystemClock.elapsedRealtime()-start));
+    invoke(a,"openFollows",new Class<?>[]{boolean.class},false);
+    ExploreCache ec=(ExploreCache)invoke(a,"exploreCache",new Class<?>[]{});
+    var window=ec.followWindow();check(window!=null&&window.total()==limit&&window.entries().size()<=50,"actual screen loads one bounded group only");
+    check(findText(a.getWindow().getDecorView(),a.getString(R.string.follow_all_channels,limit))!=null,"all channels menu visible");
+   });
+   check(await(()->{var next=findText(a.getWindow().getDecorView(),UiText.t(R.string.follow_next_batch));return next!=null&&next.isEnabled();},15000),"next batch control ready");
+   int[] expectedNext={0};
+   mainCheck(()->{
+    ExploreCache ec=(ExploreCache)invoke(a,"exploreCache",new Class<?>[]{});
+    expectedNext[0]=ec.followWindow().next();
+    check(findText(a.getWindow().getDecorView(),UiText.t(R.string.follow_next_batch)).performClick(),"actual next group button");
+    check(ec.followWindow().start()==expectedNext[0]&&ec.followWindow().entries().size()<=50,"next group advances with bounded request count");
+   });
+   // The combined album + subscription payload can exceed the old independent 4 MiB ceiling.
+   org.json.JSONObject mixed=new org.json.JSONObject(UserDataBackup.capture(a).data().toString());
+   org.json.JSONArray tracks=new org.json.JSONArray();
+   for(int i=0;i<10000;i++){
+    String id=String.format(java.util.Locale.ROOT,"T%010d",i);
+    tracks.put(new org.json.JSONObject().put("id",id).put("title","테스트 곡 "+i).put("artist","테스트 가수")
+     .put("art","https://i.ytimg.com/vi/"+id+"/default.jpg?x="+"x".repeat(300)).put("seconds",123));
+   }
+   mixed.put("albums",new org.json.JSONArray().put(new org.json.JSONObject().put("id","mixed_fixture").put("name","Combined fixture").put("tracks",tracks)));
+   var combined=UserDataBackup.decode(mixed.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+   byte[] mixedBytes=combined.bytes();check(mixedBytes.length>4*1024*1024&&mixedBytes.length<=UserDataBackup.MAX_BYTES&&combined.channels()==limit&&combined.tracks()==10000,"large combined library exceeds old cap but fits new cap");
+   try{UserDataBackup.decode(new byte[UserDataBackup.MAX_BYTES+1]);throw new AssertionError("oversize accepted");}catch(org.json.JSONException expected){check("size".equals(expected.getMessage()),"clear oversize error");}
+   var loop=(java.net.Inet4Address)java.net.InetAddress.getByAddress(new byte[]{127,0,0,1});
+   try(var server=new BackupLan(loop,mixedBytes)){
+    String[] parts=server.code().split(":");var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
+    try{
+     var job=pool.submit(server::send);var endpoint=new BackupLan.Address(loop,Integer.parseInt(parts[1]),java.util.Base64.getUrlDecoder().decode(parts[2]));
+     check(java.util.Arrays.equals(mixedBytes,BackupLan.receive(endpoint,new java.net.Socket()))&&job.get(10,java.util.concurrent.TimeUnit.SECONDS),"large encrypted transfer matches producer limit");
+    }finally{pool.shutdownNow();}
+   }
+   result.putString("stream","PASS: 5000-channel JSON import, 225-channel batch coverage, 5000-channel virtualized/searchable picker and bounded next-group feed; actual Android NewPipe file picker and selected overflow import; duplicate/other-service/invalid counts; large-library boundary, 5000-channel + 10000-track combined backup, large encrypted transfer; no overwrite, alerts/history/albums unchanged, repeat idempotent");
   }finally{mainCheck(()->{
    if(panel[0]!=null)panel[0].destroy();
    var e=prefs.edit();if(saved==null)e.remove("channels");else e.putString("channels",saved);
@@ -722,6 +779,7 @@ public final class RecoveryProbe extends Instrumentation {
     if(clicked)break;SystemClock.sleep(200);
    }
    check(clicked&&await(()->InterestProfile.enabled(a.getPreferences(0)),6000),"confirmed import restores actual preferences");
+   check(await(()->{try{return field(panel[0],"applying")==null;}catch(Exception e){return false;}},6000),"restoration work completed");
    mainCheck(()->panel[0].destroy());
    byte[] bytes=snapshot[0].bytes();
    try{UserDataBackup.decode("{\"version\":2}".getBytes(java.nio.charset.StandardCharsets.UTF_8));throw new AssertionError("invalid backup accepted");}catch(org.json.JSONException expected){}

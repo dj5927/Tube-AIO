@@ -33,4 +33,12 @@
  <string name="newpipe_added">Added %1$d subscriptions.</string>
  <string name="newpipe_none">No new compatible YouTube channels.</string>
  <string name="newpipe_failed">Could not import the subscription JSON. Select an exported NewPipe subscriptions file, not a full database backup.</string>
+ <string name="follow_limit_dynamic">You can save up to %1$d subscriptions.</string>
+ <string name="follow_all_channels">All subscriptions (%1$d)</string>
+ <string name="follow_channel_search">Search channel name or ID</string>
+ <string name="follow_batch_range">Checking channels %1$d–%2$d of %3$d</string>
+ <string name="follow_next_batch">Next subscription group</string>
+ <string name="follow_alert_batch_hint">Upload alerts are checked in groups of 50 to keep battery and network use bounded.</string>
+ <string name="backup_applying">Applying data…</string>
+ <string name="backup_limit_error">The backup exceeds the supported size or item limit (16 MiB maximum). Existing data was not changed.</string>
 </resources>

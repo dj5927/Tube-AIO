@@ -26,6 +26,7 @@ final class FollowFeed{
   return latest(channels,false);
  }
  static List<Post> latest(List<FollowStore.Channel> channels,boolean fresh)throws Exception{
+  if(channels.size()>FollowBatch.SIZE)throw new IOException("Subscription fetch batch limit");
   List<CompletableFuture<List<Post>>> jobs=new ArrayList<>();
   for(var ch:channels)jobs.add(CompletableFuture.supplyAsync(()->{
    try{return fetch(ch,fresh);}catch(Exception e){return null;}
