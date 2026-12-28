@@ -1,0 +1,27 @@
+<resources>
+ <string name="backup_title">User data backup</string>
+ <string name="backup_scope">Back up local recommendation signals, watch history, subscriptions and My Albums together. No account passwords, media, or login/session data. Save files privately and share the transfer code only with your own receiving device.</string>
+ <string name="backup_options">Backup options</string>
+ <string name="backup_export">Save backup file</string>
+ <string name="backup_import">Restore backup file</string>
+ <string name="backup_send">Send over Wi-Fi</string>
+ <string name="backup_receive">Receive over Wi-Fi</string>
+ <string name="backup_summary">Subscriptions: %1$d · Albums: %2$d · Tracks: %3$d\nRecommendation learning: %4$s\nThis replaces the existing three data groups, including watch history and recommendation consent. Notification permission remains device-local. Continue?</string>
+ <string name="backup_on">On</string>
+ <string name="backup_off">Off</string>
+ <string name="backup_replace">Replace and restore</string>
+ <string name="backup_saved">Backup saved.</string>
+ <string name="backup_restored">Backup restored.</string>
+ <string name="backup_failed">Backup failed. Check the file, connection, or transfer code.</string>
+ <string name="backup_send_help">Keep this screen open. On the other device, choose Receive and paste the one-time code below. It expires in 2 minutes.</string>
+ <string name="backup_copy">Copy code</string>
+ <string name="backup_copied">Code copied.</string>
+ <string name="backup_expired">Transfer expired.</string>
+ <string name="backup_sent">Backup sent.</string>
+ <string name="backup_wifi_required">Connect to the same private Wi-Fi first.</string>
+ <string name="backup_receive_help">Paste the code shown on the sending device. The backup is encrypted in transit.</string>
+ <string name="backup_receiving">Receiving and checking backup…</string>
+ <string name="backup_detail">Recommendations · subscriptions · My Albums</string>
+ <string name="backup_scan">Scan QR</string>
+ <string name="backup_scan_failed">Could not read the QR code. Fill the camera frame with the code or use manual entry.</string>
+</resources>

@@ -2061,6 +2061,20 @@ public class MainActivity extends Activity {
    });
   });
  }
+ private BackupPanel backupPanel;
+ private void showUserDataBackup(){if(backupPanel==null)backupPanel=new BackupPanel(this);backupPanel.show();}
+ void onUserDataRestored(){
+  recommendationRevision++;recommendationEpoch++;sessionPlayed.clear();
+  Arrays.fill(landingLoading,false);Arrays.fill(landingFetchedAt,0);cachedHome.clear();cachedShorts.clear();musicCache.clear();homeUnshown.clear();homePages.clear();musicPages.clear();LandingSnapshot.clear(this);
+  shortMoreFlow=null;shortRetryFlow=null;albumCached=null;albumArtworkKey=null;
+  FollowJob.schedule(this);updateAlertBell();updateFullscreenActions();
+  closeSettings();if(!watching)selectTab(tab);
+ }
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+  super.onActivityResult(requestCode,resultCode,data);
+  if(backupPanel==null&&(requestCode==BackupPanel.IMPORT||requestCode==BackupPanel.EXPORT||requestCode==BackupPanel.SCAN))backupPanel=new BackupPanel(this);
+  if(backupPanel!=null)backupPanel.result(requestCode,resultCode,data);
+ }
  private void maybeRecommendationConsent(){
   if(isFinishing()||isDestroyed()||!resumed||InterestProfile.decided(getPreferences(0))||recommendationConsentDialog!=null)return;
   recommendationConsentDialog=new AlertDialog.Builder(this).setTitle(UiText.t(R.string.recommend_consent_title)).setMessage(UiText.t(R.string.recommend_consent_detail))
@@ -2652,6 +2666,7 @@ public class MainActivity extends Activity {
   settingsRow(language,NavIcon.GLOBE,UiText.t(R.string.ui_translation_language),CommentTranslation.targetName(this)+" · "+UiText.t(R.string.ui_follow_system_language),null);
   settingsToggle(language,NavIcon.QUEUE,UiText.t(R.string.ui_auto_translate_comments),"Gemini Nano / ML Kit",CommentTranslation.enabled(this),on->CommentTranslation.setEnabled(this,on));
   LinearLayout data=settingsSection(body,UiText.t(R.string.ui_data));
+  settingsRow(data,NavIcon.DOWNLOAD,UiText.t(R.string.backup_title),UiText.t(R.string.backup_detail),this::showUserDataBackup);
   settingsToggle(data,NavIcon.HISTORY,UiText.t(R.string.recommend_consent_title),UiText.t(R.string.recommend_settings_detail),InterestProfile.enabled(getPreferences(0)),this::setRecommendationConsent);
   settingsRow(data,NavIcon.HISTORY,UiText.t(R.string.ui_clear_watch_history),UiText.t(R.string.ui_downloaded_files_are_kept),()->PanelUi.show(this,
    new AlertDialog.Builder(this).setTitle(UiText.t(R.string.ui_clear_watch_history)).setMessage(UiText.t(R.string.ui_clear_only_this_app_s_watch_history))
@@ -3928,7 +3943,7 @@ public class MainActivity extends Activity {
   }
  }
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused)cancelSpeedHold();}
- @Override protected void onPause(){
+ @Override protected void onPause(){if(backupPanel!=null)backupPanel.stopLan();
   cancelSpeedHold();resetRelatedPanel();
   if(captions!=null)captions.hide();
   var player=PlaybackService.player;
@@ -4970,5 +4985,5 @@ public class MainActivity extends Activity {
   VideoLink link=VideoLink.parse(m.group());
   if(link!=null)openVideoLink(link);else open(m.group(),false,null,-1);return true;
  }
- @Override protected void onDestroy(){cancelMusicLyrics();closeAlbumSheet(false);cancelSpeedHold();resetRelatedPanel();if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){if(backupPanel!=null)backupPanel.destroy();cancelMusicLyrics();closeAlbumSheet(false);cancelSpeedHold();resetRelatedPanel();if(captions!=null)captions.close();closeSearch();PlaybackService.unregisterControls(this);ui.removeCallbacksAndMessages(null);PlayerBytes.cancel();setObservedPlayer(null);if(explore!=null)explore.close();io.shutdownNow();downloadIO.shutdownNow();avatarIO.shutdownNow();playbackIO.shutdownNow();preloadIO.shutdownNow();mediaWarmIO.shutdownNow();firstShortIO.shutdownNow();social.shutdownNow();counts.shutdownNow();images.shutdownNow();discoveryIO.shutdownNow();searchIO.shutdownNow();super.onDestroy();}
 }

@@ -1,0 +1,27 @@
+<resources>
+ <string name="backup_title">ユーザーデータのバックアップ</string>
+ <string name="backup_scope">おすすめ学習・視聴履歴・登録チャンネル・マイアルバムをまとめて保存します。パスワード・動画・ログイン情報は含みません。ファイルと転送コードは自分だけで管理してください。</string>
+ <string name="backup_options">バックアップの選択</string>
+ <string name="backup_export">バックアップを保存</string>
+ <string name="backup_import">バックアップを復元</string>
+ <string name="backup_send">Wi-Fiで送信</string>
+ <string name="backup_receive">Wi-Fiで受信</string>
+ <string name="backup_summary">登録 %1$d件 · アルバム %2$d件 · 曲 %3$d件\nおすすめ学習: %4$s\n既存の3種類のデータと視聴履歴・おすすめ設定を置き換えます。通知権限は端末の設定を維持します。続けますか？</string>
+ <string name="backup_on">オン</string>
+ <string name="backup_off">オフ</string>
+ <string name="backup_replace">置き換えて復元</string>
+ <string name="backup_saved">保存しました。</string>
+ <string name="backup_restored">復元しました。</string>
+ <string name="backup_failed">バックアップ失敗。ファイル・接続・コードを確認してください。</string>
+ <string name="backup_send_help">この画面を開いたまま、相手の端末で受信を選んで下のコードを入力してください。2分で期限切れになります。</string>
+ <string name="backup_copy">コードをコピー</string>
+ <string name="backup_copied">コピーしました。</string>
+ <string name="backup_expired">転送期限切れ。</string>
+ <string name="backup_sent">送信しました。</string>
+ <string name="backup_wifi_required">同じプライベートWi-Fiに接続してください。</string>
+ <string name="backup_receive_help">送信端末のコードを入力してください。転送は暗号化されます。</string>
+ <string name="backup_receiving">受信・検証中…</string>
+ <string name="backup_detail">おすすめ · 登録 · マイアルバム</string>
+ <string name="backup_scan">QR撮影</string>
+ <string name="backup_scan_failed">QRコードを読み取れませんでした。近づいて撮影するか手入力してください。</string>
+</resources>

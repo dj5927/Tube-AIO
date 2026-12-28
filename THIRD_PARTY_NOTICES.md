@@ -14,6 +14,7 @@ Tube AIO의 자체 작성 소스는 GNU GPL v3입니다. 외부 구성 요소의
 | JSR-305 annotations | 3.0.2 | [component license and source](https://central.sonatype.com/artifact/com.google.code.findbugs/jsr305/3.0.2) |
 | Protobuf Java Lite | 4.36.2 | [BSD-3-Clause](https://github.com/protocolbuffers/protobuf) |
 | Rhino and Rhino engine | 1.8.1 | [MPL-2.0](https://github.com/mozilla/rhino/tree/Rhino1_8_1_Release) |
+| ZXing Core (ZXing authors) | 3.5.4 | [Apache-2.0](docs/licenses/Media3-Apache-2.0.txt), [source](https://github.com/zxing/zxing/tree/zxing-3.5.4/core) |
 | Google ML Kit GenAI Prompt / Translation / Language Identification | 1.0.0 / 17.0.3 / 17.0.6 | [ML Kit terms](https://developers.google.com/ml-kit/terms) and [documentation](https://developers.google.com/ml-kit) |
 
 The pinned build declarations and modified extractor source are in this repository. The release source archive identifies the matching app sources and exact upstream extractor and nanojson sources. Original upstream notices are preserved. Other dependencies retain their original licenses and notices. Google ML Kit is subject to separate SDK terms; it is not claimed to be GPL-licensed. Compatibility of all SDK terms with combined binary redistribution requires separate review. This notice is not a legal clearance for redistribution or a grant of media rights.

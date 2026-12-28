@@ -1,0 +1,27 @@
+<resources>
+ <string name="backup_title">用户数据备份</string>
+ <string name="backup_scope">一次备份推荐学习、观看历史、订阅和我的专辑。不包含密码、视频或登录信息。请妥善保管文件和传输码。</string>
+ <string name="backup_options">备份选项</string>
+ <string name="backup_export">保存备份文件</string>
+ <string name="backup_import">恢复备份文件</string>
+ <string name="backup_send">通过 Wi-Fi 发送</string>
+ <string name="backup_receive">通过 Wi-Fi 接收</string>
+ <string name="backup_summary">订阅 %1$d 个 · 专辑 %2$d 个 · 歌曲 %3$d 首\n推荐学习：%4$s\n将覆盖现有三类数据、观看历史及推荐学习设置。通知权限仍由本机设置决定。继续吗？</string>
+ <string name="backup_on">开启</string>
+ <string name="backup_off">关闭</string>
+ <string name="backup_replace">覆盖并恢复</string>
+ <string name="backup_saved">备份已保存。</string>
+ <string name="backup_restored">备份已恢复。</string>
+ <string name="backup_failed">备份失败，请检查文件、连接或传输码。</string>
+ <string name="backup_send_help">请保持此界面打开，在另一设备选择接收并输入下方一次性代码。2 分钟后过期。</string>
+ <string name="backup_copy">复制代码</string>
+ <string name="backup_copied">代码已复制。</string>
+ <string name="backup_expired">传输已过期。</string>
+ <string name="backup_sent">备份已发送。</string>
+ <string name="backup_wifi_required">请先连接到同一个私有 Wi-Fi。</string>
+ <string name="backup_receive_help">输入发送设备上显示的代码。传输数据已加密。</string>
+ <string name="backup_receiving">正在接收并验证备份…</string>
+ <string name="backup_detail">推荐学习 · 订阅 · 我的专辑</string>
+ <string name="backup_scan">扫描二维码</string>
+ <string name="backup_scan_failed">未能识别二维码。请靠近拍摄或手动输入。</string>
+</resources>

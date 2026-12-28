@@ -1,0 +1,27 @@
+<resources>
+ <string name="backup_title">사용자 데이터 백업</string>
+ <string name="backup_scope">추천 알고리즘 학습 정보·시청 기록·구독 채널·마이앨범을 한 번에 백업합니다. 계정 비밀번호·영상·로그인 정보는 포함하지 않습니다. 백업 파일과 전송 코드는 본인만 보관하세요.</string>
+ <string name="backup_options">백업 옵션</string>
+ <string name="backup_export">백업 파일 저장</string>
+ <string name="backup_import">백업 파일 불러오기</string>
+ <string name="backup_send">같은 Wi-Fi로 보내기</string>
+ <string name="backup_receive">같은 Wi-Fi에서 받기</string>
+ <string name="backup_summary">구독 %1$d개 · 앨범 %2$d개 · 곡 %3$d개\n추천 학습: %4$s\n기존 세 가지 데이터와 시청 기록·추천 학습 설정을 덮어씁니다. 알림 권한은 이 기기의 설정을 유지합니다. 계속할까요?</string>
+ <string name="backup_on">켜짐</string>
+ <string name="backup_off">꺼짐</string>
+ <string name="backup_replace">덮어쓰고 복원</string>
+ <string name="backup_saved">백업을 저장했습니다.</string>
+ <string name="backup_restored">백업을 복원했습니다.</string>
+ <string name="backup_failed">백업 실패. 파일·연결·전송 코드를 확인하세요.</string>
+ <string name="backup_send_help">이 화면을 열어두고 다른 기기의 받기에서 아래 일회용 코드를 입력하세요. 2분 뒤 만료됩니다.</string>
+ <string name="backup_copy">코드 복사</string>
+ <string name="backup_copied">코드를 복사했습니다.</string>
+ <string name="backup_expired">전송 시간이 만료되었습니다.</string>
+ <string name="backup_sent">백업을 보냈습니다.</string>
+ <string name="backup_wifi_required">먼저 같은 사설 Wi-Fi에 연결하세요.</string>
+ <string name="backup_receive_help">보내는 기기에 표시된 코드를 입력하세요. 데이터는 암호화하여 전송합니다.</string>
+ <string name="backup_receiving">백업을 받아 검증 중…</string>
+ <string name="backup_detail">추천 학습 · 구독 · 마이앨범</string>
+ <string name="backup_scan">QR 촬영</string>
+ <string name="backup_scan_failed">QR 코드를 읽지 못했습니다. 화면을 가까이 찍거나 코드를 직접 입력하세요.</string>
+</resources>

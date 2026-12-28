@@ -13,7 +13,7 @@ import java.util.Collections;
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
  private boolean music,screenOff,denied,ota,metadata,metadataFixture,viewCountFixture,albumUiFixture;
- private String candidate,locale;
+ private String candidate,locale; private boolean backupFixture;
  @Override public void onCreate(Bundle args){
   super.onCreate(args);
   music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));
@@ -22,7 +22,7 @@ public final class RecoveryProbe extends Instrumentation {
   metadataFixture="true".equals(args.getString("metadataFixture"));
   viewCountFixture="true".equals(args.getString("viewCountFixture"));
   albumUiFixture="true".equals(args.getString("albumUiFixture"));
-  candidate=args.getString("candidate");
+  candidate=args.getString("candidate");backupFixture="true".equals(args.getString("backupFixture"));
   start();
  }
  private void check(boolean value,String message){if(!value)throw new AssertionError(message);}
@@ -586,9 +586,94 @@ public final class RecoveryProbe extends Instrumentation {
    result.putString("stream","PASS: Android header entries "+oldCount+" -> 1, transient timeout retried, LOGIN_REQUIRED stopped, no private text");
   }finally{Extractor.init();}
  }
+ private void verifyBackup(Bundle result)throws Exception{
+  Context c=getTargetContext();
+  MainActivity a=(MainActivity)startActivitySync(new Intent().setClass(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  UserDataBackup.Backup[] before={null},snapshot={null};
+  try{
+   mainCheck(()->{
+    before[0]=UserDataBackup.capture(a);
+    InterestProfile.setEnabled(a.getPreferences(0),true);
+    InterestProfile.note(a.getPreferences(0),InterestProfile.SEARCH,java.util.List.of("테스트 검색"),4);
+    InterestProfile.note(a.getPreferences(0),InterestProfile.MUSIC_ARTIST,java.util.List.of("테스트 아티스트"),3);
+    InterestProfile.rememberId(a.getPreferences(0),"abc123XYZ_1");
+    String cid="UC"+ "A".repeat(22);
+    FollowStore.add(a,cid,"테스트 구독","https://yt3.ggpht.com/fixture");
+    MusicAlbums.create(a,"백업 검증 앨범",new MusicAlbums.Track("abc123XYZ_1","테스트 곡","가수","https://i.ytimg.com/vi/abc123XYZ_1/default.jpg",12));
+    a.getPreferences(0).edit().putString("qa_private_not_export","not-for-backup").commit();
+    snapshot[0]=UserDataBackup.capture(a);
+    check(snapshot[0].personalized(),"recommendation consent");
+    check(!snapshot[0].data().toString().contains("not-for-backup"),"no unrelated prefs");
+    check(snapshot[0].tracks()>0&&snapshot[0].channels()>0,"all groups");
+    InterestProfile.setEnabled(a.getPreferences(0),false);
+    FollowStore.remove(a,cid);
+    for(var album:MusicAlbums.all(a))if(album.name().equals("백업 검증 앨범"))MusicAlbums.delete(a,album.id());
+    UserDataBackup.restore(a,UserDataBackup.decode(snapshot[0].bytes()));
+    check(InterestProfile.enabled(a.getPreferences(0))&&InterestProfile.ranked(a.getPreferences(0),InterestProfile.SEARCH).contains("테스트 검색"),"restored algorithm");
+    check(FollowStore.has(a,cid),"restored subscriptions");
+    check(MusicAlbums.all(a).stream().anyMatch(x->x.name().equals("백업 검증 앨범")&&x.tracks().get(0).id().equals("abc123XYZ_1")),"restored ordered album");
+    check("not-for-backup".equals(a.getPreferences(0).getString("qa_private_not_export","")),"unrelated data preserved");
+    invoke(a,"openSettings",new Class<?>[]{});
+    check(findText(a.getWindow().getDecorView(),UiText.t(R.string.backup_title))!=null,"real settings entry");
+   });
+   // Exercise the production document-result path with an isolated fixture URI.
+   java.io.File doc=new java.io.File(c.getCacheDir(),"qa-user-backup-"+System.nanoTime()+".json");
+   BackupPanel[] panel={null};
+   mainCheck(()->{panel[0]=new BackupPanel(a);check(panel[0].result(BackupPanel.EXPORT,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(doc))),"export result handled");});
+   check(await(()->doc.isFile()&&doc.length()>0,6000),"file export written");
+   check(UserDataBackup.decode(java.nio.file.Files.readAllBytes(doc.toPath())).tracks()==snapshot[0].tracks(),"file export roundtrip");
+   mainCheck(()->{check(panel[0].result(BackupPanel.IMPORT,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(doc))),"import result handled");});
+   long dialogEnd=SystemClock.elapsedRealtime()+6000;boolean dialog=false;
+   while(SystemClock.elapsedRealtime()<dialogEnd){
+    var root=getUiAutomation().getRootInActiveWindow();
+    if(root!=null&&!root.findAccessibilityNodeInfosByText(UiText.t(R.string.backup_replace)).isEmpty()){dialog=true;break;}
+    SystemClock.sleep(200);
+   }
+   check(dialog,"import confirmation shown before changing data");
+   getUiAutomation().executeShellCommand("input keyevent 4").close();
+   mainCheck(()->{
+    InterestProfile.setEnabled(a.getPreferences(0),false);
+    check(panel[0].result(BackupPanel.IMPORT,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(doc))),"second import");
+   });
+   long acceptEnd=SystemClock.elapsedRealtime()+6000;boolean clicked=false;
+   while(SystemClock.elapsedRealtime()<acceptEnd){
+    var root=getUiAutomation().getRootInActiveWindow();
+    if(root!=null)for(var node:root.findAccessibilityNodeInfosByText(UiText.t(R.string.backup_replace))){
+     if(node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)){clicked=true;break;}
+    }
+    if(clicked)break;SystemClock.sleep(200);
+   }
+   check(clicked&&await(()->InterestProfile.enabled(a.getPreferences(0)),6000),"confirmed import restores actual preferences");
+   mainCheck(()->panel[0].destroy());
+   byte[] bytes=snapshot[0].bytes();
+   try{UserDataBackup.decode("{\"version\":2}".getBytes(java.nio.charset.StandardCharsets.UTF_8));throw new AssertionError("invalid backup accepted");}catch(org.json.JSONException expected){}
+   try{UserDataBackup.read(new java.io.ByteArrayInputStream(new byte[5]),4);throw new AssertionError("oversized backup accepted");}catch(java.io.IOException expected){}
+   var ip=(java.net.Inet4Address)java.net.InetAddress.getByAddress(new byte[]{127,0,0,1});
+   try(var server=new BackupLan(ip,bytes)){
+    String code=server.code();String[] parts=code.split(":");
+    check(BackupPanel.decodeQr(BackupPanel.qr(code)).equals(code),"exact QR payload");
+    int port=Integer.parseInt(parts[1]);byte[] key=java.util.Base64.getUrlDecoder().decode(parts[2]);
+    var peer=(java.net.Inet4Address)java.net.InetAddress.getByName("192.168.1.254");var local=(java.net.Inet4Address)java.net.InetAddress.getByName("192.168.1.2");var other=(java.net.Inet4Address)java.net.InetAddress.getByName("192.168.2.2");check(BackupLan.sameSubnet(local,peer,24)&&!BackupLan.sameSubnet(local,other,24),"same subnet only");
+    check(BackupLan.parse("192.168.1.2:"+parts[1]+":"+parts[2]).port()==port,"private endpoint");
+    try{BackupLan.parse("8.8.8.8:"+parts[1]+":"+parts[2]);throw new AssertionError("public endpoint accepted");}catch(java.io.IOException expected){}
+    var executor=java.util.concurrent.Executors.newSingleThreadExecutor();
+    try{
+     var pending=executor.submit(server::send);
+     byte[] wrong=key.clone();wrong[0]^=1;
+     try{BackupLan.receive(new BackupLan.Address(ip,port,wrong),new java.net.Socket());throw new AssertionError("wrong key accepted");}catch(java.io.IOException expected){}
+     check(java.util.Arrays.equals(bytes,BackupLan.receive(new BackupLan.Address(ip,port,key),new java.net.Socket())),"authenticated actual socket transfer");
+     check(pending.get(10,java.util.concurrent.TimeUnit.SECONDS),"authenticated recipient acknowledgement");
+     try{BackupLan.receive(new BackupLan.Address(ip,port,key),new java.net.Socket());throw new AssertionError("second transfer accepted");}catch(java.io.IOException expected){}
+    }finally{executor.shutdownNow();}
+   }
+   result.putString("stream","PASS: 3-group backup/restore, private fields excluded, UI entry, document path + confirmation, malformed/oversize rejection, QR roundtrip, authenticated encrypted loopback, wrong-key and one-shot checks");
+  }finally{mainCheck(()->{if(before[0]!=null)UserDataBackup.restore(a,before[0]);a.getPreferences(0).edit().remove("qa_private_not_export").apply();a.finish();});}
+ }
+
  @Override public void onStart(){
   Bundle result=new Bundle();
   try{
+   if(backupFixture){verifyBackup(result);finish(Activity.RESULT_OK,result);return;}
    if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
    if(albumUiFixture){verifyAlbumUi(result);finish(Activity.RESULT_OK,result);return;}
    if(viewCountFixture){verifyViewCount(result);finish(Activity.RESULT_OK,result);return;}

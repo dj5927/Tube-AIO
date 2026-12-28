@@ -1,0 +1,9 @@
+Tube AIO 1.0.26 (versionCode 82)
+- Settings > Data > User data backup: one versioned, bounded JSON document for local recommendation signals and history, local followed channels, My Albums with track order.
+- Android document picker export/import; inspect validated counts and confirm replacement before writing. Existing unrelated preferences remain unchanged. No account state, credentials, stream URLs, media or downloads are exported.
+- Same private Wi-Fi direct transfer: explicit sender/listener, QR/manual one-time 256-bit pairing code, two-minute timeout, authenticated challenge and AES-GCM, receiver confirmation, no always-on or cloud service. QR camera capture fallback uses the system camera.
+- Device-local notification consent retained. Import refreshes recommendation caches and menu state.
+- Android 16 isolated offline QA: all three data groups round-trip, private field exclusion, real settings row, document result write/read and confirmation click, invalid/oversized input, QR round-trip, subnet checks, actual encrypted loopback with matching recipient acknowledgement, wrong key and second transfer rejection. Existing Music/fullscreen/repeat/metadata/Shorts/view-count and OTA signature/version regression PASS.
+- assembleDebug, assembleDebugAndroidTest and lintDebug PASS; minSdk 26 retained. API 33-only IpPrefix constructor replaced with portable IPv4 subnet comparison.
+- APK 82266302 bytes, SHA-256 3cd36c22e83e15d000b62d9cc5a97fb74a94dd6fab58a6ee2ac4f526027d4655. Signer unchanged (SHA256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823), schemes v2/v3 verified.
+- Physical two-phone Wi-Fi, system picker, external camera capture and online playback not tested; test used isolated emulator document URI and loopback socket. Public APK OTA not yet published.

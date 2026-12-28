@@ -1,0 +1,154 @@
+package com.tubeaio.personal;
+
+import android.app.*;
+import android.content.*;
+import android.net.*;
+import android.os.*;
+import android.widget.*;
+import java.io.*;
+import java.net.*;
+import java.util.concurrent.*;
+
+@androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
+final class BackupPanel {
+ static final int EXPORT=6721,IMPORT=6722,SCAN=6723;
+ private final MainActivity a;
+ private final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private volatile BackupLan sender;
+ private volatile Socket receiver;
+ private AlertDialog active;
+ private int generation;
+ private boolean destroyed;
+ BackupPanel(MainActivity a){this.a=a;}
+ private String t(int id){return a.getString(id);}
+ private boolean alive(int token){return !destroyed&&token==generation&&!a.isFinishing()&&!a.isDestroyed();}
+ private void toast(int id){Toast.makeText(a,t(id),Toast.LENGTH_LONG).show();}
+ private void finish(int token,int message){a.runOnUiThread(()->{if(alive(token)){stopLan();toast(message);}});}
+ void show(){
+  new AlertDialog.Builder(a).setTitle(t(R.string.backup_title)).setMessage(t(R.string.backup_scope))
+   .setPositiveButton(t(R.string.backup_options),(d,w)->options()).setNegativeButton(android.R.string.cancel,null).show();
+ }
+ private void options(){
+  new AlertDialog.Builder(a).setTitle(t(R.string.backup_title)).setItems(new String[]{t(R.string.backup_export),t(R.string.backup_import),t(R.string.backup_send),t(R.string.backup_receive)},(d,n)->{
+   if(n==0)document(true);else if(n==1)document(false);else if(n==2)send();else receive();
+  }).setNegativeButton(android.R.string.cancel,null).show();
+ }
+ private void document(boolean export){
+  stopLan();
+  Intent i=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE);
+  if(export)i.putExtra(Intent.EXTRA_TITLE,"Tube-AIO-backup-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".json");
+  else i.setType("*/*");
+  try{a.startActivityForResult(i,export?EXPORT:IMPORT);}catch(Exception e){toast(R.string.backup_failed);}
+ }
+ boolean result(int request,int code,Intent data){
+  if(request==SCAN){
+   if(code==Activity.RESULT_OK&&data!=null){
+    try{
+     android.graphics.Bitmap image=(android.graphics.Bitmap)data.getParcelableExtra("data");
+     if(image==null)throw new IOException("image");
+     receiveCode(decodeQr(image));
+    }catch(Exception e){toast(R.string.backup_scan_failed);receive();}
+   }return true;
+  }
+  if(request!=EXPORT&&request!=IMPORT)return false;
+  if(code!=Activity.RESULT_OK||data==null||data.getData()==null)return true;
+  Uri uri=data.getData();int token=++generation;
+  worker.execute(()->{
+   try{
+    if(request==EXPORT){
+     byte[] bytes=UserDataBackup.capture(a).bytes();
+     try(OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(bytes);}
+     a.runOnUiThread(()->{if(alive(token))toast(R.string.backup_saved);});
+    }else{
+     UserDataBackup.Backup backup;
+     try(InputStream in=a.getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();backup=UserDataBackup.decode(UserDataBackup.read(in,UserDataBackup.MAX_BYTES));}
+     a.runOnUiThread(()->{if(alive(token))confirm(backup);});
+    }
+   }catch(Exception e){a.runOnUiThread(()->{if(alive(token))toast(R.string.backup_failed);});}
+  });return true;
+ }
+ private void confirm(UserDataBackup.Backup b){
+  try{
+   String summary=a.getString(R.string.backup_summary,b.channels(),b.albums(),b.tracks(),t(b.personalized()?R.string.backup_on:R.string.backup_off));
+   new AlertDialog.Builder(a).setTitle(t(R.string.backup_import)).setMessage(summary)
+    .setPositiveButton(t(R.string.backup_replace),(d,w)->{
+     try{UserDataBackup.restore(a,b);a.onUserDataRestored();toast(R.string.backup_restored);}
+     catch(Exception e){toast(R.string.backup_failed);}
+    }).setNegativeButton(android.R.string.cancel,null).show();
+  }catch(Exception e){toast(R.string.backup_failed);}
+ }
+ private record Wifi(Network network,Inet4Address address,int prefix){}
+ private Wifi wifi()throws IOException{
+  ConnectivityManager cm=a.getSystemService(ConnectivityManager.class);
+  for(Network n:cm.getAllNetworks()){
+   NetworkCapabilities cap=cm.getNetworkCapabilities(n);LinkProperties lp=cm.getLinkProperties(n);
+   if(cap==null||lp==null||!cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN))continue;
+   for(LinkAddress l:lp.getLinkAddresses())if(l.getAddress() instanceof Inet4Address ip&&ip.isSiteLocalAddress())
+    return new Wifi(n,ip,l.getPrefixLength());
+  }throw new IOException("wifi");
+ }
+ private void send(){
+  stopLan();int token=++generation;
+  try{
+   Wifi wifi=wifi();
+   UserDataBackup.Backup b=UserDataBackup.capture(a);
+   BackupLan s=new BackupLan(wifi.address(),b.bytes());sender=s;
+   String code=s.code();
+   TextView text=new TextView(a);text.setText(t(R.string.backup_send_help)+"\n\n"+code);text.setTextIsSelectable(true);text.setPadding(32,16,32,16);
+   LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.addView(text);
+   ImageView qr=new ImageView(a);qr.setImageBitmap(qr(code));qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
+   int side=(int)(240*a.getResources().getDisplayMetrics().density);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(side,side);qp.gravity=android.view.Gravity.CENTER_HORIZONTAL;content.addView(qr,qp);
+   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_send)).setView(content)
+    .setPositiveButton(t(R.string.backup_copy),null).setNegativeButton(android.R.string.cancel,null).create();
+   active.setOnDismissListener(d->{if(sender==s)stopLan();});active.show();
+   active.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    android.content.ClipboardManager clipboard=a.getSystemService(android.content.ClipboardManager.class);
+    ClipData clip=ClipData.newPlainText("Tube-AIO",code);
+    if(Build.VERSION.SDK_INT>=24){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}
+    clipboard.setPrimaryClip(clip);toast(R.string.backup_copied);
+   });
+   new Handler(Looper.getMainLooper()).postDelayed(()->{if(alive(token)&&sender==s){stopLan();toast(R.string.backup_expired);}},120000);
+   worker.execute(()->{try{finish(token,s.send()?R.string.backup_sent:R.string.backup_expired);}catch(Exception e){finish(token,R.string.backup_failed);}});
+  }catch(Exception e){stopLan();toast(R.string.backup_wifi_required);}
+ }
+ private void receive(){
+  stopLan();EditText code=new EditText(a);code.setSingleLine(false);code.setHint("192.168.x.x:port:code");code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+  new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setMessage(t(R.string.backup_receive_help)).setView(code)
+   .setPositiveButton(t(R.string.backup_receive),(d,w)->receiveCode(code.getText().toString()))
+   .setNeutralButton(t(R.string.backup_scan),(d,w)->{
+    try{a.startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),SCAN);}catch(Exception e){toast(R.string.backup_scan_failed);receive();}
+   }).setNegativeButton(android.R.string.cancel,null).show();
+ }
+ static android.graphics.Bitmap qr(String code)throws Exception{
+  var matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(code,com.google.zxing.BarcodeFormat.QR_CODE,384,384,
+   java.util.Map.of(com.google.zxing.EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M));
+  int size=matrix.getWidth();int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+  return android.graphics.Bitmap.createBitmap(pixels,size,size,android.graphics.Bitmap.Config.ARGB_8888);
+ }
+ static String decodeQr(android.graphics.Bitmap image)throws Exception{
+  int w=image.getWidth(),h=image.getHeight();if(w<30||h<30||w>4096||h>4096)throw new IOException("image");
+  int[] pixels=new int[w*h];image.getPixels(pixels,0,w,0,0,w,h);
+  var source=new com.google.zxing.RGBLuminanceSource(w,h,pixels);
+  var binary=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(source));
+  return new com.google.zxing.qrcode.QRCodeReader().decode(binary,java.util.Map.of(com.google.zxing.DecodeHintType.TRY_HARDER,true)).getText();
+ }
+ private void receiveCode(String text){
+  try{
+   Wifi wifi=wifi();BackupLan.Address address=BackupLan.parse(text);
+   if(!BackupLan.sameSubnet(wifi.address(),address.ip(),wifi.prefix())||wifi.address().equals(address.ip()))throw new IOException("subnet");
+   int token=++generation;Socket s=wifi.network().getSocketFactory().createSocket();receiver=s;
+   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setMessage(t(R.string.backup_receiving)).setNegativeButton(android.R.string.cancel,null).create();
+   active.setOnDismissListener(d->{if(receiver==s)stopLan();});active.show();
+   worker.execute(()->{try{
+    UserDataBackup.Backup b=UserDataBackup.decode(BackupLan.receive(address,s));
+    a.runOnUiThread(()->{if(alive(token)){stopLan();confirm(b);}});
+   }catch(Exception e){finish(token,R.string.backup_failed);}});
+  }catch(Exception e){toast(R.string.backup_failed);}
+ }
+ void stopLan(){
+  generation++;BackupLan s=sender;sender=null;if(s!=null)s.close();
+  Socket r=receiver;receiver=null;if(r!=null)try{r.close();}catch(IOException ignored){}
+  AlertDialog d=active;active=null;if(d!=null)d.dismiss();
+ }
+ void destroy(){destroyed=true;stopLan();worker.shutdownNow();}
+}
