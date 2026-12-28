@@ -13,7 +13,8 @@ namespace tube {
 struct LowerPolicy {
     bool runtimeQualified=false,gameAlive=false,topLease=false,singleScreen=false;
     bool lowerTouch=false,awake=false,menuOpen=true,modalOpen=true,companionOpen=true;
-    bool allowed() const noexcept{return runtimeQualified&&gameAlive&&topLease&&singleScreen&&lowerTouch&&awake&&!menuOpen&&!modalOpen&&!companionOpen;}
+    bool owned() const noexcept{return runtimeQualified&&gameAlive&&topLease&&singleScreen&&lowerTouch&&awake&&!modalOpen&&!companionOpen;}
+    bool allowed() const noexcept{return owned()&&!menuOpen;}
 };
 struct WorkerProfile {
     // Verified private UID/GID and owner-created 0700 home/runtime directories.
@@ -60,7 +61,9 @@ public:
         if(pid_>0&&!closing_){closing_=true;stopAt_=std::chrono::steady_clock::now()+std::chrono::milliseconds(250);}
         pollChild();
     }
-    void updatePolicy(LowerPolicy p) noexcept {policy_=p;if(!p.allowed())close();else pollChild();}
+    // Menu alone is a temporary UI handoff. Retain the private offscreen
+    // worker, never present or route touches while the menu owns the panel.
+    void updatePolicy(LowerPolicy p) noexcept {policy_=p;if(!p.owned())close();else pollChild();}
     // Invoke only from a direct user tap on the UI's trusted launch button.
     bool start(const WorkerProfile& p) {
         pollChild();if(pid_>0||!policy_.allowed()||!absolute(p.executable)||!p.uid||!p.gid||

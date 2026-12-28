@@ -2,6 +2,8 @@
 #include "../native/alsa_sink.hpp"
 #include <cassert>
 #include <cstdio>
+#include <atomic>
+#include <thread>
 int main(){
  using namespace tube;
  int g[2],v[2];assert(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0,g)==0);
@@ -32,6 +34,21 @@ int main(){
  auto check=[&](int gg,int vv,int expected){assert(broker.policyGain(gg,vv));period();period();period();
     assert(std::all_of(out.begin(),out.end(),[&](auto x){return x==expected;}));};
  check(100,0,1200);check(0,100,2400);check(100,100,3600);
+ // Drop the running GAME stream with outstanding PCM. Keep both actual
+ // ALSA handles, and ensure the video ring is not discarded by this flush.
+ assert(snd_pcm_writei(game,a.data(),audioPeriod)==audioPeriod);
+ assert(snd_pcm_writei(video,b.data(),audioPeriod)==audioPeriod);
+ assert(broker.drain(AudioSource::game)&&broker.drain(AudioSource::video));
+ assert(snd_pcm_drop(game)==0);
+ std::atomic<bool> recovered{false};
+ std::thread prepareAgain([&]{recovered=snd_pcm_prepare(game)==0;});
+ std::this_thread::sleep_for(std::chrono::milliseconds(10));
+ assert(broker.drain(AudioSource::game)&&broker.drain(AudioSource::video));
+ assert(broker.prepare(out.data(),audioPeriod)&&broker.commit());
+ assert(std::all_of(out.begin(),out.end(),[](auto x){return x==2400;}));
+ assert(broker.credit(AudioSource::game)&&broker.credit(AudioSource::video));
+ prepareAgain.join();assert(recovered&&snd_pcm_start(game)==0);
+ check(100,100,3600);
  snd_pcm_drop(game);snd_pcm_close(game);snd_pcm_drop(video);snd_pcm_close(video);
  close(g[0]);close(g[1]);close(v[0]);close(v[1]);
  std::puts("TUBE_ALSA_CLIENT_IOPLUG_OK two actual ALSA playback handles -> broker -> null ALSA sink, delay and source gains");

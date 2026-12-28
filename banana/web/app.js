@@ -3,7 +3,7 @@ const panel = new URLSearchParams(location.search).get('panel') || 'preview';
 const root = document.getElementById('app');
 let state, lastLayout='', userError='', playerKey='', apiPlayer=null, apiReady=false, apiLoading=false, frameGeneration=0, lastVideoGain=-1, playerTimeout=null, playerStatus='';
 let officialSequence=-1,lastTransport=-1,lastPosition=-1,viewKey='',albumTab='',albumTarget='',showQueue=false,showLyrics=false,expandedEditor=false,showComments=false;
-let browseOpen=false,feedRequested='',keyboardTarget=null,keyboardSubmit=null,keyboardLang='ko',keyboardShift=false,keyboardBase='',keyboardRaw='';
+let browseOpen=false,feedRequested='',feedPending='',menuOpen=false,manualOpen=false,keyboardTarget=null,keyboardSubmit=null,keyboardLang='ko',keyboardShift=false,keyboardBase='',keyboardRaw='';
 const playerErrors={2:'영상 주소 또는 재생 매개변수가 올바르지 않습니다.',5:'HTML5 영상 재생 오류입니다. 코덱과 네트워크를 확인하세요.',100:'삭제되었거나 비공개인 영상입니다.',101:'영상 소유자가 외부 재생을 허용하지 않습니다.',150:'영상 소유자가 외부 재생을 허용하지 않습니다.',153:'공식 플레이어가 앱 식별 정보를 확인하지 못했습니다.'};
 const playerStates={[-1]:'대기 중',0:'재생 완료',1:'재생 중',2:'일시 정지',3:'버퍼링 중',5:'재생 준비'};
 function clearPlayerTimer(){if(playerTimeout!==null){clearTimeout(playerTimeout);playerTimeout=null;}}
@@ -31,8 +31,8 @@ function attachOfficialPlayer(frame){
     function init(){
         if(generation!==frameGeneration||!frame.isConnected||!window.YT?.Player)return;
         try{apiPlayer=new YT.Player(frame,{events:{
-            onReady:()=>{if(generation!==frameGeneration)return;apiReady=true;reportPlayer(generation,'ready');volumeSync();if(state?.resume_intent&&state.sequence===officialSequence){try{apiPlayer.playVideo();}catch{}}transportSync();},
-            onStateChange:e=>{reportPlayer(generation,'state',Number(e.data));notifyOfficial(generation,'state',Number(e.data));},
+            onReady:()=>{if(generation!==frameGeneration)return;apiReady=true;reportPlayer(generation,'ready');volumeSync();if(state?.menu_suspended){try{apiPlayer.pauseVideo();}catch{}}else if(state?.resume_intent&&state.sequence===officialSequence){try{apiPlayer.playVideo();}catch{}}transportSync();},
+            onStateChange:e=>{if(generation!==frameGeneration)return;const v=Number(e.data);if(state?.menu_suspended&&v===1){try{apiPlayer.pauseVideo();}catch{}return;}reportPlayer(generation,'state',v);notifyOfficial(generation,'state',v);},
             onError:e=>{reportPlayer(generation,'error',Number(e.data));notifyOfficial(generation,'error',Number(e.data));},
             onAutoplayBlocked:()=>reportPlayer(generation,'blocked')
         }});}catch{reportPlayer(generation,'api-error');}
@@ -51,7 +51,26 @@ async function send(action,value){try{const r=await fetch('/api/action?lib='+Str
 async function refresh(){try{const r=await fetch('/api/state?since='+String(state?.revision??-1)+'&lib='+String(state?.library_revision??-1),{cache:'no-store'});if(r.status===204)return;if(r.ok){const s=await r.json();if(!state||s.revision>=state.revision){state={...state,...s};render();}}}catch{}}
 function game(){return el('div',{class:'game'},'상단 · 게임 화면 (미리보기)');}
 function player(){return el('div',{class:'player','data-player':'yes'});}
-function header(){const h=el('div',{class:'header'});const brand=el('div',{class:'brand'},'Tube ');brand.append(el('b',{},'AIO'));h.append(brand,el('span',{class:'tag'},state.mode==='in-game'?'게임 중 · 하단 전용':'독립 앱 · 듀얼 화면'));if(state.mode==='in-game'){const find=el('button',{type:'button'},'영상 찾기');find.onclick=async()=>{if(state.selected&&!(await send('stop')))return;browseOpen=true;showQueue=false;viewKey='';render();};h.append(find,button('닫기','close'));}return h;}
+async function enterBrowse(){if(state.mode==='in-game'&&state.selected&&!(await send('stop')))return false;browseOpen=true;showQueue=false;viewKey='';return true;}
+function header(){
+    const h=el('div',{class:'header compact-header'}),menu=icon('☰ '+labels[state.tab],'메뉴',async()=>{if(!menuOpen&&!(await enterBrowse()))return;closeKeyboard();manualOpen=false;menuOpen=!menuOpen;viewKey='';render();},'category-toggle');
+    menu.setAttribute('aria-expanded','false');
+    const brand=el('div',{class:'brand'},'Tube ');brand.append(el('b',{},'AIO'));
+    const actions=el('div',{class:'header-actions'});
+    if(state.mode==='in-game')actions.append(icon('⌕','영상 찾기',async()=>{if(!(await enterBrowse()))return;menuOpen=false;manualOpen=false;if(!['home','music','shorts'].includes(state.tab))await send('tab','home');viewKey='';render();const input=$('#search-query');if(input)input.click();},'find-video'));
+    actions.append(icon('▶','재생/일시정지',()=>send('transport',{op:state.playing?'pause':'play'}),'header-play'),icon('■','정지',()=>{closeKeyboard();menuOpen=false;manualOpen=false;send('stop');},'header-stop'));
+    if(state.mode==='in-game')actions.append(icon('×','닫기',()=>send('close'),'header-close'));
+    h.append(menu,brand,actions);return h;
+}
+function categoryMenu(){
+    const n=el('nav',{class:'category-menu',hidden:'','aria-label':'영상 메뉴'});
+    for(const [key,label] of Object.entries(labels)){
+        const b=el('button',{type:'button','data-tab':key},label);
+        b.onclick=async()=>{menuOpen=false;manualOpen=false;showQueue=false;albumTab='';closeKeyboard();viewKey='';await send('tab',key);render();};
+        n.append(b);
+    }
+    n.append(icon('＋ 영상 링크 직접 열기','영상 링크 직접 열기',()=>{menuOpen=false;manualOpen=true;viewKey='';render();const input=$('#video-url');if(input)input.click();},'manual-link-option'));return n;
+}
 function notifyOfficial(generation,event,code){
     if(generation!==frameGeneration||officialSequence<0||!state?.selected||state.sequence!==officialSequence)return;
     send('player_event',{sequence:officialSequence,event,code});
@@ -60,7 +79,7 @@ function transportSync(){
     const t=state?.transport;
     if(!apiReady||!apiPlayer||!t||t.sequence!==officialSequence||lastTransport===t.serial)return;
     lastTransport=t.serial;
-    try{if(t.op==='play')apiPlayer.playVideo();else if(t.op==='pause')apiPlayer.pauseVideo();else if(t.op==='seek')apiPlayer.seekTo(t.value,true);}catch{}
+    try{if(t.op==='play'&&!state.menu_suspended)apiPlayer.playVideo();else if(t.op==='pause'||state.menu_suspended)apiPlayer.pauseVideo();else if(t.op==='seek')apiPlayer.seekTo(t.value,true);}catch{}
 }
 function collectPosition(){
     if(!apiReady||!apiPlayer||!state?.selected||state.sequence!==officialSequence)return;
@@ -77,9 +96,14 @@ function drawKeyboard(k){k.replaceChildren();const rows=keyboardLang==='ko'?['12
     for(const row of rows){const line=el('div',{class:'keyrow'});for(const ch of row){const v=keyboardLang==='en'&&keyboardShift?ch.toUpperCase():ch;key(line,v,()=>put(v));}k.append(line);}
     const line=el('div',{class:'keyrow'});key(line,keyboardLang==='ko'?'한/영':'EN/한',()=>{keyboardLang=keyboardLang==='ko'?'en':'ko';keyboardShift=false;drawKeyboard(k);});key(line,'Shift',()=>{keyboardShift=!keyboardShift;drawKeyboard(k);});key(line,'띄어쓰기',()=>put(' '));key(line,'지움',()=>{if(keyboardRaw)keyboardRaw=[...keyboardRaw].slice(0,-1).join('');else keyboardBase=[...keyboardBase].slice(0,-1).join('');if(keyboardTarget)keyboardTarget.value=keyboardBase+composeHangul(keyboardRaw);});key(line,'확인',()=>{const fn=keyboardSubmit;closeKeyboard();fn?.();});key(line,'닫기',closeKeyboard);k.append(line);
 }
-function controls(){const c=el('div',{class:'controls'});const input=el('input',{placeholder:'영상 링크 / ID',type:'text',id:'video-url',autocomplete:'off'});const kb=el('button',{type:'button'},'키보드');const submit=el('button',{type:'button'},'재생');submit.onclick=()=>{closeKeyboard();browseOpen=false;send('load',{url:input.value});};kb.onclick=async()=>{if(state.mode==='in-game'&&state.selected&&!(await send('stop')))return;openKeyboard(input,'en',()=>submit.click());};input.onclick=()=>kb.click();input.addEventListener('keydown',e=>{if(e.key==='Enter')submit.click();});c.append(input,kb,submit,button('정지','stop'));return c;}
+function manualLinkBox(){
+    const c=el('div',{class:'manual-link-box'}),input=el('input',{placeholder:'영상 링크 / ID',type:'text',id:'video-url',autocomplete:'off'});
+    const submit=el('button',{type:'button'},'재생');
+    submit.onclick=async()=>{const url=input.value;closeKeyboard();manualOpen=false;viewKey='';if(!(await send('load',{url})))manualOpen=true;render();};
+    input.onclick=()=>openKeyboard(input,'en',()=>submit.click());input.addEventListener('keydown',e=>{if(e.key==='Enter')submit.click();});
+    c.append(input,submit,icon('×','링크 닫기',()=>{closeKeyboard();manualOpen=false;viewKey='';render();}));return c;
+}
 function audio(){const a=el('div',{class:'audio'});const buttons=el('div',{class:'buttons'});for(const [key,label] of Object.entries(audioLabels)){const b=button(label,'audio',key,state.audio===key?'active':'');b.dataset.audio=key;b.disabled=state.mode==='standalone'&&key!=='video';buttons.append(b);}a.append(buttons);const gains=el('div',{class:'volumes'});for(const [name,title] of [['game_volume','게임'],['video_volume','유튜브']]){const wrapper=el('label',{},title+' 볼륨');const input=el('input',{type:'range',min:'0',max:'100',value:String(state[name]),'aria-label':title+' 볼륨'});input.dataset.volume=name;input.disabled=state.mode==='standalone'&&name==='game_volume';input.addEventListener('change',()=>send(name,Number(input.value)));wrapper.append(input);gains.append(wrapper);}a.append(gains);return a;}
-function nav(){const n=el('nav',{class:'nav'});for(const [key,label] of Object.entries(labels)){const b=button(label,'tab',key,state.tab===key?'active':'');b.dataset.tab=key;n.append(b);}return n;}
 function icon(text,title,fn,cls=''){
     const b=el('button',{class:'icon '+cls,type:'button','aria-label':title,title},text);b.onclick=fn;return b;
 }
@@ -156,8 +180,9 @@ function refreshStrip(){
 function renderLibrary(){
     const info=$('.info');if(!info||!state)return;
     if(keyboardTarget?.isConnected&&info.contains(keyboardTarget))return;
-    const key=JSON.stringify([state.tab,state.selected,state.library_revision,state.queue,state.queue_index,state.queue_album,showComments,albumTab,albumTarget,showQueue,expandedEditor]);
+    const key=JSON.stringify([state.tab,state.selected,state.library_revision,state.queue,state.queue_index,state.queue_album,showComments,albumTab,albumTarget,showQueue,expandedEditor,manualOpen,feedPending]);
     if(viewKey===key)return;viewKey=key;info.replaceChildren();
+    if(manualOpen)info.append(manualLinkBox());
     if(albumTarget){info.append(albumComposer());}
     if(showComments){const comments=el('div',{class:'local-comments'});comments.append(el('strong',{},'댓글'),icon('×','댓글 닫기',()=>{showComments=false;viewKey='';render();}));for(const row of state.comment_rows||[]){comments.append(el('b',{},row.author),el('p',{},row.text));}info.append(comments);}
     if(expandedEditor&&state.selected){const edit=el('textarea',{placeholder:'직접 입력한 가사 또는 LRC (최대 2400자)',maxlength:'2400','aria-label':'가사 입력'});edit.value=state.lyrics?.[state.selected]||'';info.append(edit,icon('✓','가사 저장',async()=>{if(await send('lyrics',{id:state.selected,text:edit.value})){expandedEditor=false;showLyrics=true;viewKey='';renderLibrary();}}));}
@@ -171,24 +196,29 @@ function renderLibrary(){
         }else for(let i=0;i<(state.queue||[]).length;i++)info.append(trackRow(state.queue[i],{queueIndex:i}));
     }else{
         if(state.metadata_available&&['home','music','shorts'].includes(state.tab)){
-            const bar=el('div',{class:'search-metadata'}),input=el('input',{placeholder:'YouTube 검색',maxlength:'100',id:'search-query'});
+            const bar=el('div',{class:'search-metadata'}),input=el('input',{placeholder:state.tab==='home'?'공개 영상 검색 (인기 동영상)':'YouTube 검색',maxlength:'100',id:'search-query'});
             input.value=state.search_tab===state.tab?state.search_query:'';
-            const run=()=>{closeKeyboard();const q=input.value.trim();if(q){feedRequested='';send('search',{query:q});}else{feedRequested=state.tab;send('home',{});}};
-            input.onclick=()=>openKeyboard(input,'ko',run);input.onkeydown=e=>{if(e.key==='Enter')run();};bar.append(input,icon('⌕','검색',run),icon('↻','목록 새로고침',()=>{feedRequested=state.tab;send('home',{});}));info.append(bar);
+            const run=()=>{const q=input.value.trim();closeKeyboard();if(q){feedRequested=state.tab;send('search',{query:q});}else requestHome();};
+            input.onclick=()=>openKeyboard(input,'ko',run);input.onkeydown=e=>{if(e.key==='Enter')run();};bar.append(input,icon('⌕','검색',run),icon('↻','목록 새로고침',requestHome));info.append(bar);
             if(state.search_tab===state.tab){const keys=Object.keys(state.search_rows||{});for(const id of keys)info.append(trackRow(id));if(!keys.length)info.append(el('p',{class:'empty'},'표시할 공개 영상이 없습니다. 다시 검색해 주세요.'));}
-            else if(feedRequested!==state.tab){feedRequested=state.tab;info.append(el('p',{class:'subtle'},'영상 목록 불러오는 중…'));setTimeout(()=>send('home',{}),0);}
+            else if(feedRequested!==state.tab){feedRequested=state.tab;info.append(el('p',{class:'subtle'},'영상 목록 불러오는 중…'));setTimeout(requestHome,0);}
+            else if(feedPending===state.tab)info.append(el('p',{class:'subtle'},'영상 목록 불러오는 중…'));
+            else info.append(el('p',{class:'subtle'},'목록을 불러오지 못했습니다. 검색하거나 새로고침해 주세요.'));
         }
         const ids=state.tab==='history'?state.history:state.tab==='saved'?state.saved:Object.keys(state.tracks||{}).filter(k=>state.tab==='music'?state.tracks[k].kind==='music':state.tab==='shorts'?state.tracks[k].kind==='shorts':true);
-        for(const id of ids||[])info.append(trackRow(id));
+        for(const id of ids||[])if(!state.search_rows?.[id]||state.search_tab!==state.tab)info.append(trackRow(id));
         if(!ids?.length&&!albumTarget&&!expandedEditor&&!state.metadata_available)info.append(el('p',{class:'empty'},'영상 링크를 추가해 주세요.'));
     }
     if(!state.library_persistent)info.append(el('small',{class:'subtle'},'현재 세션 보관함 · 저장 위치 연결 시 유지됩니다.'));
 }
+async function requestHome(){const tab=state.tab;if(feedPending===tab)return;feedRequested=tab;feedPending=tab;viewKey='';renderLibrary();await send('home',{});if(feedPending===tab)feedPending='';viewKey='';render();}
 function lower(){const screen=el('section',{class:'screen lower'});if(state.mode==='in-game'&&!state.opened){const launch=el('div',{class:'launch'});launch.append(el('div',{class:'brand'},'게임 패널'),el('div',{class:'subtle'},state.available?'하단 화면으로 영상 보기':'듀얼 화면 게임이 하단을 사용 중입니다.'));const b=button('▶ 유튜브 열기','open');b.disabled=!state.available;launch.append(b);screen.append(launch);return screen;}
-if(state.mode==='in-game'){screen.classList.add('ingame-controls');screen.append(header(),controls(),nav(),player(),playerStrip(),el('div',{class:'info'}),audio(),el('div',{class:'err'}),el('div',{class:'keyboard',hidden:''}));return screen;}
-screen.append(header(),controls(),nav(),el('div',{class:'info'}),playerStrip(),audio(),el('div',{class:'err'}),el('div',{class:'keyboard',hidden:''}));return screen;}
+if(state.mode==='in-game'){screen.classList.add('ingame-controls');screen.append(header(),categoryMenu(),player(),playerStrip(),el('div',{class:'info'}),audio(),el('div',{class:'err'}),el('div',{class:'keyboard',hidden:''}));return screen;}
+screen.append(header(),categoryMenu(),el('div',{class:'info'}),playerStrip(),audio(),el('div',{class:'err'}),el('div',{class:'keyboard',hidden:''}));return screen;}
 function upperPanel(){const s=el('section',{class:'screen upper'});if(state.mode==='in-game')s.append(game());else s.append(player());return s;}
-function render(){if(!state)return;const layout=[panel,state.mode,state.game_panels,state.opened].join('/');if(lastLayout!==layout){lastLayout=layout;playerKey='';viewKey='';albumTarget='';showQueue=false;showComments=false;feedRequested='';browseOpen=false;closeKeyboard();disposePlayer();root.replaceChildren();root.className=panel==='preview'?'preview':'single';if(panel==='preview'){if(state.preview){const bar=el('div',{class:'preview-tools'});for(const [label,mode,game_panels] of [['독립 앱','standalone','none'],['게임 중 · 단일 화면','in-game','single'],['듀얼 화면 게임','in-game','dual']])bar.append(button(label,'preview_mode',{mode,game_panels}));root.append(bar);}root.append(upperPanel(),lower());}else if(panel==='top'){if(state.mode==='standalone')root.append(upperPanel());}else if(panel==='lower')root.append(lower());}
+function render(){if(!state)return;const layout=[panel,state.mode,state.game_panels,state.opened].join('/');if(lastLayout!==layout){lastLayout=layout;playerKey='';viewKey='';albumTarget='';showQueue=false;showComments=false;feedRequested='';feedPending='';menuOpen=false;manualOpen=false;browseOpen=false;closeKeyboard();disposePlayer();root.replaceChildren();root.className=panel==='preview'?'preview':'single';if(panel==='preview'){if(state.preview){const bar=el('div',{class:'preview-tools'});for(const [label,mode,game_panels] of [['독립 앱','standalone','none'],['게임 중 · 단일 화면','in-game','single'],['듀얼 화면 게임','in-game','dual']])bar.append(button(label,'preview_mode',{mode,game_panels}));root.append(bar);}root.append(upperPanel(),lower());}else if(panel==='top'){if(state.mode==='standalone')root.append(upperPanel());}else if(panel==='lower')root.append(lower());}
+const category=$('.category-toggle');if(category){category.textContent='☰ '+labels[state.tab];category.setAttribute('aria-expanded',String(menuOpen));}const popup=$('.category-menu');if(popup)popup.hidden=!menuOpen;
+const hp=$('.header-play');if(hp){hp.textContent=state.playing?'Ⅱ':'▶';hp.disabled=!state.selected||state.refused?.includes(state.selected);}const hs=$('.header-stop');if(hs)hs.disabled=!state.selected;
 for(const b of root.querySelectorAll('[data-audio]'))b.classList.toggle('active',b.dataset.audio===state.audio);for(const b of root.querySelectorAll('[data-tab]'))b.classList.toggle('active',b.dataset.tab===state.tab);for(const i of root.querySelectorAll('[data-volume]'))if(document.activeElement!==i)i.value=state[i.dataset.volume];const title=$('#tab-title');if(title)title.textContent=labels[state.tab];const error=$('.err');if(error)error.textContent=userError;
 const vp=$('[data-player]');const key=state.video_panel&&state.selected?`${state.video_panel}/${state.sequence}/${state.selected}`:'empty';if(vp&&playerKey!==key){playerKey=key;disposePlayer();vp.replaceChildren();if(key==='empty'){const empty=el('div',{class:'player-empty'});empty.append(el('div',{class:'brand'},'Tube AIO'),el('p',{},'재생할 영상을 선택하세요.'));vp.append(empty);}else{const frame=el('iframe',{title:'YouTube 공식 플레이어',allow:'autoplay; accelerometer; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',src:`https://www.youtube.com/embed/${encodeURIComponent(state.selected)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`});const wrap=el('div',{class:'player-frame'});wrap.append(frame);vp.append(wrap,el('div',{'data-player-status':'yes',class:'player-status',role:'status'}));attachOfficialPlayer(frame);}}
 // Only the video volume is sent to the visible iframe. The game gain is an

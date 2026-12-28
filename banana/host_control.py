@@ -24,6 +24,9 @@ def dispatch_host(req, session, lock, peer_uid: int, owner_uid: int, owner_manag
                 session.action('open')
             elif op=='native_close':session.action('close')
             elif op=='native_state':pass
+            elif op in ('native_suspend','native_resume'):
+                if not owner_managed:raise ValueError('native owner only')
+                session.menu_suspend(op=='native_suspend')
             elif op=='configure':session.configure(req['mode'],req['game_panels'])
             elif op=='close':session.action('close')
             elif op!='snapshot':raise ValueError('unsupported host operation')

@@ -1,0 +1,1 @@
+{"regular_a_to_b_rollback":"PASS","regular_b_to_a_rollback":"PASS","plus_a_to_b_rollback":"PASS","plus_b_to_a_rollback":"PASS","corrupt_package_rejected":"PASS","production_updater_unchanged":true,"runtime_readback_and_tamper_rejection":"PASS","physical_device_test":"pending"}

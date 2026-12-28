@@ -1,0 +1,169 @@
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -53,6 +53,8 @@
+ #include "menumem.h"
+ #include "tube/rgds_game_binding.hpp"
+ #include "tube/rgds_game_launch_owner.hpp"
++#include "tube/rgds_launch_policy.hpp"
++#include "tube/rgds_menu_observer.hpp"
+ #include "tube/rgds_runtime_profile.hpp"
+ #include "tube/alsa_sink.hpp"
+ 
+@@ -3942,7 +3944,7 @@
+ 	bool mouseOn = false;
+ 	bool keysOn = false;
+ 	int mkxpTextWrite = -1;
+-	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi, tube::RgdsGameBinding* tubeBinding = nullptr)
++	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi, tube::RgdsGameBinding* tubeBinding = nullptr, tube::FrontendMenuLog* tubeMenuLog = nullptr)
+ 	{
+ 		auto markMkxpQuit = [&]() {
+ 			if (gameSysId != "mkxp") return;
+@@ -4096,6 +4098,7 @@
+ 		// Disabled unless the trusted pre-game supervisor supplied a qualified binding.
+ 		auto* tubePanel = tubeBinding ? tubeBinding->controller : nullptr;
+ 		bool tubeRestoring=false, tubeRestoreSubmitted=false;
++		bool frontendMenuOpen=false, raPausedForTube=false;double tubeMenuNext=0;
+ 		const bool tubeParental=tubePanel && parental::on(o.data);
+ 		auto tubeFacts = [&]() {
+ 			tube::LowerPolicy p{};
+@@ -4103,13 +4106,13 @@
+ 			p.runtimeQualified = tubeBinding->ready();
+ 			p.gameAlive = true;
+ 			p.topLease = paint && gameScreen == 0 && !pspDuoLease && disp.leasedScreen() == 0;
+-			p.singleScreen = p.topLease && !nativeControl && !nativeKyuhachi && !scummPanel && !swanNative;
++			p.singleScreen = p.topLease && !nativeKyuhachi && !scummPanel && !easyVmu; // trusted pre-fork route and actual upper lease
+ 			p.lowerTouch = input.hasTouch(panelScreen);
+ 			p.awake = tubeBinding->awake();
+-			p.menuOpen = settingsView.runningGameSettingsOpen() || settingsView.rpgMenuActive() || settingsView.swanMenuActive();
++			p.menuOpen = frontendMenuOpen || raPausedForTube || settingsView.runningGameSettingsOpen() || settingsView.rpgMenuActive() || settingsView.swanMenuActive();
+ 			p.modalOpen = settingsView.gameQuitPending() || tubeParental || !noticeTitle(nowMs()).empty() || (volume && volume->active(nowMs()));
+ 			const auto view = settingsView.gamePanelView();
+-			p.companionOpen = companion.active() || gameComp.active() || !!gbaHost || settingsView.gameKeysOpen() || (!view.empty() && view != "game");
++			p.companionOpen = settingsView.gameKeysOpen() || (!view.empty() && view != "game");
+ 			return p;
+ 		};
+ 		gameNoticeScreen = panelScreen;	// (the notifications on the panel meanwhile)
+@@ -4131,6 +4134,18 @@
+ 				if(volume->animating(t) && t>=nextVolumeFrame) { want=true; nextVolumeFrame=t+33; }
+ 			}
+ 			bottomIdle.tick(t);	// the bottom game panel dims on its own idle timer too (the game is on the other)
++			if(tubePanel && t>=tubeMenuNext) {
++				tubeMenuNext=t+100;
++				// The original exact BF wrapper rotates its stderr log at startup;
++				// observe only this game's new inode and authoritative open/closed messages.
++				if(tubeMenuLog) frontendMenuOpen=tubeMenuLog->menuOpen();
++				// RetroArch's status response follows its normal menu-pause setting.
++				// Don't send unsupported GET_STATUS to BananaFront.
++				if(!nativeControl && !nativeKyuhachi && !scummPanel && cmdFd>=0 && outFd>=0 &&
++				   access("/run/banana/retroarch.log",F_OK)==0 &&
++				   (!tubeMenuLog || !tubeMenuLog->bananafront()) && (tubePanel->capturing()||raPausedForTube))
++					(void)swanSend("GET_STATUS\n");
++			}
+ 			// Read the live libretro frontend flag: physical hotkeys and touch share the same state.
+ 			if (paint && !nativeControl && !scummPanel && cmdFd>=0 && outFd>=0 && t>=nextFastForwardCheck) {
+ 				nextFastForwardCheck=t+(fastForwardSupported ? 150 : 1000);
+@@ -4216,6 +4231,7 @@
+ 				if (tubePanel)
+ 				{
+ 					auto facts = tubeFacts();
++					tubePanel->menuSuspend(facts.menuOpen);
+ 					if (settingsView.gameTubeOffer(tubePanel->offer(facts, disp, panelScreen))) want = true;
+ 					auto state = tubePanel->tick<Damage>(facts, disp, be, panelScreen);
+ 					tubeOwnsPanel = state == tube::LowerPresent::waiting || state == tube::LowerPresent::presented;
+@@ -4410,8 +4426,8 @@
+                                 std::lock_guard<std::mutex> l(worker.uiLock);
+                                 if (settingsView.gameLibretroFastForward(line.back()=='1')) want=true;
+                             }
+-                            else if(line.rfind("GET_STATUS PAUSED ",0)==0) swanPause.status(true,nowMs(),swanSend);
+-							else if(line.rfind("GET_STATUS PLAYING ",0)==0) swanPause.status(false,nowMs(),swanSend);
++                            else if(line.rfind("GET_STATUS PAUSED ",0)==0) {if(tubePanel) raPausedForTube=true; swanPause.status(true,nowMs(),swanSend);}
++							else if(line.rfind("GET_STATUS PLAYING ",0)==0) {if(tubePanel) raPausedForTube=false; swanPause.status(false,nowMs(),swanSend);}
+ 						}
+ 						// Ignore a contentless response (no newline in some RA versions).
+ 						if(swanReply=="GET_STATUS CONTENTLESS" || swanReply.size()>8192) swanReply.clear();
+@@ -4429,7 +4445,6 @@
+ 					{
+ 						// the buttons are the game's; F and a Companion button (the back button's job by default) also
+ 						// switch the panel between its menu and the companion
+-						if (tubePanel && ev.type == InputEvent::PRESS && ev.key == Key::MENU) { if(tubePanel->capturing()){tubeRestoring=true;tubeRestoreSubmitted=false;} tubePanel->close(); want = true; }
+ 						if (ev.type == InputEvent::PRESS)
+ 						{
+ 							std::lock_guard<std::mutex> l(worker.uiLock);
+@@ -4997,12 +5012,21 @@
+ 		}
+ 		if (gameLogFd < 0) logf("game log: %s: the launcher's words stay in the menu's log only", strerror(errno));
+ 		std::unique_ptr<tube::RgdsGameLaunchOwner<tube::AlsaSink>> tubeOwner;
+-		// Initial integration is deliberately restricted to ordinary top-only RA/BF systems.
+-		const bool tubeSystem = sd.id=="nes" || sd.id=="snes" || sd.id=="md" || sd.id=="gb" || sd.id=="gbc";
+-		if (tubeProvisioner && tubeSystem && ra && panel && gameScreen==0 && leaseFd>=0 && !pspDuoPack && !fbneoDual && !nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !nativeKyuhachi && !ndsPage && !parental::on(o.data) && input.hasTouch(1)) {
++		// All trusted RA/BF routes may offer the lower panel, not a system-name list.
++		// Single-panel native routes must separately be compatible with scoped AArch64 ALSA PCM.
++		const bool tubeRa = ra && tube::trustedRetroarchWrapper(run) && !nativeRpg && !nativePort && !nativeEasy;
++		// DuckStation/EasyPSP/Flycast change the live GPU from Panfrost to mali_kbase.
++		// Keep the verified Mesa render-only worker unavailable until shared GPU qualification.
++		const bool tubeSaturn = sd.id=="saturn" && (!gameCore.empty()?gameCore:getConfValue(o.data+"/settings.conf","saturn_engine","pirry"))!="yabadabadoo"; // ARM32 Yaba uses its own ALSA config
++		const bool tubeEligible = tube::eligibleGameLaunch({panel && gameScreen==0 && leaseFd>=0 && !disp.easyPspDuoLeased(),
++			input.hasTouch(1), parental::on(o.data), pspDuoPack || fbneoDual || nativeDcDuo || !!ndsPage,
++			nativeScumm || nativeKyuhachi, tubeRa || tubeSaturn});
++		if (tubeProvisioner && tubeEligible) {
+ 			try { if(auto profile=tubeProvisioner()) { tubeOwner=std::make_unique<tube::RgdsGameLaunchOwner<tube::AlsaSink>>(std::move(*profile)); if(!tubeOwner->beforeFork()) tubeOwner.reset(); } }
+ 			catch(...) { tubeOwner.reset(); }
+ 		}
++		std::unique_ptr<tube::FrontendMenuLog> tubeMenuLog;
++		if(tubeOwner && tubeRa) tubeMenuLog=std::make_unique<tube::FrontendMenuLog>("/data/banana/logs/bananafront.log");
+ 		pid_t pid = fork();
+ 		if (pid<0 && tubeOwner) tubeOwner->forkFailed();
+ 		if (pid != 0 && mkxpText[1]>=0) ::close(mkxpText[1]);
+@@ -5127,7 +5151,7 @@
+ 			}
+ 			if (panel || nativePort || nativeEasy)
+ 			{
+-				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi, tubeOwner ? tubeOwner->binding() : nullptr);
++				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi, tubeOwner ? tubeOwner->binding() : nullptr, tubeMenuLog.get());
+ 			}
+ 			else if (ndsPage)
+ 			{
+--- a/ui/src/settings_gamepanel.cpp
++++ b/ui/src/settings_gamepanel.cpp
+@@ -1094,7 +1094,7 @@
+ 			}
+ 		}
+ 		// .42 already uses hit 6 for mouse. Use a separate launch-only hit.
+-		if (gTubeOffer && gTouch && gScreen == 1 && !gStates && !compOn() &&
++		if (gTubeOffer && gTouch && gScreen == 1 && !gStates &&
+ 		    lx >= 18 && lx < 180 && ly >= 430 && ly < 468) hit = 7;
+ 		if (down) { gDown = gFlash = hit; gFlashUntil = now + 10000; return G_NONE; }
+ 		int was = gDown;
+@@ -1848,6 +1848,10 @@
+ 	}
+ 	Settings::GameAction Settings::saTouch(float x,float y,bool down,bool top)
+ 	{
++		if(!top && !gRpgMenu && !gRpgConfirm && !gQuitConfirm && gTubeOffer && gTouch && gScreen==1 && x>=18 && x<180 && y>=430 && y<468) {
++			if(down) {gSaDown=gFlash=7;return G_NONE;}
++			const int was=gSaDown;gSaDown=gFlash=-1;return was==7?G_TUBE:G_NONE;
++		}
+ 		int hit=-1;
+ 		if(gRpgConfirm) {
+ 			if(x>=20 && x<620 && y>=365 && y<425) hit=x<320?-2:-3;
+@@ -2269,7 +2273,11 @@
+ 				float sw=text(keys,false,14,0,0,fg,false,0,true);
+ 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
+ 			}
+-			wrapped("Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
++			if(gTubeOffer && gTouch && gScreen==1 && !gRpgMenu && !gRpgConfirm && !gQuitConfirm) {
++				const bool on=gFlash==7;box(on?"pick":"slot",on,18,430,162,38);const auto fg=on?p.onPick:p.accent;
++				const float lw=text("YouTube",true,17,0,0,fg,false,0,true);text("YouTube",true,17,99-lw/2,439,fg);
++				wrapped("Touch a tile or use F shortcuts.",14,198,438,420,2,p.muted);
++			} else wrapped("Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
+ 			gamePanelEnd();
+             if(keepDashboard) saMenuFrame(1-gScreen);
+ 			return;
+@@ -2510,7 +2518,7 @@
+ 			text(kk, false, 14, x + (tw - kw) / 2, top + lh + gap, on ? p.onPickAccent : p.muted);
+ 		}
+ 		std::string hint = gTouch ? "Tap a tile, or hold F with the button under it" : "Hold F with the button under each tile";
+-		if (gTubeOffer && gTouch && gScreen == 1 && !gStates && !compOn())
++		if (gTubeOffer && gTouch && gScreen == 1 && !gStates)
+ 		{
+ 			const bool on = gFlash == 7;
+ 			box(on ? "pick" : "slot", on, 18, 430, 162, 38);

@@ -14,12 +14,12 @@ class RgdsLowerAdapter {
     std::vector<std::uint32_t> frame_, scaled_;
     int width_=0,height_=0;
     std::array<int,1024> xmap_{};
-    bool frameReady_=false,dirty_=false,shown_=false,restore_=false;
+    bool frameReady_=false,dirty_=false,shown_=false,restore_=false,menuHidden_=false;
     std::chrono::steady_clock::time_point start_{};
     static constexpr auto startupLimit=std::chrono::seconds(10);
     void resetFrame(){
         restore_=restore_||shown_;
-        frameReady_=false;dirty_=false;shown_=false;frame_.clear();scaled_.clear();width_=height_=0;
+        frameReady_=false;dirty_=false;shown_=false;menuHidden_=false;frame_.clear();scaled_.clear();width_=height_=0;
     }
 public:
     RgdsLowerAdapter()=default;
@@ -64,7 +64,16 @@ public:
     // normal settings renderer is invalidated on every overlay departure.
     template<class Damage,class Display,class Backend>
     LowerPresent tick(LowerPolicy facts,Display& disp,Backend& be,int panelScreen){
-        owner_.updatePolicy(checked(facts,disp,panelScreen));
+        auto policy=checked(facts,disp,panelScreen);
+        owner_.updatePolicy(policy);
+        if(policy.owned()&&policy.menuOpen&&owner_.busy()){
+            if(!menuHidden_){
+                menuHidden_=true;dirty_=true;
+                if(shown_){shown_=false;be.invalidate();return LowerPresent::restore;}
+            }
+            return LowerPresent::normal;
+        }
+        if(menuHidden_){menuHidden_=false;dirty_=true;start_=std::chrono::steady_clock::now();}
         if(!owner_.visible()){
             resetFrame();
             if(restore_){restore_=false;be.invalidate();return LowerPresent::restore;}

@@ -1,0 +1,25 @@
+{
+  "base": {
+    "src/main.cpp": "d8db9add10e165223b30141c515e1737455c2eb7136011e32e6ef5dd8fafa4bd",
+    "src/settings_gamepanel.cpp": "b19fdef6f478f915ba27c180f378e78576276cfcb917278c38a5f7f01deebb64"
+  },
+  "candidate": {
+    "src/main.cpp": "b07bd0593585df286b178398f564e906c20b79611b2a11b2a0472b51e708baad",
+    "src/settings_gamepanel.cpp": "c9830067d87f286cf433788aa64fffda6d67aa72e2281dd23aec2e089e0a2a04",
+    "src/tube/rgds_launch_policy.hpp": "8fdaaf9640979eb46cad7135c20f76aa7f9acd3a608e5cb22fdf87f068442754",
+    "src/tube/rgds_menu_observer.hpp": "5f0598e7f26d2445d10c8e8c22364b3f159cc40910f76d6c5020bfe9d52c42ef"
+  },
+  "ui_sha256": "604d9456c482a80d296b47192f20ac36598e2a49c433ab79f97c9245275e87d3",
+  "gate_tests": [
+    "RGDS_SINGLE_PANEL_GATE_OK",
+    "RGDS_MENU_OBSERVER_OK"
+  ],
+  "real_hardware_unverified": true,
+  "limitations": [
+    "actual dual leases and occupied lower controls/companion views denied",
+    "legacy PSP, Flycast and DuckStation mali_kbase switch incompatible with verified Mesa GBM path",
+    "Yabadabadoo ARM32 overrides scoped AArch64 ALSA config",
+    "RPG and arbitrary ports not yet qualified for scoped module; no broad launcher permission",
+    "RetroArch pause detection depends on its normal GET_STATUS PAUSED/PLAYING response and menu pause setting"
+  ]
+}

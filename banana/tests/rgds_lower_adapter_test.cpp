@@ -22,7 +22,7 @@ struct MockDisplay {
 };
 struct MockOwner {
  bool enabled=false,started=false,ready=false;
- void updatePolicy(LowerPolicy p){enabled=p.allowed();if(!enabled)close();}
+ void updatePolicy(LowerPolicy p){enabled=p.allowed();if(!p.owned())close();}
  bool busy()const{return started;}
  bool visible()const{return started&&enabled;}
  bool start(const WorkerProfile&){if(!enabled)return false;started=true;ready=true;return true;}
@@ -52,7 +52,7 @@ int main(){
  assert(bridge.tick<Damage>(menu,disp,be,1)==LowerPresent::restore&&be.invalidations==1);
  assert(bridge.tick<Damage>(menu,disp,be,1)==LowerPresent::normal&&disp.flips==1);
  assert(!bridge.handleLowerTouch(TouchKind::up,100,100,1));assert(bridge.pollTimeout(100)==100);
- assert(bridge.launch(p,facts,disp,1));assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::presented);
+ assert(!bridge.offer(facts,disp,1));assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::presented&&disp.flips==2);
  bridge.appRequestedClose();assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::restore&&be.invalidations==2);
  assert(bridge.launch(p,facts,disp,1));disp.fail=true;assert(bridge.tick<Damage>(facts,disp,be,1)==LowerPresent::restore&&be.invalidations==3);
  disp.fail=false;disp.w=1024;disp.h=768;

@@ -15,6 +15,12 @@ public:
     std::uint64_t submitted()const noexcept{return sent_;}
     std::uint64_t credited()const noexcept{return credited_;}
     std::uint64_t outstanding()const noexcept{return sent_-credited_;}
+    bool flush(){
+        if(!refresh())return false;
+        if(sendPcmFlush(fd_,gen_))return true;
+        if(errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR)failed_=true;
+        return false;
+    }
     bool refresh(){
         if(failed_)return false;
         // Each iteration drains at most 64 credits. No indefinite wait.

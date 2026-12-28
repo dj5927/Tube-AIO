@@ -29,3 +29,14 @@
 
 /* 3–4 usable rows at 640x480, with small landscape thumbnails. */
 .track-row{min-height:69px;padding:5px 2px}.track-pick{min-height:59px;gap:10px}.track-thumb{width:102px;height:57px;border-radius:6px}.track-copy strong{font-size:15px;line-height:18px}.track-copy small{font-size:12px;line-height:15px}.track-row .icon{width:38px;min-height:38px;padding:4px}.search-metadata{position:sticky;top:0;background:var(--bg);z-index:1;padding:3px 0}.search-metadata input{min-height:34px}.keyboard{position:absolute;bottom:0;left:0;right:0;z-index:6;margin:0;box-shadow:0 -5px 18px #0008}.keyboard .keyrow button{min-height:32px;font-size:16px}.ingame-controls:not(.browse-open)>.nav{display:none}.ingame-controls.browse-open>.player{display:none}.ingame-controls.browse-open>.info{display:block;flex:1 1 auto;max-height:none;overflow-y:auto}.ingame-controls.browse-open>.nav{display:flex}.ingame-controls.browse-open .music-strip[hidden]{display:none}.ingame-controls.browse-open{overflow:hidden}.ingame-controls.browse-open .audio{flex-shrink:0}
+
+/* .43.7: one compact toolbar; six categories collapse into one menu.
+   The popup never overlays an active lower-screen player (browse first). */
+.compact-header,.ingame-controls .compact-header{height:43px;min-height:43px;padding:4px 8px;gap:8px;justify-content:space-between;position:relative;z-index:4}
+.compact-header .brand{font-size:19px;white-space:nowrap}.compact-header .category-toggle{font-size:14px;min-width:100px;min-height:35px;text-align:left;padding:4px 8px}
+.header-actions{display:flex;align-items:center;gap:4px}.header-actions .icon{width:36px;min-width:36px;height:34px;padding:4px;font-size:18px}
+.category-menu{position:absolute;z-index:5;top:43px;left:8px;width:218px;max-width:85%;display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:8px;border:1px solid #4b4b4b;border-radius:10px;background:#202020;box-shadow:0 6px 18px #0009}
+.category-menu[hidden]{display:none}.category-menu button{min-height:42px;padding:6px 8px;font-size:15px}.category-menu .manual-link-option{grid-column:1/-1;font-size:13px}
+.manual-link-box{display:flex;gap:6px;padding:6px 0;flex-shrink:0;background:#161616}.manual-link-box input{flex:1;min-width:0;padding:7px}.manual-link-box button{min-height:34px;padding:4px 8px}
+.music-strip .strip-actions .primary{display:none}
+.ingame-controls:not(.browse-open)>.info{display:none}

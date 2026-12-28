@@ -22,6 +22,22 @@ class HostControlTest(unittest.TestCase):
         self.assertTrue(r['ok']);self.assertEqual(r['native'][1:],(1,100,100))
         s.action('game_volume',35);s.action('audio','video')
         self.assertEqual(dispatch_host({'op':'native_state'},s,lock,0,1000,True)['native'][1:],(1,0,100))
+        s.action('load','abcdefghijk');seq=s.sequence
+        s.action('player_event',{'sequence':seq,'event':'position','position':42,'duration':120})
+        s.action('player_event',{'sequence':seq,'event':'state','code':1})
+        self.assertFalse(dispatch_host({'op':'native_suspend'},s,lock,1000,1000,True)['ok'])
+        self.assertEqual(dispatch_host({'op':'native_suspend'},s,lock,0,1000,True)['native'][1:],(1,0,0))
+        self.assertEqual((s.selected,s.sequence,s.position,s.transport['op']),('abcdefghijk',seq,42,'pause'))
+        self.assertFalse(s.input_policy['tube_touch'])
+        # Late state updates cannot advance a paused album or erase intent.
+        s.action('player_event',{'sequence':seq,'event':'state','code':0})
+        self.assertEqual(dispatch_host({'op':'native_resume'},s,lock,0,1000,True)['native'][1:],(1,0,100))
+        self.assertEqual((s.selected,s.sequence,s.position,s.transport['op']),('abcdefghijk',seq,42,'play'))
+        s.action('player_event',{'sequence':seq,'event':'state','code':1})
+        s.action('transport',{'op':'pause'})
+        self.assertTrue(s.playing) # last player state may lag the pause intent
+        dispatch_host({'op':'native_suspend'},s,lock,0,1000,True);dispatch_host({'op':'native_resume'},s,lock,0,1000,True)
+        self.assertEqual((s.sequence,s.transport['op'],s.resume_intent),(seq,'pause',False))
         s.action('close')
         self.assertEqual(dispatch_host({'op':'native_state'},s,lock,0,1000,True)['native'][1:],(0,100,0))
         s.configure('in-game','dual')

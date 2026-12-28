@@ -22,24 +22,24 @@ async function run(){
   const state=()=>fetch(base+'/api/state').then(r=>r.json());
   const click=selector=>ev('document.querySelector('+JSON.stringify(selector)+').click()');
   const val=(selector,value)=>ev('document.querySelector('+JSON.stringify(selector)+').value='+JSON.stringify(value));
+  async function selectTab(tab){await click('.category-toggle');await click('[data-tab='+tab+']');await until(async()=>(await state()).tab===tab,'tab '+tab);}
+  async function manualLoad(id){await click('.category-toggle');await click('.manual-link-option');await until(()=>ev("!!document.querySelector('#video-url')"),'manual link');await val('#video-url',id);await ev("document.querySelector('.manual-link-box button').click()");}
   await cmd('Network.enable');await cmd('Network.setBlockedURLs',{urls:['https://*']});
   await cmd('Page.enable');await cmd('Runtime.enable');await cmd('Emulation.setDeviceMetricsOverride',{width:820,height:1460,deviceScaleFactor:1,mobile:false});
   await cmd('Page.navigate',{url:base+'/?panel=preview'});
   await until(()=>ev("!!document.querySelector('[data-tab=music]')"),'music tab').catch(async e=>{console.error(await ev('location.href+"\\n"+document.body.innerText'));throw e;});
-  await click('[data-tab=music]');await until(async()=>(await state()).tab==='music','music selected');
-  await val('#video-url','qaAlbum0001');
-  await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='재생').click()");
+  await selectTab('music');
+  await manualLoad('qaAlbum0001');
   await until(()=>ev("!!document.querySelector('.upper iframe')"),'official upper iframe');
   await click('.add-track');await until(()=>ev("!!document.querySelector('.composer input')"),'album composer');
   await val('.composer input','QA 앨범');await click('[aria-label="앨범 추가"]');
   await until(async()=>(await state()).albums['QA 앨범']?.length===1,'album adds song');
-  await val('#video-url','qaAlbum0002');
-  await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='재생').click()");
+  await manualLoad('qaAlbum0002');
   await until(async()=>(await state()).selected==='qaAlbum0002','second song');
   await click('.add-track');await until(()=>ev("!!document.querySelector('.composer select')"),'second composer');
   await val('.composer select','QA 앨범');await ev("document.querySelector('.composer select').dispatchEvent(new Event('change'))");await click('[aria-label="앨범 추가"]');
   await until(async()=>(await state()).albums['QA 앨범']?.length===2,'existing album');
-  await click('[data-tab=albums]');await until(()=>ev("!!document.querySelector('[aria-label=\"QA 앨범\"]')"),'album tabs');
+  await selectTab('albums');await until(()=>ev("!!document.querySelector('[aria-label=\"QA 앨범\"]')"),'album tabs');
   await click('[aria-label="QA 앨범"]');await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='전체 듣기').click()");
   await until(async()=>(await state()).queue_album==='QA 앨범'&&(await state()).selected==='qaAlbum0001','play album');
   async function swipe(dx,dy){
@@ -56,8 +56,7 @@ async function run(){
   await swipe(0,90);await until(()=>ev("!document.querySelector('.lower').classList.contains('focus-mode')"),'down return');
   await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='게임 중 · 단일 화면').click()");
   await until(()=>ev("!!document.querySelector('.launch button')"),'game launch');await click('.launch button');
-  await until(()=>ev("!!document.querySelector('#video-url')"),'lower input');await val('#video-url','qaAlbum0001');
-  await ev("[...document.querySelectorAll('button')].find(b=>b.textContent==='재생').click()");
+  await until(()=>ev("!!document.querySelector('.category-toggle')"),'lower input');await manualLoad('qaAlbum0001');
   await until(()=>ev("!!document.querySelector('.lower iframe')"),'lower official iframe');
   await cmd('Emulation.setDeviceMetricsOverride',{width:640,height:480,deviceScaleFactor:1,mobile:false});
   await cmd('Page.navigate',{url:base+'/?panel=lower'});

@@ -1,0 +1,16 @@
+{
+  "board": "rgds",
+  "version": "0.8.0.43.7",
+  "sha256": "054162374e39e91c4aa31bc3fe4eeb02799ef0c92deb11ef80c573dd5e821936",
+  "size": 636600320,
+  "rootfs_sha256": "a4baa186399d5416a4b07516a3e22a12001cf240adf4209af7a99a79a749e08a",
+  "rootfs_size": 510586880,
+  "runtime_pin": "b48a21feb39658cdf78f0659cbe6cb699d94bb9efe5eaf38f6c97c94bf8968d6",
+  "base_0436_sha256": "6aa6043cd9825d7a0cbdd849348fb83b51012017b18033e4b244b552fe33a438",
+  "changed_paths": [
+    "etc/banana/tube-runtime-pin.json",
+    "etc/banana/version",
+    "usr/bin/banana-ui"
+  ],
+  "private_trial": true
+}

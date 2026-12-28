@@ -79,6 +79,8 @@ class Session:
     focus: bool = False
     playing: bool = False
     resume_intent: bool = False
+    menu_suspended: bool = False
+    menu_resume_intent: bool = False
     player_status: str = ""
     position: int = 0
     duration: int = 0
@@ -111,7 +113,7 @@ class Session:
     @property
     def input_policy(self) -> dict:
         return {"top_game": self.mode == "in-game", "pad_to_game": self.mode == "in-game",
-                "tube_touch": self.opened and self.available, "video_panel": self.video_panel}
+                "tube_touch": self.opened and self.available and not self.menu_suspended, "video_panel": self.video_panel}
 
     @property
     def gains(self) -> dict:
@@ -119,11 +121,32 @@ class Session:
         video = self.video_volume if self.opened and self.available and self.audio in ("video", "both") else 0
         if self.mode == "in-game" and not self.opened:
             game = self.game_volume
+        if self.menu_suspended:video=0
         return {"game": game, "video": video}
 
     def _require_panel(self):
-        if not self.opened or not self.available:
+        if not self.opened or not self.available or self.menu_suspended:
             raise ValueError("player panel unavailable")
+
+    def menu_suspend(self, on: bool):
+        """Trusted native UI only. Retain the exact player and playback queue."""
+        if self.mode != "in-game" or not self.available or not self.opened:
+            raise ValueError("single-screen owner session required")
+        if self.menu_suspended == on:return
+        self.menu_suspended=on
+        if on:
+            self.menu_resume_intent=bool(self.selected and self.resume_intent and self.selected not in self.refused)
+            self.playing=False
+            if self.selected:self._transport("pause")
+        else:
+            resume=self.menu_resume_intent and self.selected and self.selected not in self.refused
+            self.menu_resume_intent=False
+            self.resume_intent=bool(resume)
+            if resume:self._transport("play")
+        self.revision+=1
+
+    def _transport(self, op, value=0):
+        self.transport={"serial":self.transport["serial"]+1,"sequence":self.sequence,"op":op,"value":value}
 
     def _track(self, value) -> str:
         if isinstance(value, str):
@@ -190,6 +213,8 @@ class Session:
         self.focus=False
         self.playing=False
         self.resume_intent=False
+        self.menu_suspended=False
+        self.menu_resume_intent=False
         self.position=self.duration=0
         self.player_status=""
         self.sequence+=1
@@ -224,7 +249,13 @@ class Session:
         elif kind=="state":
             code=value.get("code")
             if type(code) is not int or code not in (-1,0,1,2,3,5):raise ValueError("invalid player state")
+            # A late state event during the owner menu must not advance the
+            # queue or overwrite transport intent captured before the pause.
+            if self.menu_suspended:
+                return False
             self.playing=code==1
+            if code==1:self.resume_intent=True
+            elif code in (0,2):self.resume_intent=False
             self.player_status={-1:"대기 중",0:"재생 완료",1:"재생 중",2:"일시 정지",3:"버퍼링 중",5:"재생 준비"}[code]
             if code==0 and self.selected not in self.refused:
                 self._next(1,natural=True)
@@ -233,10 +264,11 @@ class Session:
             if type(code) is not int or code not in (2,5,100,101,150,153):raise ValueError("invalid player error")
             self.playing=False
             self.resume_intent=False
+            self.menu_resume_intent=False
             self.player_status="재생할 수 없습니다 ("+str(code)+")"
             if code in (100,101,150):
                 if self.selected not in self.refused:self.refused.append(self.selected)
-                if self.queue_album:self._next(1,natural=True,after_error=True)
+                if self.queue_album and not self.menu_suspended:self._next(1,natural=True,after_error=True)
         else:raise ValueError("unknown player event")
         return True
 
@@ -342,7 +374,8 @@ class Session:
             if not self.selected or self.selected in self.refused or not isinstance(value,dict):raise ValueError("재생할 영상이 없습니다.")
             op=value.get("op");v=value.get("value",0)
             if op not in ("play","pause","seek") or type(v) is not int or not 0<=v<=86400:raise ValueError("invalid transport")
-            self.transport={"serial":self.transport["serial"]+1,"sequence":self.sequence,"op":op,"value":v}
+            if op in ("play","pause"):self.resume_intent=op=="play"
+            self._transport(op,v)
         elif name == "player_event":
             if not self._event(value):return
         else:raise ValueError("unknown action")

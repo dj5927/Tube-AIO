@@ -43,8 +43,12 @@ int main(int argc,char** argv){
     auto waitColour=[&](std::uint32_t v){for(int i=0;i<1000;++i){if(owner.read(px.data(),px.size())&&px[0]==v)return true;std::this_thread::sleep_for(std::chrono::milliseconds(3));}return false;};
     assert(waitColour(77));assert(owner.touch(TouchKind::down,320,240)&&owner.touch(TouchKind::up,320,240));assert(waitColour(99));
     bad=allowed;bad.menuOpen=true;owner.updatePolicy(bad);assert(!owner.visible()&&!owner.read(px.data(),px.size())&&!owner.touch(TouchKind::up,320,240));
-    for(int i=0;i<300&&owner.busy();++i){owner.updatePolicy(bad);std::this_thread::sleep_for(std::chrono::milliseconds(3));}
-    assert(!owner.busy());owner.updatePolicy(allowed);
+    for(int i=0;i<20;++i){owner.updatePolicy(bad);std::this_thread::sleep_for(std::chrono::milliseconds(3));}
+    assert(owner.busy());owner.updatePolicy(allowed);assert(owner.visible());
+    // No creation of another worker/session on menu exit.
+    assert(!owner.start(p));assert(owner.touch(TouchKind::up,320,240)&&waitColour(99));
+    owner.close();for(int i=0;i<300&&owner.busy();++i){owner.updatePolicy(allowed);std::this_thread::sleep_for(std::chrono::milliseconds(3));}
+    assert(!owner.busy());
     p.audioConfig="/etc/asound.conf";assert(!owner.start(p));
     p.audioConfig=std::string(home)+"/tube-video.conf";
     assert(symlink("/dev/null",p.audioConfig.c_str())==0);assert(!owner.start(p));assert(unlink(p.audioConfig.c_str())==0);

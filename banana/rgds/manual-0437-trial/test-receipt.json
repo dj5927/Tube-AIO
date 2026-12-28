@@ -1,0 +1,31 @@
+{
+  "metadata": {
+    "jar_sha256": "4a399d23f52604948ad10e497129d4440bd03e65b26e819d5807d537f1f220ff",
+    "arm64_home_rows": 20,
+    "arm64_music_rows": 20,
+    "arm64_shorts_rows": 20,
+    "arm64_shorts_labeled_view_counts": 20,
+    "synthetic_shorts_catalog": "PASS"
+  },
+  "browser": {
+    "width": 640,
+    "height": 480,
+    "fully_visible_rows": 4,
+    "visible_rows": 5,
+    "thumbnail_width": 102,
+    "audio_controls_bottom": 480,
+    "collapsed_six_category_menu": "PASS",
+    "search_keyboard_and_selection": "PASS",
+    "album_and_player_gestures": "PASS",
+    "menu_pause_resume_same_iframe": "PASS",
+    "external_media_playback": "not tested"
+  },
+  "native": {
+    "pcm_module_sha256": "70cd0bea6eb7fa044718817febcaf2aaf06a880bbb5b66cb41125b807ca2d701",
+    "arm64_alsa_drop_prepare_same_handle": "PASS",
+    "owner_menu_suspend_resume": "PASS",
+    "worker_retained_across_menu": "PASS",
+    "python_tests": 34,
+    "physical_device_audio": "not tested"
+  }
+}

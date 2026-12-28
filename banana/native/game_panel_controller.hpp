@@ -33,13 +33,13 @@ class GamePanelController {
     WorkerProfile worker_;
     SuspendGuard suspend_;
     GameAudioHooks audio_;
-    bool began_=false,audioPrepared_=false;
+    bool began_=false,audioPrepared_=false,menuRequested_=false,menuSuspended_=false;
 public:
     GamePanelController(WorkerProfile profile,Control control,GameAudioHooks audio={}):control_(std::move(control)),worker_(std::move(profile)),audio_(std::move(audio)){}
     ~GamePanelController(){close();}
     template<class Display>
     bool offer(LowerPolicy facts,const Display& d,int panelScreen)const{
-        return !control_.snapshot().requested&&display_.offer(facts,d,panelScreen);
+        return !menuRequested_&&!control_.snapshot().requested&&display_.offer(facts,d,panelScreen);
     }
     // Caller invokes this only for the dedicated native launch hit box.
     template<class Display>
@@ -48,17 +48,28 @@ public:
         return control_.requestOpen();
     }
     void close(){display_.close();control_.requestClose();began_=false;if(audioPrepared_){audioPrepared_=false;if(audio_.revoke)audio_.revoke();}}
-    bool capturing()const{return began_||control_.snapshot().requested;}
+    // Trusted UI reports actual game menu state; ownership is still checked
+    // on every tick. Never send covered lower touch to the offscreen worker.
+    void menuSuspend(bool on){menuRequested_=on;menuSuspended_=on;control_.requestSuspend(on);}
+    bool capturing()const{return !menuSuspended_&&(began_||control_.snapshot().requested);}
     bool touch(TouchKind kind,int x,int y,int screen){return display_.handleLowerTouch(kind,x,y,screen);}
     int pollTimeout(int defaultMs)const{return control_.snapshot().requested?std::min(defaultMs,16):display_.pollTimeout(defaultMs);}
     GainPair gains()const{
-        auto s=control_.snapshot();return s.ready&&began_?GainPair{s.receipt.game,s.receipt.video}:GainPair{100,0};
+        auto s=control_.snapshot();return s.ready&&began_?GainPair{s.receipt.game,menuSuspended_?0:s.receipt.video}:GainPair{100,0};
     }
     template<class Damage,class Display,class Backend>
     LowerPresent tick(LowerPolicy facts,Display& d,Backend& be,int panelScreen){
-        if(suspend_.resumed()||!RgdsLowerAdapter<Owner>::checked(facts,d,panelScreen).allowed())close();
+        facts.menuOpen=facts.menuOpen||menuRequested_;
+        const auto checked=RgdsLowerAdapter<Owner>::checked(facts,d,panelScreen);
+        if(suspend_.resumed()||!checked.owned())close();
+        menuSuspended_=checked.menuOpen;
+        control_.requestSuspend(menuSuspended_);
         auto s=control_.snapshot();
         if(!s.requested){if(began_)close();return display_.template tick<Damage>(facts,d,be,panelScreen);}
+        if(menuSuspended_){
+            if(audioPrepared_&&audio_.gains)audio_.gains(gains());
+            return display_.template tick<Damage>(facts,d,be,panelScreen);
+        }
         if(s.ready&&!began_){
             if(audio_.begin){if(!audio_.begin(worker_)){close();return LowerPresent::restore;}audioPrepared_=true;}
             if(!display_.launch(worker_,facts,d,panelScreen)){close();return LowerPresent::restore;}

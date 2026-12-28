@@ -29,8 +29,17 @@ class PublicMetadata:
         try:
             result = subprocess.run(args, check=True, capture_output=True, timeout=25, env=env)
             if len(result.stdout)>256*1024:raise ValueError('public metadata response too large')
-            return json.loads(result.stdout)
-        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+            data=json.loads(result.stdout)
+            if isinstance(data,dict):
+                # Log only fixed category/error or row count, not query, URL,
+                # returned content, credentials, headers or child output.
+                err=data.get('error')
+                if isinstance(err,str) and err.startswith('metadata-') and len(err)<80 and all(ch.isalnum() or ch=='-' for ch in err):
+                    print(f'Tube metadata: {tab} {err}',flush=True)
+                elif isinstance(data.get('rows'),list):print(f'Tube metadata: {tab} rows={len(data["rows"])}',flush=True)
+            return data
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+            print(f'Tube metadata: {tab} failure={type(exc).__name__}',flush=True)
             raise ValueError('공개 영상 목록을 불러오지 못했습니다. 네트워크를 확인하세요.') from None
 
     def search(self, query, tab):
