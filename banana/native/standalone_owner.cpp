@@ -19,16 +19,18 @@ struct View {
     ~View(){if(texture)SDL_DestroyTexture(texture);if(renderer)SDL_DestroyRenderer(renderer);if(window)SDL_DestroyWindow(window);}
     bool open(int display){
         SDL_Rect b{};
-        if(SDL_GetDisplayBounds(display,&b)!=0||!((b.w==640&&b.h==480)||(b.w==1024&&b.h==768)))return false;
+        if(SDL_GetDisplayBounds(display,&b)!=0||!((b.w==640&&b.h==480)||(b.w==1024&&b.h==768))){
+            std::fprintf(stderr,"Tube owner: unsupported display %d %dx%d: %s\n",display,b.w,b.h,SDL_GetError());return false;
+        }
         window=SDL_CreateWindow("Tube-AIO",SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),SDL_WINDOWPOS_UNDEFINED_DISPLAY(display),b.w,b.h,SDL_WINDOW_FULLSCREEN_DESKTOP);
-        if(!window)return false;
+        if(!window){std::fprintf(stderr,"Tube owner: display %d window: %s\n",display,SDL_GetError());return false;}
         SDL_GetWindowSize(window,&w,&h);id=SDL_GetWindowID(window);
         if(w<=0||h<=0)return false;
         renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED);
         if(!renderer)renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
-        if(!renderer)return false;
+        if(!renderer){std::fprintf(stderr,"Tube owner: display %d renderer: %s\n",display,SDL_GetError());return false;}
         texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,640,480);
-        if(!texture)return false;
+        if(!texture){std::fprintf(stderr,"Tube owner: display %d texture: %s\n",display,SDL_GetError());return false;}
         SDL_SetTextureBlendMode(texture,SDL_BLENDMODE_NONE);
         SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);SDL_RenderPresent(renderer);
         return true;
@@ -86,17 +88,22 @@ public:
 };
 int run(RgdsGameLaunchProfile& profile){
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
-    if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_GAMECONTROLLER)!=0)return 3;
+    if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_GAMECONTROLLER)!=0){std::fprintf(stderr,"Tube owner: SDL init: %s\n",SDL_GetError());return 3;}
     std::vector<SDL_GameController*> controllers;
     for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i))if(auto* c=SDL_GameControllerOpen(i))controllers.push_back(c);
     int result=4;
     {
         View views[2];
-        if(SDL_GetNumVideoDisplays()==2&&views[0].open(0)&&views[1].open(1)){
+        const int displays=SDL_GetNumVideoDisplays();
+        std::fprintf(stderr,"Tube owner: SDL video=%s displays=%d\n",SDL_GetCurrentVideoDriver()?SDL_GetCurrentVideoDriver():"unknown",displays);
+        if(displays==2&&views[0].open(0)&&views[1].open(1)){
             PreviewHost host;GameAudioSession<AlsaSink> audio;DualWorker worker;
-            if(host.startStandalone({profile.worker.home,profile.worker.runtime,profile.worker.uid,profile.worker.gid})&&
-               audio.start(profile.game,profile.video,profile.gameDir,profile.route,profile.gameGeneration,profile.firstVideoGeneration)&&
-               audio.beginVideo(profile.worker)&&worker.start(profile.worker)){
+            const bool hostOk=host.startStandalone({profile.worker.home,profile.worker.runtime,profile.worker.uid,profile.worker.gid});
+            const bool audioOk=hostOk&&audio.start(profile.game,profile.video,profile.gameDir,profile.route,profile.gameGeneration,profile.firstVideoGeneration);
+            const bool videoOk=audioOk&&audio.beginVideo(profile.worker);
+            const bool workerOk=videoOk&&worker.start(profile.worker);
+            std::fprintf(stderr,"Tube owner: startup host=%d audio=%d video=%d worker=%d\n",hostOk,audioOk,videoOk,workerOk);
+            if(workerOk){
                 audio.gains({0,100});result=0;
                 while(!stopRequested&&profile.awake()&&profile.runtimeReady()&&audio.ready()&&host.ready()&&worker.live()){
                     SDL_Event e;
@@ -122,6 +129,7 @@ int run(RgdsGameLaunchProfile& profile){
                     SDL_Delay(4);
                 }
             }
+            std::fprintf(stderr,"Tube owner: closing session result=%d\n",result);
             worker.stop();audio.stop();host.stop();
         }
     }
@@ -132,6 +140,6 @@ int run(RgdsGameLaunchProfile& profile){
 int main(){
     std::signal(SIGTERM,stopSignal);std::signal(SIGINT,stopSignal);std::signal(SIGHUP,stopSignal);
     if(geteuid()!=0)return 2;
-    auto profile=tube::verifiedTrialProfile();if(!profile)return 2;
+    auto profile=tube::verifiedTrialProfile();if(!profile){std::fprintf(stderr,"Tube owner: verified profile unavailable\n");return 2;}
     return run(*profile);
 }
