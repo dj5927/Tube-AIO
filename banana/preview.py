@@ -51,7 +51,13 @@ class DirectAudio:
     """
     def __init__(self):
         from threading import RLock
+        from concurrent.futures import ThreadPoolExecutor
         self.lock = RLock()
+        # Linux PR_SET_PDEATHSIG tracks the spawning thread, not merely
+        # the process. A per-request HTTP thread exits after replying.
+        # Keep the decoder parent thread alive for the host lifetime.
+        self.spawner = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tube-audio-owner")
+        self.stopped = False
         self.worker = None
         self.sequence = self.serial = -1
         self.position = 0
@@ -88,6 +94,12 @@ class DirectAudio:
         if wait:self._reap(p)
         else:Thread(target=self._reap,args=(p,),daemon=True).start()
 
+    def shutdown(self):
+        with self.lock:
+            self.stopped = True
+        self.close()
+        self.spawner.shutdown(wait=True)
+
     def start(self, seq, source):
         import subprocess, select, time
         self.close()
@@ -108,8 +120,9 @@ class DirectAudio:
                  LD_LIBRARY_PATH=str(root/'lib'), ALSA_CONFIG_PATH=run+'/tube-video.conf')
         try:
             with self.lock:
-                p=subprocess.Popen([str(binary)],stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,bufsize=0)
+                if self.stopped:return False
+                p=self.spawner.submit(subprocess.Popen,[str(binary)],stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,bufsize=0).result()
                 self.worker=p;self.sequence=seq;self.serial=-1
                 self.position=0;self.playing=False
             encoded=(url+'\n').encode('ascii')
@@ -327,7 +340,7 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
         server.serve_forever()
     finally:
         server.server_close()
-        audio.close()
+        audio.shutdown()
         if host:host.close()
         if ready_file and ready_identity:
             try:
