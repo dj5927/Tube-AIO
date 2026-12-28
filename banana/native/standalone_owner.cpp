@@ -3,6 +3,7 @@
 #include "rgds_runtime_profile.hpp"
 #include "alsa_sink.hpp"
 #include "lower_ipc.hpp"
+#include "standalone_touch.hpp"
 #include <SDL.h>
 #include <array>
 #include <csignal>
@@ -109,6 +110,10 @@ int run(RgdsGameLaunchProfile& profile){
             std::fprintf(stderr,"Tube owner: startup host=%d audio=%d video=%d worker=%d\n",hostOk,audioOk,videoOk,workerOk);
             if(workerOk){
                 audio.gains({0,100});result=0;
+                const char* first=std::getenv("SDL_KMSDRM_FIRST");
+                const bool dsi2First=!first||std::string_view(first)!="DSI-1";
+                TouchContact contacts[2];bool touchLogged[2]={false,false},unmappedLogged=false;
+                std::fprintf(stderr,"Tube owner: SDL touch devices=%d; first connector=%s\n",SDL_GetNumTouchDevices(),dsi2First?"DSI-2":"DSI-1");
                 while(!stopRequested&&profile.awake()&&profile.runtimeReady()&&audio.ready()&&host.ready()&&worker.live()){
                     SDL_Event e;
                     while(SDL_PollEvent(&e)){
@@ -117,14 +122,23 @@ int run(RgdsGameLaunchProfile& profile){
                             stopRequested=1;break;
                         }
                         Uint32 id=0;int x=0,y=0;TouchKind kind=TouchKind::move;bool touch=false,normalized=false;
+                        int physical=-1;
                         if(e.type==SDL_MOUSEMOTION){id=e.motion.windowID;x=e.motion.x;y=e.motion.y;touch=true;}
                         else if((e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP)&&e.button.button==SDL_BUTTON_LEFT){
                             id=e.button.windowID;x=e.button.x;y=e.button.y;kind=e.type==SDL_MOUSEBUTTONDOWN?TouchKind::down:TouchKind::up;touch=true;
                         }else if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP){
-                            id=e.tfinger.windowID;x=std::clamp(int(e.tfinger.x*640),0,639);y=std::clamp(int(e.tfinger.y*480),0,479);
+                            id=e.tfinger.windowID;
+                            if(!touchCoordinates(e.tfinger.x,e.tfinger.y,x,y))continue;
+                            physical=panelForEvdevTouch(e.tfinger.touchId,dsi2First);
                             kind=e.type==SDL_FINGERDOWN?TouchKind::down:e.type==SDL_FINGERUP?TouchKind::up:TouchKind::move;touch=normalized=true;
                         }
-                        int i=id==views[0].id?0:id==views[1].id?1:-1;
+                        int i=physical>=0?physical:id==views[0].id?0:id==views[1].id?1:-1;
+                        if(normalized){
+                            if(i<0){if(!unmappedLogged){std::fprintf(stderr,"Tube owner: unmapped SDL touch (window=%u device=%lld)\n",id,(long long)e.tfinger.touchId);unmappedLogged=true;}continue;}
+                            if(!contacts[i].accept(kind,e.tfinger.touchId,e.tfinger.fingerId))continue;
+                            if(!touchLogged[i]){std::fprintf(stderr,"Tube owner: touch routed panel=%d window=%u via=%s\n",i,id,physical>=0?"evdev":"window");touchLogged[i]=true;}
+                            if(kind==TouchKind::down)worker.touch(i,TouchKind::move,x,y);
+                        }
                         if(touch&&i>=0){if(!normalized){x=std::clamp(x*640/views[i].w,0,639);y=std::clamp(y*480/views[i].h,0,479);}
                             if(!worker.touch(i,kind,x,y)&&kind!=TouchKind::move){stopRequested=1;break;}
                         }
