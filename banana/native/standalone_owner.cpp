@@ -36,9 +36,12 @@ struct View {
         return true;
     }
     bool draw(FrameMailbox& box,std::uint64_t gen){
+        bool first=sequence==0;
         if(!box.readLatest(gen,pixels.data(),pixels.size(),sequence))return true;
         if(SDL_UpdateTexture(texture,nullptr,pixels.data(),640*4)!=0||SDL_RenderCopy(renderer,texture,nullptr,nullptr)!=0)return false;
-        SDL_RenderPresent(renderer);return true;
+        SDL_RenderPresent(renderer);
+        if(first)std::fprintf(stderr,"Tube owner: first panel frame window=%u sequence=%llu\n",id,(unsigned long long)sequence);
+        return true;
     }
 };
 class DualWorker {
@@ -73,6 +76,7 @@ public:
         if(pid_<=0)return false;
         int st=0;auto n=waitpid(pid_,&st,WNOHANG);
         if(n==0||(n<0&&errno==EINTR))return true;
+        if(n==pid_)std::fprintf(stderr,"Tube owner: worker exited status=%d signal=%d\n",WIFEXITED(st)?WEXITSTATUS(st):-1,WIFSIGNALED(st)?WTERMSIG(st):0);
         pid_=-1;return false;
     }
     bool draw(int i,View& view){auto* box=ends_[i].mailbox();return box&&view.draw(*box,generation);}
@@ -129,7 +133,8 @@ int run(RgdsGameLaunchProfile& profile){
                     SDL_Delay(4);
                 }
             }
-            std::fprintf(stderr,"Tube owner: closing session result=%d\n",result);
+            if(workerOk&&!stopRequested&&(!views[0].sequence||!views[1].sequence))result=6;
+            std::fprintf(stderr,"Tube owner: closing session result=%d frames=%llu/%llu\n",result,(unsigned long long)views[0].sequence,(unsigned long long)views[1].sequence);
             worker.stop();audio.stop();host.stop();
         }
     }

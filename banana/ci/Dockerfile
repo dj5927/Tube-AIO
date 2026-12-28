@@ -3,7 +3,7 @@ FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates file build-essential pkg-config python3 libsdl2-dev libwpewebkit-2.0-dev \
-    libwpebackend-fdo-1.0-dev libwayland-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg \
+    libwpebackend-fdo-1.0-dev libwayland-dev libgbm-dev libdrm-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg \
     libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core dbus-daemon util-linux libasound2-dev \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /work

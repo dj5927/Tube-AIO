@@ -1,5 +1,5 @@
 CXX ?= g++
-PKGS := sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server
+PKGS := sdl2 wpe-webkit-2.0 wpebackend-fdo-1.0 wayland-server gbm libdrm
 CXXFLAGS += -std=c++17 -O2 -Wall -Wextra
 .PHONY: all clean
 all: tube-rgds-wpe

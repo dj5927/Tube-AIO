@@ -5,6 +5,10 @@
 #include <wpe/webkit.h>
 #include <wpe/fdo.h>
 #include <wpe/unstable/fdo-shm.h>
+#include <wpe/unstable/fdo-dmabuf.h>
+#include <gbm.h>
+#include <drm_fourcc.h>
+#include <fcntl.h>
 #include <wayland-server.h>
 #include <algorithm>
 #include <cstdint>
@@ -26,21 +30,47 @@
 #include <cstdlib>
 
 namespace {
+// RG DS's Panfrost EGL implementation needs an actual GBM/DMA-BUF pool.
+// Only the isolated worker opens the render node, never a KMS primary card.
+// Copy the finished frame into the existing bounded owner mailbox (not zero-copy).
+struct RenderDevice {
+    int fd=-1;gbm_device* gbm=nullptr;
+    ~RenderDevice(){if(gbm)gbm_device_destroy(gbm);if(fd>=0)close(fd);}
+} renderDevice;
+bool initializeRenderer(){
+    if(!wpe_loader_init("libWPEBackend-fdo-1.0.so.1"))return false;
+    renderDevice.fd=open("/dev/dri/renderD128",O_RDWR|O_CLOEXEC|O_NOFOLLOW);
+    if(renderDevice.fd>=0){
+        renderDevice.gbm=gbm_create_device(renderDevice.fd);
+        if(!renderDevice.gbm||!wpe_fdo_initialize_dmabuf()){
+            std::fprintf(stderr,"Tube WPE: render-only GBM/DMA-BUF initialization failed\n");return false;
+        }
+        std::fprintf(stderr,"Tube WPE: render-only GBM/DMA-BUF pool selected\n");return true;
+    }
+    std::fprintf(stderr,"Tube WPE: no accessible render node, SHM candidate (%s)\n",std::strerror(errno));
+    return wpe_fdo_initialize_shm();
+}
+struct PoolEntry {gbm_bo* bo=nullptr;int fd=-1;};
 struct Panel {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
     wpe_view_backend_exportable_fdo* exporter = nullptr;
+    wpe_view_backend_dmabuf_pool_fdo* pool = nullptr;
     wpe_view_backend* backend = nullptr;
     WebKitWebView* view = nullptr;
     int w=640,h=480,windowW=640,windowH=480;
     uint32_t id=0;
     bool dirty=false, frame_pending=false, failed=false;
     unsigned frames=0;
+    std::vector<wpe_dmabuf_pool_entry*> entries;
     std::vector<uint32_t> pixels;
     ~Panel(){
         if(view)g_object_unref(view);
         else if(exporter)wpe_view_backend_exportable_fdo_destroy(exporter);
+        else if(pool)wpe_view_backend_dmabuf_pool_fdo_destroy(pool);
+        // FDO 1.16.1 may leave entries until the backing client is destroyed.
+        // Never reuse these buffers between views; the process exits with the session.
         if(texture)SDL_DestroyTexture(texture);
         if(renderer)SDL_DestroyRenderer(renderer);
         if(window)SDL_DestroyWindow(window);
@@ -48,6 +78,50 @@ struct Panel {
     Panel(const Panel&)=delete; Panel& operator=(const Panel&)=delete;
     Panel()=default;
 };
+wpe_dmabuf_pool_entry* createPoolEntry(void* context){
+    auto& p=*static_cast<Panel*>(context);
+    if(p.entries.size()>=6){p.failed=true;return nullptr;}
+    auto* bo=gbm_bo_create(renderDevice.gbm,p.w,p.h,GBM_FORMAT_XRGB8888,GBM_BO_USE_RENDERING|GBM_BO_USE_LINEAR);
+    if(!bo){std::fprintf(stderr,"Tube WPE: GBM linear allocation failed %dx%d\n",p.w,p.h);p.failed=true;return nullptr;}
+    const auto modifier=gbm_bo_get_modifier(bo);
+    int fd=gbm_bo_get_fd(bo);
+    const auto stride=gbm_bo_get_stride(bo);
+    if(fd<0||stride<static_cast<unsigned>(p.w*4)||gbm_bo_get_plane_count(bo)!=1||
+       (modifier!=DRM_FORMAT_MOD_LINEAR&&modifier!=DRM_FORMAT_MOD_INVALID)){
+        if(fd>=0)close(fd);
+        gbm_bo_destroy(bo);p.failed=true;return nullptr;
+    }
+    wpe_dmabuf_pool_entry_init init{};
+    init.width=p.w;init.height=p.h;init.format=DRM_FORMAT_XRGB8888;init.num_planes=1;
+    init.fds[0]=fd;init.strides[0]=stride;init.offsets[0]=gbm_bo_get_offset(bo,0);init.modifiers[0]=DRM_FORMAT_MOD_LINEAR;
+    auto* entry=wpe_dmabuf_pool_entry_create(&init);
+    if(!entry){close(fd);gbm_bo_destroy(bo);p.failed=true;return nullptr;}
+    wpe_dmabuf_pool_entry_set_user_data(entry,new PoolEntry{bo,fd});p.entries.push_back(entry);
+    if(p.entries.size()==1)std::fprintf(stderr,"Tube WPE: GBM pool %dx%d stride=%u\n",p.w,p.h,stride);
+    return entry;
+}
+void destroyPoolEntry(void* context,wpe_dmabuf_pool_entry* entry){
+    auto& p=*static_cast<Panel*>(context);
+    auto it=std::find(p.entries.begin(),p.entries.end(),entry);if(it==p.entries.end())return;
+    p.entries.erase(it);auto* b=static_cast<PoolEntry*>(wpe_dmabuf_pool_entry_get_user_data(entry));
+    if(b){close(b->fd);gbm_bo_destroy(b->bo);delete b;}
+    wpe_dmabuf_pool_entry_destroy(entry);
+}
+void commitPoolEntry(void* context,wpe_dmabuf_pool_entry* entry){
+    auto& p=*static_cast<Panel*>(context);
+    if(std::find(p.entries.begin(),p.entries.end(),entry)==p.entries.end()){p.failed=true;return;}
+    auto* b=static_cast<PoolEntry*>(wpe_dmabuf_pool_entry_get_user_data(entry));
+    uint32_t stride=0;void* mapData=nullptr;
+    auto* bytes=static_cast<const uint8_t*>(gbm_bo_map(b->bo,0,0,p.w,p.h,GBM_BO_TRANSFER_READ,&stride,&mapData));
+    if(bytes&&stride>=static_cast<unsigned>(p.w*4)){
+        for(int y=0;y<p.h;++y)std::memcpy(p.pixels.data()+size_t(y)*p.w,bytes+size_t(y)*stride,size_t(p.w)*4);
+        p.dirty=true;++p.frames;
+        if(p.frames==1)std::fprintf(stderr,"Tube WPE: first DMA-BUF frame %dx%d\n",p.w,p.h);
+    }else{std::fprintf(stderr,"Tube WPE: GBM readback failed\n");p.failed=true;}
+    if(bytes)gbm_bo_unmap(b->bo,mapData);
+    wpe_view_backend_dmabuf_pool_fdo_dispatch_release_entry(p.pool,entry);p.frame_pending=true;
+}
+const wpe_view_backend_dmabuf_pool_fdo_client poolClient{createPoolEntry,destroyPoolEntry,commitPoolEntry,nullptr,nullptr,nullptr,nullptr};
 void exportShm(void* context,wpe_fdo_shm_exported_buffer* buffer){
     auto& p=*static_cast<Panel*>(context);
     auto* shm=wpe_fdo_shm_exported_buffer_get_shm_buffer(buffer);
@@ -59,6 +133,7 @@ void exportShm(void* context,wpe_fdo_shm_exported_buffer* buffer){
         if(bytes && w==p.w && h==p.h && stride>=w*4 && (format==WL_SHM_FORMAT_ARGB8888||format==WL_SHM_FORMAT_XRGB8888)){
             for(int y=0;y<h;++y)std::memcpy(p.pixels.data()+size_t(y)*w,bytes+size_t(y)*stride,size_t(w)*4);
             p.dirty=true;++p.frames;
+            if(p.frames==1)std::fprintf(stderr,"Tube WPE: first SHM frame %dx%d\n",p.w,p.h);
         }else p.failed=true;
         wl_shm_buffer_end_access(shm);
     }else p.failed=true;
@@ -69,15 +144,25 @@ const wpe_view_backend_exportable_fdo_client client{nullptr,nullptr,exportShm,nu
 
 bool createView(Panel& p){
     p.pixels.resize(size_t(p.w)*p.h);
-    p.exporter=wpe_view_backend_exportable_fdo_create(&client,&p,p.w,p.h);
-    if(!p.exporter)return false;
-    p.backend=wpe_view_backend_exportable_fdo_get_view_backend(p.exporter);
+    if(renderDevice.gbm){
+        p.pool=wpe_view_backend_dmabuf_pool_fdo_create(&poolClient,&p,p.w,p.h);
+        if(!p.pool)return false;
+        p.backend=wpe_view_backend_dmabuf_pool_fdo_get_view_backend(p.pool);
+    }else{
+        p.exporter=wpe_view_backend_exportable_fdo_create(&client,&p,p.w,p.h);
+        if(!p.exporter)return false;
+        p.backend=wpe_view_backend_exportable_fdo_get_view_backend(p.exporter);
+    }
     if(!p.backend)return false;
     wpe_view_backend_dispatch_set_size(p.backend,p.w,p.h);
-    auto* wk=webkit_web_view_backend_new(p.backend,reinterpret_cast<GDestroyNotify>(wpe_view_backend_exportable_fdo_destroy),p.exporter);
+    auto* wk=p.pool?webkit_web_view_backend_new(p.backend,reinterpret_cast<GDestroyNotify>(wpe_view_backend_dmabuf_pool_fdo_destroy),p.pool):
+        webkit_web_view_backend_new(p.backend,reinterpret_cast<GDestroyNotify>(wpe_view_backend_exportable_fdo_destroy),p.exporter);
     if(!wk)return false;
     p.view=WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,"backend",wk,nullptr));
     if(!p.view)return false;
+    g_signal_connect(p.view,"web-process-terminated",G_CALLBACK(+[](WebKitWebView*,WebKitWebProcessTerminationReason reason,gpointer ctx){
+        std::fprintf(stderr,"Tube WPE: web process terminated reason=%d\n",int(reason));static_cast<Panel*>(ctx)->failed=true;
+    }),&p);
     wpe_view_backend_add_activity_state(p.backend,wpe_view_activity_state_visible|wpe_view_activity_state_in_window|wpe_view_activity_state_focused);
     return true;
 }
@@ -104,7 +189,7 @@ void present(Panel& p){
         SDL_RenderPresent(p.renderer);
     }
     p.dirty=false;
-    if(p.frame_pending){wpe_view_backend_exportable_fdo_dispatch_frame_complete(p.exporter);p.frame_pending=false;}
+    if(p.frame_pending){if(p.pool)wpe_view_backend_dmabuf_pool_fdo_dispatch_frame_complete(p.pool);else wpe_view_backend_exportable_fdo_dispatch_frame_complete(p.exporter);p.frame_pending=false;}
 }
 void pointer(Panel& p,int x,int y,int kind){
     if(!p.backend)return;
@@ -157,7 +242,7 @@ int selftestVideo(){
 // window, raw DRM master, controller device or game audio device is opened here.
 int lowerLoop(tube::FrameMailbox& box,int touchFd,std::uint64_t generation,bool synthetic){
     using namespace tube;
-    wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
+    if(!initializeRenderer())return 3;
     Panel p;p.w=lowerWidth;p.h=lowerHeight;
     if(!createView(p))return 3;
     if(synthetic){
@@ -173,6 +258,7 @@ int lowerLoop(tube::FrameMailbox& box,int touchFd,std::uint64_t generation,bool 
             pointer(p,t.x,t.y,static_cast<int>(t.kind));
         }
         pump();if(p.failed)return 4;
+        if(!p.frames&&std::chrono::steady_clock::now()>=end){std::fprintf(stderr,"Tube WPE: lower first-frame timeout\n");return 4;}
         if(p.dirty)box.publish(generation,p.pixels.data(),p.pixels.size());
         present(p);std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
@@ -215,7 +301,7 @@ int selftestLowerMailbox(){
 int dualLoop(tube::FrameMailbox& topBox,int topFd,tube::FrameMailbox& bottomBox,int bottomFd,
              std::uint64_t generation,bool synthetic){
     using namespace tube;
-    wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
+    if(!initializeRenderer())return 3;
     Panel panels[2];FrameMailbox* boxes[2]={&topBox,&bottomBox};int fds[2]={topFd,bottomFd};
     for(int i=0;i<2;++i){
         if(!createView(panels[i]))return 3;
@@ -239,6 +325,7 @@ int dualLoop(tube::FrameMailbox& topBox,int topFd,tube::FrameMailbox& bottomBox,
         pump();
         for(int i=0;i<2;++i){
             auto& p=panels[i];if(p.failed)return 4;
+            if(!p.frames&&std::chrono::steady_clock::now()>=end){std::fprintf(stderr,"Tube WPE: panel %d first-frame timeout\n",i);return 4;}
             if(p.dirty)boxes[i]->publish(generation,p.pixels.data(),p.pixels.size());
             present(p);
         }
@@ -310,6 +397,7 @@ int selftestDualMailbox(){
     while((waited=waitpid(pid,&status,WNOHANG))==0&&std::chrono::steady_clock::now()<until)std::this_thread::sleep_for(std::chrono::milliseconds(10));
     if(waited==0){kill(pid,SIGKILL);waitpid(pid,&status,0);ok=false;}
     if(ok&&waited==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0){std::puts("TUBE_WPE_DUAL_TOUCH_IPC_OK distinct top/lower frames and lower-only touch");return 0;}
+    std::fprintf(stderr,"Tube WPE dual test failed: top=%llu lower=%llu pink=%d green=%d clicked=%d child=%d\n",(unsigned long long)ta,(unsigned long long)tb,pink,green,clicked,status);
     return 7;
 }
 int runLowerWorker(const char* raw){
@@ -356,7 +444,7 @@ int main(int argc,char** argv){
     if(dualWorker)return runDualWorker(argv[2]);
     if(lowerTest)return selftestLowerMailbox();
     if(lowerWorker)return runLowerWorker(argv[2]);
-    wpe_loader_init("libWPEBackend-fdo-1.0.so.1");wpe_fdo_initialize_shm();
+    if(!initializeRenderer())return 3;
     if(test)return videoTest?selftestVideo():selftest();
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)!=0){std::fprintf(stderr,"SDL init: %s\n",SDL_GetError());return 3;}
