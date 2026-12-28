@@ -2063,6 +2063,15 @@ public class MainActivity extends Activity {
  }
  private BackupPanel backupPanel;
  private void showUserDataBackup(){if(backupPanel==null)backupPanel=new BackupPanel(this);backupPanel.show();}
+ void onSubscriptionsImported(){
+  recommendationRevision++;recommendationEpoch++;followFeedDirty=browsingFollows;
+  followHomeKey="";followHomeReady=false;followHomeLoading=false;followHomeGeneration++;
+  FollowJob.schedule(this);updateAlertBell();updateFullscreenActions();
+  // Refresh the existing visible home/subscription view without clearing stored history or albums.
+  if(!watching&&(browsingFollows||(tab==HOME&&activeLanding(HOME)))){
+   closeSettings();if(browsingFollows)openFollows(false);else selectTab(HOME);
+  }
+ }
  void onUserDataRestored(){
   recommendationRevision++;recommendationEpoch++;sessionPlayed.clear();
   Arrays.fill(landingLoading,false);Arrays.fill(landingFetchedAt,0);cachedHome.clear();cachedShorts.clear();musicCache.clear();homeUnshown.clear();homePages.clear();musicPages.clear();LandingSnapshot.clear(this);
@@ -2072,7 +2081,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
   super.onActivityResult(requestCode,resultCode,data);
-  if(backupPanel==null&&(requestCode==BackupPanel.IMPORT||requestCode==BackupPanel.EXPORT||requestCode==BackupPanel.SCAN))backupPanel=new BackupPanel(this);
+  if(backupPanel==null&&(requestCode==BackupPanel.IMPORT||requestCode==BackupPanel.EXPORT||requestCode==BackupPanel.SCAN||requestCode==BackupPanel.NEWPIPE))backupPanel=new BackupPanel(this);
   if(backupPanel!=null)backupPanel.result(requestCode,resultCode,data);
  }
  private void maybeRecommendationConsent(){

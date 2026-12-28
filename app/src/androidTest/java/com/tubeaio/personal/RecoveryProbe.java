@@ -13,7 +13,7 @@ import java.util.Collections;
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
  private boolean music,screenOff,denied,ota,metadata,metadataFixture,viewCountFixture,albumUiFixture;
- private String candidate,locale; private boolean backupFixture;
+ private String candidate,locale; private boolean backupFixture,newPipeFixture;
  @Override public void onCreate(Bundle args){
   super.onCreate(args);
   music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));
@@ -22,7 +22,7 @@ public final class RecoveryProbe extends Instrumentation {
   metadataFixture="true".equals(args.getString("metadataFixture"));
   viewCountFixture="true".equals(args.getString("viewCountFixture"));
   albumUiFixture="true".equals(args.getString("albumUiFixture"));
-  candidate=args.getString("candidate");backupFixture="true".equals(args.getString("backupFixture"));
+  candidate=args.getString("candidate");backupFixture="true".equals(args.getString("backupFixture"));newPipeFixture="true".equals(args.getString("newPipeFixture"));
   start();
  }
  private void check(boolean value,String message){if(!value)throw new AssertionError(message);}
@@ -586,6 +586,84 @@ public final class RecoveryProbe extends Instrumentation {
    result.putString("stream","PASS: Android header entries "+oldCount+" -> 1, transient timeout retried, LOGIN_REQUIRED stopped, no private text");
   }finally{Extractor.init();}
  }
+ private static String qaChannel(int i){return String.format(java.util.Locale.ROOT,"UC%022d",i);}
+ private static org.json.JSONObject newPipeRow(int service,String url,String name)throws Exception{
+  return new org.json.JSONObject().put("service_id",service).put("url",url).put("name",name);
+ }
+ private boolean clickUiText(String title,long deadline){
+  while(SystemClock.elapsedRealtime()<deadline){
+   var root=getUiAutomation().getRootInActiveWindow();
+   if(root!=null)for(var n:root.findAccessibilityNodeInfosByText(title)){
+    if(n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return true;
+    var parent=n.getParent();if(parent!=null&&parent.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return true;
+   }
+   SystemClock.sleep(200);
+  }return false;
+ }
+ private void verifyNewPipeImport(Bundle result)throws Exception{
+  Context c=getTargetContext();MainActivity a=(MainActivity)startActivitySync(new Intent().setClass(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  var prefs=c.getSharedPreferences("local_follows",0);
+  String saved=prefs.getString("channels",null);java.util.Set<String> alerts=prefs.contains("alert_channels")?new java.util.HashSet<>(prefs.getStringSet("alert_channels",java.util.Set.of())):null;
+  boolean oldAlert=prefs.getBoolean("alerts",false),hadAlerts=prefs.contains("alerts");
+  BackupPanel[] panel={null};
+  try{
+   org.json.JSONArray seed=new org.json.JSONArray();
+   for(int i=0;i<49;i++)seed.put(new org.json.JSONObject().put("id",qaChannel(i)).put("name","Existing "+i).put("avatar","").put("added",7).put("seen",8));
+   org.json.JSONArray rows=new org.json.JSONArray().put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(0),"Do not overwrite"))
+    .put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(49),"새 채널 A"))
+    .put(newPipeRow(0,"http://m.youtube.com/channel/"+qaChannel(50)+"/","새 채널 B"))
+    .put(newPipeRow(0,"https://www.youtube.com/channel/"+qaChannel(49),"Duplicate"))
+    .put(newPipeRow(1,"https://soundcloud.com/fixture","Other service"))
+    .put(newPipeRow(0,"https://www.youtube.com.example.test/channel/"+qaChannel(51),"Bad host"))
+    .put(newPipeRow(0,"https://www.youtube.com/@fixture","Unresolved handle"));
+   byte[] payload=new org.json.JSONObject().put("app_version","0.28.5").put("app_version_int",1010).put("subscriptions",rows).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+   var parsed=NewPipeSubscriptions.decode(payload);
+   check(parsed.entries().size()==3&&parsed.duplicates()==1&&parsed.otherServices()==1&&parsed.invalid()==2,"NewPipe dataset counts");
+   mainCheck(()->{
+    prefs.edit().putString("channels",seed.toString()).putStringSet("alert_channels",java.util.Set.of(qaChannel(0))).remove("alerts").commit();
+    var preview=parsed.preview(FollowStore.all(c));
+    check(preview.candidates().size()==2&&preview.duplicates()==2&&preview.remaining()==1,"49 existing + duplicate + two new boundary");
+    try{FollowStore.importSubscriptions(c,preview.candidates());throw new AssertionError("overflow accepted");}catch(java.io.IOException expected){}
+    check(FollowStore.all(c).size()==49,"overflow no write");
+    var before=UserDataBackup.capture(a);
+    check(FollowStore.importSubscriptions(c,java.util.List.of(preview.candidates().get(0)))==1,"selected channel imported");
+    check(FollowStore.importSubscriptions(c,java.util.List.of(preview.candidates().get(0)))==0,"idempotent reimport");
+    check(FollowStore.all(c).size()==50&&FollowStore.all(c).get(0).name.equals("Existing 0")&&FollowStore.all(c).get(0).seen==8,"existing fields preserved");
+    check(FollowStore.selectedIds(c).equals(java.util.Set.of(qaChannel(0))),"new alerts off, original alert kept");
+    var after=UserDataBackup.capture(a);
+    check(after.channels()==50&&after.data().getJSONArray("albums").toString().equals(before.data().getJSONArray("albums").toString())&&after.data().getJSONObject("recommendation").toString().equals(before.data().getJSONObject("recommendation").toString()),"other backup groups unchanged");
+    check(UserDataBackup.decode(after.bytes()).channels()==50,"full backup at limit");
+    try{NewPipeSubscriptions.decode(after.bytes());throw new AssertionError("whole backup accepted as NewPipe");}catch(org.json.JSONException expected){}
+    // Reset to one free slot for the actual overflow selection UI.
+    prefs.edit().putString("channels",seed.toString()).commit();
+    invoke(a,"openSettings",new Class<?>[]{});
+    invoke(a,"showUserDataBackup",new Class<?>[]{});
+   });
+   check(clickUiText(UiText.t(R.string.backup_options),SystemClock.elapsedRealtime()+5000),"backup options");
+   check(clickUiText(UiText.t(R.string.newpipe_import),SystemClock.elapsedRealtime()+5000),"NewPipe item launches picker");
+   boolean picker=false;long stop=SystemClock.elapsedRealtime()+6000;
+   while(SystemClock.elapsedRealtime()<stop){
+    var root=getUiAutomation().getRootInActiveWindow();
+    if(root!=null&&root.getPackageName()!=null&&root.getPackageName().toString().toLowerCase(java.util.Locale.ROOT).contains("documentsui")){picker=true;break;}
+    SystemClock.sleep(200);
+   }
+   check(picker,"actual Android document picker opened");
+   getUiAutomation().executeShellCommand("input keyevent 4").close();
+   check(await(()->a.hasWindowFocus(),6000),"returned from picker");
+   java.io.File doc=new java.io.File(c.getCacheDir(),"qa-newpipe-"+System.nanoTime()+".json");java.nio.file.Files.write(doc.toPath(),payload);
+   mainCheck(()->{panel[0]=new BackupPanel(a);check(panel[0].result(BackupPanel.NEWPIPE,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(doc))),"document result");});
+   check(clickUiText("새 채널 B · "+qaChannel(50),SystemClock.elapsedRealtime()+6000),"choose intended overflow row");
+   check(clickUiText(a.getString(R.string.newpipe_add_count,1),SystemClock.elapsedRealtime()+5000),"confirm one selected channel");
+   check(await(()->FollowStore.has(c,qaChannel(50))&&!FollowStore.has(c,qaChannel(49))&&FollowStore.all(c).size()==50,6000),"only explicitly chosen new channel imported");
+   result.putString("stream","PASS: actual Android NewPipe file picker and selected overflow import; duplicate/other-service/invalid counts; 49+2 boundary and 50-channel backup; no overwrite, alerts/history/albums unchanged, repeat idempotent");
+  }finally{mainCheck(()->{
+   if(panel[0]!=null)panel[0].destroy();
+   var e=prefs.edit();if(saved==null)e.remove("channels");else e.putString("channels",saved);
+   if(alerts==null)e.remove("alert_channels");else e.putStringSet("alert_channels",alerts);
+   if(hadAlerts)e.putBoolean("alerts",oldAlert);else e.remove("alerts");e.commit();a.finish();
+  });}
+ }
+
  private void verifyBackup(Bundle result)throws Exception{
   Context c=getTargetContext();
   MainActivity a=(MainActivity)startActivitySync(new Intent().setClass(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -673,6 +751,7 @@ public final class RecoveryProbe extends Instrumentation {
  @Override public void onStart(){
   Bundle result=new Bundle();
   try{
+   if(newPipeFixture){verifyNewPipeImport(result);finish(Activity.RESULT_OK,result);return;}
    if(backupFixture){verifyBackup(result);finish(Activity.RESULT_OK,result);return;}
    if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
    if(albumUiFixture){verifyAlbumUi(result);finish(Activity.RESULT_OK,result);return;}

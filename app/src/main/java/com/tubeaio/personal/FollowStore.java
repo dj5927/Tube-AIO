@@ -6,6 +6,7 @@ import org.json.*;
 import java.util.*;
 
 final class FollowStore {
+ static final int MAX_CHANNELS=50;
  private FollowStore(){}
  static final class Channel{
   final String id,name,avatar;final long added,seen;
@@ -36,7 +37,7 @@ final class FollowStore {
  }
  static synchronized boolean add(Context c,String id,String name,String avatar){
   selectedIds(c);
-  List<Channel> list=all(c);if(!valid(id)||list.size()>=50||has(c,id))return false;
+  List<Channel> list=all(c);if(!valid(id)||list.size()>=MAX_CHANNELS||has(c,id))return false;
   long now=System.currentTimeMillis();list.add(new Channel(id,name,avatar,now,now));save(c,list);return true;
  }
  static synchronized void remove(Context c,String id){
@@ -56,11 +57,30 @@ final class FollowStore {
   }
   return false;
  }
- private static void save(Context c,List<Channel> list){
+ static synchronized int importSubscriptions(Context c,List<NewPipeSubscriptions.Entry> chosen)throws java.io.IOException{
+  List<Channel> list=all(c);Set<String> ids=new HashSet<>();for(Channel ch:list)ids.add(ch.id);
+  List<Channel> additions=new ArrayList<>();long now=System.currentTimeMillis();
+  for(var row:chosen){
+   if(!valid(row.id())||row.name()==null||row.name().isBlank()||row.name().length()>2048)throw new java.io.IOException("channel");
+   if(ids.add(row.id()))additions.add(new Channel(row.id(),row.name(),"",now,now));
+  }
+  if(list.size()+additions.size()>MAX_CHANNELS)throw new java.io.IOException("capacity");
+  if(additions.isEmpty())return 0;
+  // Migrate legacy alert settings using the old list, not the newly added channels.
+  selectedIds(c);SharedPreferences p=prefs(c);String previous=p.getString("channels",null);
+  list.addAll(additions);
+  if(!p.edit().putString("channels",encode(list)).commit()){
+   SharedPreferences.Editor e=p.edit();if(previous==null)e.remove("channels");else e.putString("channels",previous);e.commit();
+   throw new java.io.IOException("save");
+  }return additions.size();
+ }
+ private static String encode(List<Channel> list){
   JSONArray a=new JSONArray();
   for(Channel ch:list)try{a.put(new JSONObject().put("id",ch.id).put("name",ch.name)
       .put("avatar",ch.avatar).put("added",ch.added).put("seen",ch.seen));}catch(JSONException ignored){}
-  prefs(c).edit().putString("channels",a.toString()).apply();
+  return a.toString();
+ }
+ private static void save(Context c,List<Channel> list){prefs(c).edit().putString("channels",encode(list)).apply();
  }
  static synchronized Set<String> selectedIds(Context c){
   SharedPreferences p=prefs(c);

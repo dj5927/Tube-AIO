@@ -24,4 +24,13 @@
  <string name="backup_detail">Recommendations · subscriptions · My Albums</string>
  <string name="backup_scan">Scan QR</string>
  <string name="backup_scan_failed">Could not read the QR code. Fill the camera frame with the code or use manual entry.</string>
+ <string name="newpipe_import">Import NewPipe subscriptions</string>
+ <string name="newpipe_summary">New: %1$d · Already present or duplicate: %2$d\nOther services: %3$d · Unsupported or invalid: %4$d\nAvailable slots: %5$d (limit %6$d). Existing subscriptions, recommendation history and albums are kept.</string>
+ <string name="newpipe_add_count">Add subscriptions (%1$d)</string>
+ <string name="newpipe_full">The subscription list is full. Remove a channel first.</string>
+ <string name="newpipe_select">Select the channels to add. No channels will be silently omitted.</string>
+ <string name="newpipe_limit">You can select up to %1$d new channels.</string>
+ <string name="newpipe_added">Added %1$d subscriptions.</string>
+ <string name="newpipe_none">No new compatible YouTube channels.</string>
+ <string name="newpipe_failed">Could not import the subscription JSON. Select an exported NewPipe subscriptions file, not a full database backup.</string>
 </resources>

@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 
 @androidx.annotation.OptIn(markerClass=androidx.media3.common.util.UnstableApi.class)
 final class BackupPanel {
- static final int EXPORT=6721,IMPORT=6722,SCAN=6723;
+ static final int EXPORT=6721,IMPORT=6722,SCAN=6723,NEWPIPE=6724;
  private final MainActivity a;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private volatile BackupLan sender;
@@ -29,8 +29,8 @@ final class BackupPanel {
    .setPositiveButton(t(R.string.backup_options),(d,w)->options()).setNegativeButton(android.R.string.cancel,null).show();
  }
  private void options(){
-  new AlertDialog.Builder(a).setTitle(t(R.string.backup_title)).setItems(new String[]{t(R.string.backup_export),t(R.string.backup_import),t(R.string.backup_send),t(R.string.backup_receive)},(d,n)->{
-   if(n==0)document(true);else if(n==1)document(false);else if(n==2)send();else receive();
+  new AlertDialog.Builder(a).setTitle(t(R.string.backup_title)).setItems(new String[]{t(R.string.backup_export),t(R.string.backup_import),t(R.string.backup_send),t(R.string.backup_receive),t(R.string.newpipe_import)},(d,n)->{
+   if(n==0)document(true);else if(n==1)document(false);else if(n==2)send();else if(n==3)receive();else newPipeDocument();
   }).setNegativeButton(android.R.string.cancel,null).show();
  }
  private void document(boolean export){
@@ -39,6 +39,11 @@ final class BackupPanel {
   if(export)i.putExtra(Intent.EXTRA_TITLE,"Tube-AIO-backup-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".json");
   else i.setType("*/*");
   try{a.startActivityForResult(i,export?EXPORT:IMPORT);}catch(Exception e){toast(R.string.backup_failed);}
+ }
+ private void newPipeDocument(){
+  stopLan();
+  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+  try{a.startActivityForResult(i,NEWPIPE);}catch(Exception e){toast(R.string.newpipe_failed);}
  }
  boolean result(int request,int code,Intent data){
   if(request==SCAN){
@@ -50,7 +55,7 @@ final class BackupPanel {
     }catch(Exception e){toast(R.string.backup_scan_failed);receive();}
    }return true;
   }
-  if(request!=EXPORT&&request!=IMPORT)return false;
+  if(request!=EXPORT&&request!=IMPORT&&request!=NEWPIPE)return false;
   if(code!=Activity.RESULT_OK||data==null||data.getData()==null)return true;
   Uri uri=data.getData();int token=++generation;
   worker.execute(()->{
@@ -59,13 +64,58 @@ final class BackupPanel {
      byte[] bytes=UserDataBackup.capture(a).bytes();
      try(OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();out.write(bytes);}
      a.runOnUiThread(()->{if(alive(token))toast(R.string.backup_saved);});
+    }else if(request==NEWPIPE){
+     NewPipeSubscriptions.Parsed parsed;
+     try(InputStream in=a.getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();parsed=NewPipeSubscriptions.decode(UserDataBackup.read(in,UserDataBackup.MAX_BYTES));}
+     a.runOnUiThread(()->{if(alive(token))confirmNewPipe(parsed);});
     }else{
      UserDataBackup.Backup backup;
      try(InputStream in=a.getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();backup=UserDataBackup.decode(UserDataBackup.read(in,UserDataBackup.MAX_BYTES));}
      a.runOnUiThread(()->{if(alive(token))confirm(backup);});
     }
-   }catch(Exception e){a.runOnUiThread(()->{if(alive(token))toast(R.string.backup_failed);});}
+   }catch(Exception e){a.runOnUiThread(()->{if(alive(token))toast(request==NEWPIPE?R.string.newpipe_failed:R.string.backup_failed);});}
   });return true;
+ }
+ private void confirmNewPipe(NewPipeSubscriptions.Parsed parsed){
+  var p=parsed.preview(FollowStore.all(a));var rows=p.candidates();
+  String summary=a.getString(R.string.newpipe_summary,rows.size(),p.duplicates(),p.otherServices(),p.invalid(),p.remaining(),FollowStore.MAX_CHANNELS);
+  if(rows.isEmpty()||p.remaining()==0){
+   new AlertDialog.Builder(a).setTitle(t(R.string.newpipe_import)).setMessage(summary+"\n\n"+t(rows.isEmpty()?R.string.newpipe_none:R.string.newpipe_full)).setPositiveButton(android.R.string.ok,null).show();return;
+  }
+  if(rows.size()<=p.remaining()){
+   new AlertDialog.Builder(a).setTitle(t(R.string.newpipe_import)).setMessage(summary)
+    .setPositiveButton(a.getString(R.string.newpipe_add_count,rows.size()),(d,w)->mergeNewPipe(rows)).setNegativeButton(android.R.string.cancel,null).show();return;
+  }
+  LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);
+  int pad=(int)(16*a.getResources().getDisplayMetrics().density);content.setPadding(pad,pad,pad,0);
+  TextView note=new TextView(a);note.setText(summary+"\n\n"+t(R.string.newpipe_select));content.addView(note);
+  ListView list=new ListView(a);list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+  String[] names=rows.stream().map(e->e.name()+" · "+e.id()).toArray(String[]::new);
+  list.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_list_item_multiple_choice,names));
+  int height=(int)(220*a.getResources().getDisplayMetrics().density);content.addView(list,new LinearLayout.LayoutParams(-1,height));
+  boolean[] checked=new boolean[rows.size()];int[] count={0};
+  AlertDialog dialog=new AlertDialog.Builder(a).setTitle(t(R.string.newpipe_import)).setView(content)
+   .setPositiveButton(a.getString(R.string.newpipe_add_count,0),(d,w)->{
+    java.util.List<NewPipeSubscriptions.Entry> selected=new java.util.ArrayList<>();
+    for(int i=0;i<checked.length;i++)if(checked[i])selected.add(rows.get(i));
+    if(!selected.isEmpty())mergeNewPipe(selected);
+   }).setNegativeButton(android.R.string.cancel,null).create();
+  dialog.show();Button add=dialog.getButton(AlertDialog.BUTTON_POSITIVE);add.setEnabled(false);
+  list.setOnItemClickListener((parent,view,at,id)->{
+   boolean next=list.isItemChecked(at);
+   if(next&&!checked[at]&&count[0]>=p.remaining()){
+    list.setItemChecked(at,false);Toast.makeText(a,a.getString(R.string.newpipe_limit,p.remaining()),Toast.LENGTH_SHORT).show();return;
+   }
+   if(next!=checked[at]){checked[at]=next;count[0]+=next?1:-1;}
+   add.setText(a.getString(R.string.newpipe_add_count,count[0]));add.setEnabled(count[0]>0);
+  });
+ }
+ private void mergeNewPipe(java.util.List<NewPipeSubscriptions.Entry> rows){
+  try{
+   int added=FollowStore.importSubscriptions(a,rows);
+   if(added>0)a.onSubscriptionsImported();
+   Toast.makeText(a,added==0?t(R.string.newpipe_none):a.getString(R.string.newpipe_added,added),Toast.LENGTH_LONG).show();
+  }catch(Exception e){toast(R.string.newpipe_failed);}
  }
  private void confirm(UserDataBackup.Backup b){
   try{

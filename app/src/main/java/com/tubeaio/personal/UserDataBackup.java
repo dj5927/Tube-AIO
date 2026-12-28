@@ -57,7 +57,7 @@ final class UserDataBackup {
    (h.equals("i.ytimg.com")||h.endsWith(".ytimg.com")||h.equals("yt3.ggpht.com")||h.endsWith(".googleusercontent.com")))return s;}catch(Exception ignored){}
   return "";
  }
- static Backup decode(byte[] bytes)throws JSONException{
+ static JSONObject parseObject(byte[] bytes)throws JSONException{
   if(bytes.length==0||bytes.length>MAX_BYTES)throw new JSONException("size");
     String text;
   try{text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();}
@@ -74,6 +74,10 @@ final class UserDataBackup {
   if(quoted||depth!=0)throw new JSONException("syntax");
   JSONTokener tokener=new JSONTokener(text);Object object=tokener.nextValue();
   if(!(object instanceof JSONObject root)||tokener.nextClean()!=0)throw new JSONException("syntax");
+  return root;
+ }
+ static Backup decode(byte[] bytes)throws JSONException{
+  JSONObject root=parseObject(bytes);
   if(!"tube-aio-user-data".equals(root.optString("format"))||number(root,"version",1,1)!=1)throw new JSONException("format");
   JSONObject src=root.getJSONObject("recommendation");boolean enabled=bool(src,"enabled");
   JSONObject rec=new JSONObject().put("enabled",enabled);
@@ -98,14 +102,14 @@ final class UserDataBackup {
     .put("name",str(h,"name",2048)).put("by",str(h,"by",2048)).put("thumb",photo(str(h,"thumb",4096))).put("audio",audio);
    if(h.has("short"))z.put("short",shorts);hist.put(z);
   }rec.put("history",hist);
-  JSONArray channels=arr(root,"subscriptions",50),subs=new JSONArray();Set<String> channelIds=new HashSet<>();
+  JSONArray channels=arr(root,"subscriptions",FollowStore.MAX_CHANNELS),subs=new JSONArray();Set<String> channelIds=new HashSet<>();
   for(int i=0;i<channels.length();i++){
    JSONObject c=channels.getJSONObject(i);String id=str(c,"id",24);
    if(!FollowStore.valid(id)||!channelIds.add(id))throw new JSONException("channel");
    subs.put(new JSONObject().put("id",id).put("name",str(c,"name",2048)).put("avatar",photo(str(c,"avatar",4096)))
     .put("added",number(c,"added",0,Long.MAX_VALUE)).put("seen",number(c,"seen",0,Long.MAX_VALUE)));
   }
-  JSONArray alerts=arr(root,"alerts",50),alert=new JSONArray();seen.clear();
+  JSONArray alerts=arr(root,"alerts",FollowStore.MAX_CHANNELS),alert=new JSONArray();seen.clear();
   for(int i=0;i<alerts.length();i++){String id=alerts.getString(i);if(!channelIds.contains(id))throw new JSONException("alerts");if(seen.add(id))alert.put(id);}
   JSONArray albums=arr(root,"albums",500),library=new JSONArray();Set<String> albumIds=new HashSet<>(),names=new HashSet<>();
   int count=0;

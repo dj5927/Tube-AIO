@@ -1,0 +1,7 @@
+Tube AIO 1.0.27 (versionCode 83)
+- Additional NewPipe subscriptions-only JSON import under Settings > Data > User data backup. Android ACTION_OPEN_DOCUMENT from the real menu; canonical YouTube channel ID, local name; no network resolution of arbitrary URLs.
+- Preview new, existing/duplicate, other-service, invalid/unresolved row counts. Existing subscribers' records and alert choices, recommendation/history, albums stay intact. New imported channels have no alerts by default.
+- Existing 50-channel capacity retained and shared between FollowStore and full backup validation. Overflow requires explicit selected channels; no silent truncation, no partial write if capacity changed, repeat import idempotent. Up to 5,000 input entries and 4 MiB JSON.
+- Android 16 isolated offline test: actual system file picker opened; fixture file URI through production result path; 49 existing plus two new, duplicate and bad/other-service rows; overflow error no write, selected channel only, full backup at 50, duplicate reimport, other datasets and existing alert/metadata preserved.
+- Backup/restore, QR and encrypted loopback regression PASS; music/repeat/fullscreen/metadata/Shorts and OTA identity checks PASS. assembleDebug, assembleDebugAndroidTest and lintDebug PASS. Same APK certificate, v2/v3 signature.
+- APK size 78338278 bytes; SHA-256 d30600cd5419237c15e66f2216fb282a137036b44c44189b995f56868d48fdb1. Physical phone and actual user export not tested. Existing 1.0.26 OTA remains until approval.

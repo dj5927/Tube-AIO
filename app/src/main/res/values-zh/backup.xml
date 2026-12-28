@@ -24,4 +24,13 @@
  <string name="backup_detail">推荐学习 · 订阅 · 我的专辑</string>
  <string name="backup_scan">扫描二维码</string>
  <string name="backup_scan_failed">未能识别二维码。请靠近拍摄或手动输入。</string>
+ <string name="newpipe_import">导入 NewPipe 订阅</string>
+ <string name="newpipe_summary">新增 %1$d 个 · 已存在或重复 %2$d 个\n其他服务 %3$d 个 · 不支持或无效 %4$d 个\n剩余 %5$d 个名额（上限 %6$d）。现有订阅、推荐信息和我的专辑保持不变。</string>
+ <string name="newpipe_add_count">添加订阅（%1$d 个）</string>
+ <string name="newpipe_full">订阅已满，请先整理现有订阅。</string>
+ <string name="newpipe_select">请选择要添加的频道。不会自动丢弃频道。</string>
+ <string name="newpipe_limit">最多可选择 %1$d 个新频道。</string>
+ <string name="newpipe_added">已添加 %1$d 个订阅。</string>
+ <string name="newpipe_none">没有可添加的新 YouTube 频道。</string>
+ <string name="newpipe_failed">无法导入订阅 JSON。请选择 NewPipe 导出的订阅文件，而不是整个数据库备份。</string>
 </resources>

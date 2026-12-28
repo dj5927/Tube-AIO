@@ -24,4 +24,13 @@
  <string name="backup_detail">おすすめ · 登録 · マイアルバム</string>
  <string name="backup_scan">QR撮影</string>
  <string name="backup_scan_failed">QRコードを読み取れませんでした。近づいて撮影するか手入力してください。</string>
+ <string name="newpipe_import">NewPipeの登録チャンネルを追加</string>
+ <string name="newpipe_summary">新規 %1$d件 · 登録済みまたは重複 %2$d件\n他サービス %3$d件 · 無効または未対応 %4$d件\n追加可能 %5$d件（上限 %6$d件）。既存の登録・おすすめ・マイアルバムは保持されます。</string>
+ <string name="newpipe_add_count">登録を追加（%1$d件）</string>
+ <string name="newpipe_full">登録数が上限に達しました。先に登録を整理してください。</string>
+ <string name="newpipe_select">追加するチャンネルを選択してください。自動で省略しません。</string>
+ <string name="newpipe_limit">新しいチャンネルは最大 %1$d件選択できます。</string>
+ <string name="newpipe_added">%1$d件の登録を追加しました。</string>
+ <string name="newpipe_none">追加可能な新しいYouTubeチャンネルはありません。</string>
+ <string name="newpipe_failed">登録JSONを読み込めませんでした。データベース全体ではなくNewPipeの登録エクスポートを選択してください。</string>
 </resources>
