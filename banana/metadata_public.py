@@ -9,6 +9,38 @@ from session import ID, bounded_text
 RUNTIME = Path('/run/banana/tube-runtime/metadata')
 
 
+# Shared across listing and playback so a small board runs only one JVM.
+java_slot = threading.Lock()
+
+def game_lite(mode):
+    if mode != 'in-game':return False
+    try:return Path('/etc/banana/board').read_text().strip() == 'rgds-plus'
+    except OSError:return False
+
+def memory_sample(phase):
+    try:
+        values = {}
+        for name, keys in [('meminfo', ('MemAvailable:', 'SwapFree:')), ('vmstat', ('oom_kill',))]:
+            with open('/proc/'+name) as stream:
+                for line in stream:
+                    fields = line.split()
+                    if fields and fields[0] in keys:
+                        values[fields[0].rstrip(':')] = int(fields[1])
+        print('Tube game memory', phase, values, flush=True)
+    except (ValueError, OSError, IndexError):pass
+
+def java_run(args, lite, **kwargs):
+    if not lite:return subprocess.run(args, **kwargs)
+    args = ['-Xmx64m' if a.startswith('-Xmx') else '-XX:ActiveProcessorCount=1'
+            if a.startswith('-XX:ActiveProcessorCount=') else a for a in args]
+    args[1:1] = ['-XX:TieredStopAtLevel=1','-XX:ReservedCodeCacheSize=24m','-Dtube.lite=true']
+    with java_slot:
+        memory_sample('before-java')
+        try:return subprocess.run(args, **kwargs)
+        finally:memory_sample('after-java')
+
+class ListingUnavailable(ValueError):pass
+
 class PublicMetadata:
     def __init__(self, runner=None):
         self._runner = runner or self._run
@@ -27,7 +59,7 @@ class PublicMetadata:
                 '-Djava.io.tmpdir='+env['TMPDIR'], '-cp', str(RUNTIME/'jars/*'),
                 'PublicMetadata', tab, query]
         try:
-            result = subprocess.run(args, check=True, capture_output=True, timeout=25, env=env)
+            result = java_run(args, getattr(self,"lite",False), check=True, capture_output=True, timeout=25, env=env)
             if len(result.stdout)>256*1024:raise ValueError('public metadata response too large')
             data=json.loads(result.stdout)
             if isinstance(data,dict):
@@ -40,7 +72,7 @@ class PublicMetadata:
             return data
         except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
             print(f'Tube metadata: {tab} failure={type(exc).__name__}',flush=True)
-            raise ValueError('공개 영상 목록을 불러오지 못했습니다. 네트워크를 확인하세요.') from None
+            raise ListingUnavailable('공개 영상 목록을 불러오지 못했습니다. 네트워크를 확인하세요.') from None
 
     def search(self, query, tab):
         if tab not in ('home','music','shorts'):raise ValueError('invalid metadata tab')
@@ -55,7 +87,7 @@ class PublicMetadata:
             if not isinstance(data,dict):raise ValueError('invalid metadata result')
             if data.get('error'):
                 if data['error']=='metadata-refused':raise ValueError('서비스에서 검색 요청을 거부했습니다. 잠시 후 직접 다시 시도해 주세요.')
-                raise ValueError('현재 공개 영상 목록을 제공할 수 없습니다. 링크 재생은 별도로 사용할 수 있습니다.')
+                raise ListingUnavailable('현재 공개 영상 목록을 제공할 수 없습니다. 링크 재생은 별도로 사용할 수 있습니다.')
             rows={}
             for row in data.get('rows',[])[:20]:
                 if not isinstance(row,dict):continue

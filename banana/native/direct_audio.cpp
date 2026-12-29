@@ -95,6 +95,8 @@ struct Deadline{
 };
 }
 int main(){
+    // A disconnected TLS peer should surface as an I/O error.
+    signal(SIGPIPE,SIG_IGN);
     if(!getuid()||geteuid()==0)return 2;
     const char* run=getenv("XDG_RUNTIME_DIR"),*config=getenv("ALSA_CONFIG_PATH");
     if(!run||!config)return 7;
@@ -137,10 +139,14 @@ int main(){
     auto* st=f->streams[idx];
     const auto* codec=avcodec_find_decoder(st->codecpar->codec_id);
     auto* dc=avcodec_alloc_context3(codec);
+    if(dc)dc->thread_count=1;
     if(!codec||!dc||avcodec_parameters_to_context(dc,st->codecpar)<0||avcodec_open2(dc,codec,nullptr)<0)return 6;
     auto* pkt=av_packet_alloc();auto* frame=av_frame_alloc();
     if(!pkt||!frame)return 6;
     SwrContext* sw=nullptr;
+    AVChannelLayout input{};
+    int rate=0,format=-1;
+    std::vector<int16_t> samples;
     AVChannelLayout stereo=AV_CHANNEL_LAYOUT_STEREO;
     int fd=connectPrivate(*path);
     if(fd<0)return 7;
@@ -184,11 +190,22 @@ int main(){
         if(ret<0&&ret!=AVERROR_EOF)return 11;
         while((ret=avcodec_receive_frame(dc,frame))==0){
             if(frame->sample_rate<=0||frame->nb_samples<0||frame->ch_layout.nb_channels<=0)return 12;
+            if(!av_channel_layout_check(&frame->ch_layout)||!frame->extended_data||
+               av_get_bytes_per_sample((AVSampleFormat)frame->format)<=0)return 12;
+            int planes=av_sample_fmt_is_planar((AVSampleFormat)frame->format)?frame->ch_layout.nb_channels:1;
+            for(int i=0;i<planes;++i)if(!frame->extended_data[i])return 12;
+            if(sw&&(rate!=frame->sample_rate||format!=frame->format||
+                    av_channel_layout_compare(&input,&frame->ch_layout)))swr_free(&sw);
+            if(!sw){
+                av_channel_layout_uninit(&input);
+                if(av_channel_layout_copy(&input,&frame->ch_layout)<0)return 12;
+                rate=frame->sample_rate;format=frame->format;
+            }
             if(!sw&&(swr_alloc_set_opts2(&sw,&stereo,AV_SAMPLE_FMT_S16,48000,&frame->ch_layout,
                 (AVSampleFormat)frame->format,frame->sample_rate,0,nullptr)<0||swr_init(sw)<0))return 12;
             auto count=av_rescale_rnd(swr_get_delay(sw,frame->sample_rate)+frame->nb_samples,48000,frame->sample_rate,AV_ROUND_UP);
             if(count<=0||count>16384)return 12;
-            std::vector<int16_t> samples(static_cast<size_t>(count)*2);uint8_t* data=reinterpret_cast<uint8_t*>(samples.data());
+            samples.resize(static_cast<size_t>(count)*2);uint8_t* data=reinterpret_cast<uint8_t*>(samples.data());
             int n=swr_convert(sw,&data,static_cast<int>(count),(const uint8_t**)frame->extended_data,frame->nb_samples);
             if(n<0)return 12;
             if(frame->best_effort_timestamp!=AV_NOPTS_VALUE)cursor=(frame->best_effort_timestamp-origin)*timebase;

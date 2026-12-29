@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Tube-AIO Banana development host. No DRM or game PCM access."""
 from __future__ import annotations
-import argparse
+import argparse, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json, os, signal, stat
 from pathlib import Path
@@ -10,7 +10,7 @@ from urllib.parse import urlsplit, parse_qs
 from session import Session
 from library_store import LibraryStore, SdLibraryStore
 from metadata_api import MetadataAPI
-from metadata_public import PublicMetadata
+from metadata_public import PublicMetadata, game_lite, java_run, ListingUnavailable
 from host_control import HostControl
 
 WEB = Path(__file__).resolve().parent / 'web'
@@ -29,7 +29,7 @@ def resolve_playback(key, mode):
            '-Djava.io.tmpdir='+tmp, '-cp', str(RUNTIME/'jars/*'),
            'PlaybackSource', key, mode]
     try:
-        result = subprocess.run(cmd, env=env, timeout=32, check=True,
+        result = java_run(cmd, game_lite(mode), env=env, timeout=32, check=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         urls = result.stdout.decode('ascii').splitlines()
         if len(urls) not in (1, 2): return None
@@ -42,6 +42,20 @@ def resolve_playback(key, mode):
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
+
+def retry_delay(seconds):
+    # Only after a failed fetch. Link-up can precede the default route.
+    # Do not gate the first request or exclude IPv6-only networks.
+    time.sleep(seconds)
+    for _ in range(6):
+        try:
+            routes=Path('/proc/net/route').read_text().splitlines()[1:]
+            if any(len(row)>3 and row[1]=='00000000' and int(row[3],16)&1
+                   for row in map(str.split,routes)):return
+        except (ValueError,OSError):return
+        time.sleep(.5)
+
+RECOVERABLE = (-signal.SIGSEGV, -signal.SIGPIPE, 10)
 
 class DirectAudio:
     """One native decoder for the already selected authorized source.
@@ -112,7 +126,7 @@ class DirectAudio:
         self.close()
         with self.lock:
             if self.stopped:return False
-            self.sequence=seq;self.source=dict(source);epoch=self.epoch
+            self.sequence=seq;self.source=dict(source);epoch=self.epoch;self.launch_error=None
         success=self._launch(seq,source,epoch)
         if not success:
             with self.lock:
@@ -178,17 +192,18 @@ class DirectAudio:
         with self.lock:
             if self.epoch!=epoch or self.worker is not p:return
             self.worker=None
+            self.launch_error=p.poll()
         self._reap(p)
 
     def _recover(self,seq,source,epoch,old):
-        # Only one restart of the local crashed decoder, same selected source.
+        # One local restart per cooldown, same selected source.
         # No media resolution, alternate client, refusal retry or new URL.
         self._reap(old)
         success=self._launch(seq,source,epoch)
         with self.lock:
             if self.epoch!=epoch:return
             self.recovering=False
-            if not success:self.failure=-11
+            if not success:self.failure=old.returncode or 1
             print("Tube audio: crash recovery " + ("ready" if success else "failed"),flush=True)
 
     def _command(self, session, playing):
@@ -196,7 +211,7 @@ class DirectAudio:
         p=self.worker
         if p is None:return {}
         if p.poll() is not None:
-            if p.returncode==-signal.SIGSEGV and not self.retry_used and self.source is not None:return {}
+            if p.returncode in RECOVERABLE and not self.retry_used and self.source is not None:return {}
             return {'audio_error':p.returncode or 1}
         gain=100 if session.mode=='in-game' else session.gains['video']
         try:
@@ -214,7 +229,7 @@ class DirectAudio:
         except OSError:
             # The child can exit after poll() but before write(). Let the next
             # heartbeat classify SIGSEGV; never mask an actual access failure.
-            if p.poll()==-signal.SIGSEGV and not self.retry_used and self.source is not None:return {}
+            if p.poll() in RECOVERABLE and not self.retry_used and self.source is not None:return {}
             return {'audio_error':13}
         return {}
 
@@ -230,11 +245,13 @@ class DirectAudio:
             p=self.worker
             if p is None:return {}
             rc=p.poll()
-            if rc==-signal.SIGSEGV and not self.retry_used and self.source is not None:
+            if rc is None and self.retry_used and playing and time.monotonic()-self.restarted>=30:
+                self.retry_used=False
+            if rc in RECOVERABLE and not self.retry_used and self.source is not None:
                 if not playing:return {} # wait for a deliberate resume
                 from threading import Thread
-                self.retry_used=True;self.recovering=True;self.worker=None;self.playing=False
-                print(f"Tube audio: local decoder SIGSEGV; one scoped recovery mode={session.mode} position_ms={self.position}",flush=True)
+                self.restarted=time.monotonic();self.retry_used=True;self.recovering=True;self.worker=None;self.playing=False
+                print(f"Tube audio: decoder rc={rc} scoped recovery mode={session.mode} position_ms={self.position}",flush=True)
                 Thread(target=self._recover,args=(self.sequence,dict(self.source),self.epoch,p),daemon=True).start()
                 return {"audio_recovering":True}
             if rc is not None:
@@ -272,6 +289,8 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
         print("Tube local library unavailable; session-only", flush=True)
     key=os.environ.get('TUBE_YOUTUBE_DATA_API_KEY')
     metadata=MetadataAPI(key) if key and not preview else PublicMetadata() if not preview and PublicMetadata.available() else None
+    if isinstance(metadata,PublicMetadata):
+        metadata.lite=game_lite(session.mode)
     def public_fields():
         return {'preview':preview,'library_persistent':store is not None,'metadata_available':metadata is not None,
                 'comments_available':isinstance(metadata,MetadataAPI)}
@@ -306,19 +325,25 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                     with lock:
                         if not current(): self.reply(409, {}); return
                         key, mode = session.selected, session.mode
-                    source = resolve_playback(key, mode)
-                    with lock:
-                        if not current() or session.selected!=key: self.reply(409, {}); return
-                    # Decoder initialization may take time; never hold the
-                    # session lock while awaiting its actual broker receipt.
-                    native_ready=bool(source and audio.start(sequence,source))
+                    for attempt in range(3):
+                        if attempt:
+                            retry_delay(attempt)
+                            with lock:
+                                if not current():self.reply(409, {});return
+                        source = resolve_playback(key, mode)
+                        if not source:continue
+                        with lock:
+                            if not current() or session.selected!=key:self.reply(409, {});return
+                        # An expired media URL can also fail at avformat_open_input.
+                        if audio.start(sequence,source):break
+                        source=None
+                        if audio.launch_error!=4:break
                     with lock:
                         if not current() or session.selected!=key:
                             audio.close(wait=False,sequence=sequence);self.reply(409, {});return
-                        if native_ready:
+                        if source:
                             audio.sync_session(session)
                             source=dict(video=source['video'],audio=None,native=True)
-                        else:source=None # no alternate media resolution/retry
                     self.reply(200 if source else 503, source or {'audio_error':1})
                 return
 
@@ -351,9 +376,17 @@ def serve(port: int, preview: bool, mode: str, game_panels: str, control_socket:
                         with lock:
                             tab=session.tab;requests['search']+=1;ticket=requests['search']
                         query=value.get('query','') if name=='search' else ''
-                        if name=='home':
-                            rows=metadata.home(tab) if isinstance(metadata,PublicMetadata) else metadata.search('인기 동영상' if tab=='home' else '음악' if tab=='music' else '쇼츠',tab)
-                        else:rows=metadata.search(query,tab)
+                        def listing():
+                            if name!='home':return metadata.search(query,tab)
+                            return metadata.home(tab) if isinstance(metadata,PublicMetadata) else metadata.search('인기 동영상' if tab=='home' else '음악' if tab=='music' else '쇼츠',tab)
+                        try:rows=listing()
+                        except ListingUnavailable:
+                            # Association, DHCP and DNS can finish at different times.
+                            retry_delay(2)
+                            with lock:
+                                if requests['search']!=ticket or session.tab!=tab or not session.opened:
+                                    self.reply(409,{});return
+                            rows=listing()
                         with lock:
                             if requests['search']==ticket and session.tab==tab:
                                 session.search_rows=rows;session.search_query=query;session.search_tab=tab;session.revision+=1;session.library_revision+=1

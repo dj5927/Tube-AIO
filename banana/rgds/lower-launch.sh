@@ -13,4 +13,8 @@ test "${ALSA_CONFIG_PATH:-}" = "$XDG_RUNTIME_DIR/tube-video.conf"
 test -f "$ALSA_CONFIG_PATH" && test ! -L "$ALSA_CONFIG_PATH" && test -O "$ALSA_CONFIG_PATH"
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$D/runtime-env.sh"
+# Only the lower panel and its descendants, never the emulator.
+if [ "$(cat /etc/banana/board 2>/dev/null)" = rgds-plus ]; then
+    (echo 600 > /proc/$$/oom_score_adj) || :
+fi
 exec "$D/../bin/tube-rgds-wpe" "$@"

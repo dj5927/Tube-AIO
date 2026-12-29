@@ -16,7 +16,7 @@ class AudioCrashRecovery(unittest.TestCase):
         self.serial=0
         real=subprocess.Popen
         def spawn(_args,**kw):
-            code=("import ctypes,signal,sys; assert ctypes.CDLL(None).prctl(1,signal.SIGTERM,0,0,0)==0; "
+            code=("import ctypes,signal,sys; signal.signal(signal.SIGPIPE, signal.SIG_DFL); assert ctypes.CDLL(None).prctl(1,signal.SIGTERM,0,0,0)==0; "
                   "sys.stdin.readline(); print('ready',flush=True); "
                   "exec('for line in sys.stdin:\\n print(line.strip(),flush=True)')")
             p=real([sys.executable,'-u','-c',code],**kw)
@@ -49,6 +49,18 @@ class AudioCrashRecovery(unittest.TestCase):
         self.die()
         self.assertEqual(self.tick(),{'audio_error':-11})
         self.assertEqual(len(self.processes),2)
+
+    def test_broken_pipe_and_later_crash(self):
+        for sig in (signal.SIGPIPE,signal.SIGSEGV):
+            self.die(sig)
+            self.assertEqual(self.tick(),{'audio_recovering':True})
+            for _ in range(100):
+                if not self.audio.recovering:break
+                time.sleep(.025)
+            self.assertFalse(self.audio.recovering)
+            self.audio.restarted-=31
+            self.assertEqual(self.tick(ms=41000),{})
+        self.assertEqual(len(self.processes),3)
 
     def test_explicit_noncrash_failure_not_retried(self):
         self.die(signal.SIGTERM)

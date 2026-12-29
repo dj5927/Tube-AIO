@@ -56,8 +56,9 @@ public final class PlaybackSource extends Downloader {
         if(args.length!=2||!args[0].matches("[a-zA-Z0-9_-]{11}"))return;
         NewPipe.init(new PlaybackSource());
         var info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+args[0]);
-        var combined=pick(info.getVideoStreams(),PlaybackQuality.MAX_HEIGHT);
-        var video=pick(info.getVideoOnlyStreams(),PlaybackQuality.MAX_HEIGHT);
+        int cap=Boolean.getBoolean("tube.lite")?360:PlaybackQuality.MAX_HEIGHT;
+        var combined=pick(info.getVideoStreams(),cap);
+        var video=pick(info.getVideoOnlyStreams(),cap);
         var audio=info.getAudioStreams().stream().filter(a->direct(a)&&a.getFormat()==MediaFormat.M4A)
             .min(Comparator.comparingInt(a->Math.abs(a.getAverageBitrate()-96))).orElse(null);
         if(PlaybackQuality.separate(combined==null?0:height(combined),video==null?0:height(video),audio!=null)){

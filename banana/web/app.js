@@ -26,7 +26,7 @@ function reportPlayer(generation,kind,data=null){
 function disposePlayer(){frameGeneration++;officialSequence=-1;lastPosition=-1;clearPlayerTimer();playerStatus='';apiReady=false;lastVideoGain=-1;if(apiPlayer){try{apiPlayer.destroy();}catch{}apiPlayer=null;}}
 function volumeSync(){const gain=state?.mode==='in-game'?100:state?.gains.video;if(apiReady&&apiPlayer&&state&&lastVideoGain!==gain){try{apiPlayer.setVolume(gain);lastVideoGain=gain}catch{}}}
 // The local UI stays mounted. WPE hands MP4/M4A directly to GStreamer.
-function attachDirectPlayer(vp){
+function attachDirectPlayer(vp,resume=0,refreshedAt=null){
     const generation=frameGeneration;
     officialSequence=state.sequence;
     lastTransport=state.transport?.serial??-1;
@@ -38,6 +38,22 @@ function attachDirectPlayer(vp){
     const live=()=>generation===frameGeneration&&state.sequence===officialSequence;
     let audio=null,wanted=!!state.resume_intent,failed=false,last=-1,started=false;
     let native=false, audioTimer=null, serial=0, audible=false, audioError=false;
+    let refreshing=false,refreshTimer;
+    function refresh(){
+        if(!live()||failed)return false;
+        if(refreshing)return true;
+        if(refreshedAt!==null&&performance.now()-refreshedAt<60000)return false;
+        refreshing=true;
+        const position=video.currentTime||resume;
+        pause();
+        status.hidden=false;status.textContent='영상 주소 갱신 중…';
+        refreshTimer=setTimeout(()=>{
+            if(!live())return;
+            disposePlayer();vp.replaceChildren();
+            attachDirectPlayer(vp,position,performance.now());
+        },900);
+        return true;
+    }
     function heartbeat(playing=audible){
         if(!native||!live()||audioError)return;
         audible=playing;
@@ -47,12 +63,13 @@ function attachDirectPlayer(vp){
             body:JSON.stringify({action:'sound',value}),signal:controller.signal})
             .then(r=>r.json()).then(r=>{
                 if(!live()||!r.audio_error)return;
+                if([-11,-13,10].includes(r.audio_error)&&refresh())return;
                 audioError=true;status.hidden=false;status.textContent='오디오 연결 실패 ('+r.audio_error+')';
             }).catch(()=>{});
     }
     const tracks=()=>audio?[video,audio]:[video];
     function event(code){
-        if(!live()||failed||last===code)return;
+        if(!live()||failed||refreshing||last===code)return;
         last=code;status.hidden=code===1;
         reportPlayer(generation,'state',code);
         notifyOfficial(generation,'state',code);
@@ -64,7 +81,7 @@ function attachDirectPlayer(vp){
         reportPlayer(generation,'error',5);notifyOfficial(generation,'error',5);
     }
     function play(){
-        if(!live()||failed||state.menu_suspended||!wanted||!started)return;
+        if(!live()||failed||refreshing||state.menu_suspended||!wanted||!started)return;
         Promise.all(tracks().map(m=>m.play())).catch(e=>{
             if(!live()||!wanted||e.name==='AbortError')return;
             if(e.name==='NotAllowedError'){
@@ -90,7 +107,7 @@ function attachDirectPlayer(vp){
         seekTo(t){for(const m of tracks())m.currentTime=t;},
         getCurrentTime:()=>video.currentTime,getDuration:()=>video.duration,
         setVolume(g){if(native)return;const out=audio||video;out.muted=false;out.volume=Math.max(0,Math.min(1,g/100));},
-        destroy(){clearInterval(audioTimer);controller.abort();pause();for(const m of tracks()){m.removeAttribute('src');m.load();}}
+        destroy(){clearTimeout(refreshTimer);clearInterval(audioTimer);controller.abort();pause();for(const m of tracks()){m.removeAttribute('src');m.load();}}
     };
     if(state.mode==='in-game'){
         const toggle=()=>send('focus',!state.focus);
@@ -111,13 +128,20 @@ function attachDirectPlayer(vp){
         }
         if(source.audio){audio=el('audio',{preload:'metadata'});video.muted=true;}
         for(const m of tracks()){
-            m.addEventListener('error',fail);
+            m.addEventListener('error',()=>{
+                if([2,4].includes(m.error?.code)&&refresh())return;
+                fail();
+            });
             m.addEventListener('playing',sync);
             m.addEventListener('waiting',()=>{if(wanted)event(3);});
         }
         video.addEventListener('timeupdate',sync);
         video.addEventListener('ended',()=>{if(live()){wanted=false;pause();event(0);}});
         video.src=source.video;
+        if(resume>0)video.addEventListener('loadedmetadata',()=>{
+            if(live()&&Number.isFinite(video.duration)&&resume<video.duration)
+                for(const m of tracks())m.currentTime=resume;
+        },{once:true});
         if(audio)audio.src=source.audio;
         started=true;apiReady=true;volumeSync();
         wanted=!!state.resume_intent&&!state.menu_suspended;

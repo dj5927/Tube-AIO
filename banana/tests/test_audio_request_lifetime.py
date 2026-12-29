@@ -68,7 +68,7 @@ class AudioRequestLifetime(unittest.TestCase):
             p=real_popen([sys.executable,'-u','-c',code],**kw)
             children.append(p)
             return p
-        with patch('preview.ThreadingHTTPServer',TestServer),patch('preview.resolve_playback',return_value={'video':'https://fixture.googlevideo.com/local-only','audio':None}),patch('preview.PublicMetadata.available',return_value=False),patch.dict(os.environ,{'HOME':'/tmp','XDG_RUNTIME_DIR':'/tmp'}):
+        with patch('preview.ThreadingHTTPServer',TestServer),patch('preview.resolve_playback',side_effect=[None,{'video':'https://fixture.googlevideo.com/local-only','audio':None}]) as resolver,patch('preview.PublicMetadata.available',return_value=False),patch.dict(os.environ,{'HOME':'/tmp','XDG_RUNTIME_DIR':'/tmp'}):
             t=threading.Thread(target=serve,args=(0,False,'standalone','none'))
             t.start()
             srv=servers.get(timeout=3)
@@ -82,6 +82,7 @@ class AudioRequestLifetime(unittest.TestCase):
                 with patch('subprocess.Popen',side_effect=spawn),patch('pathlib.Path.is_file',return_value=True):
                     req=Request(base+'/api/playback?sequence='+str(seq),headers={'X-Tube-Playback':'1','Origin':base})
                     with urlopen(req,timeout=4) as response:self.assertTrue(json.load(response)['native'])
+                self.assertEqual(resolver.call_count,2)
                 time.sleep(.25)
                 self.assertIsNone(children[0].poll())
                 self.assertEqual(post('sound',{'sequence':seq,'serial':1,'ms':100,'playing':True}),{})
