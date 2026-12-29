@@ -11,4 +11,7 @@
  <string name="manage_no_results">表示する項目がありません</string>
  <string name="manage_checked">選択済み</string>
  <string name="manage_unchecked">未選択</string>
+ <string name="manage_move">移動</string>
+ <string name="manage_choose_destination">移動先のアルバム</string>
+ <string name="manage_moved">アルバムに移動しました</string>
 </resources>

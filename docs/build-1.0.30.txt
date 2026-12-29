@@ -1,0 +1,7 @@
+Tube AIO 1.0.30 (versionCode 86)
+- My Albums and track lists: removed separate management dialog and replaced row overflow with a dedicated three-line drag handle. Long-press a row to enter inline multiselect; all visible row handles turn into checkboxes, and an animated bottom action bar offers delete, album rename, and track move.
+- Move selected tracks to another album from an inline destination list; one data-store transaction preserves source order, avoids duplicates, and does not change unrelated albums or playback state. Deletion confirmation and rename are inline. Existing subscription manager and PIN transfer remain unchanged.
+- Drag uses an elevated row following the finger, animated neighboring row displacement, edge autoscroll, animated drop, and stable-ID persistence. The Play All/Shuffle actions load the latest saved order.
+- Android16 QA: real pointer drag from first to last and last to first for albums and tracks, long press, multi-select, move, delete, duplicate destination and invalid destination safeguards; existing 5,000-channel subscription management regression PASS. Existing album playback/rotation/lyrics/gestures, backup/QR and PIN fixtures PASS. Physical phone UI smoothness not yet confirmed.
+- assembleDebug, assembleDebugAndroidTest, lintDebug successful. APK v2/v3 valid, same signer SHA256 7f871ac82963040e419be4c71b5d8815fc5bdd3ae5bf89acf1e22d24b30e9823.
+- APK 78847727 bytes SHA256 a28c71d77a73d6ce418aa80d29add1786f2d6cfdcf3be4fe9666d79b8622f897. Public OTA approval pending.

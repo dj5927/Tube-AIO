@@ -11,4 +11,7 @@
  <string name="manage_no_results">No items to show</string>
  <string name="manage_checked">Selected</string>
  <string name="manage_unchecked">Not selected</string>
+ <string name="manage_move">Move</string>
+ <string name="manage_choose_destination">Move to album</string>
+ <string name="manage_moved">Moved to album</string>
 </resources>

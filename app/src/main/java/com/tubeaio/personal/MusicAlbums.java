@@ -84,6 +84,19 @@ final class MusicAlbums {
   List<Album> list=all(c),ordered=LibraryOrder.reorder(list,ids,Album::id);
   if(!list.equals(ordered))save(c,ordered);
  }
+ /** Move atomically, retaining source order and not duplicating existing tracks. */
+ static synchronized boolean moveTracks(Context c,String source,String destination,Set<String> ids){
+  if(source==null||destination==null||source.equals(destination)||ids.isEmpty())return false;
+  List<Album> list=all(c);int src=-1,dst=-1;
+  for(int i=0;i<list.size();i++){if(list.get(i).id().equals(source))src=i;if(list.get(i).id().equals(destination))dst=i;}
+  if(src<0||dst<0)return false;
+  Album s=list.get(src),d=list.get(dst);List<Track> keep=new ArrayList<>(),next=new ArrayList<>(d.tracks());
+  Set<String> existing=new HashSet<>();for(Track t:next)existing.add(t.id());
+  boolean moved=false;
+  for(Track t:s.tracks()){if(ids.contains(t.id())){if(existing.add(t.id()))next.add(t);moved=true;}else keep.add(t);}
+  if(!moved)return false;
+  list.set(src,new Album(s.id(),s.name(),keep));list.set(dst,new Album(d.id(),d.name(),next));save(c,list);return true;
+ }
  static synchronized void reorderTracks(Context c,String album,List<String> ids){
   List<Album> list=all(c);
   for(int i=0;i<list.size();i++){

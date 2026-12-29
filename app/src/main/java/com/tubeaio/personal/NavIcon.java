@@ -6,6 +6,7 @@ import android.graphics.drawable.Drawable;
 final class NavIcon extends Drawable {
  static final int BACK=4, SEARCH=5, MORE=6, PLAY=7, PAUSE=8, CLOSE=9, SETTINGS=10, EXPAND=11, SHRINK=12, MENU=13, GAME=14, FILM=15, PODCAST=16, LIVE=17, HISTORY=18, DOWNLOAD=19, AUDIO=20, QUEUE=21, SHARE=22, LIKE=23, COPY=24, PICTURE_IN_PICTURE=25, HYPE=26, FOLLOWS=27, TRASH=28, PREVIOUS=29, NEXT=30,GLOBE=31,CAPTIONS=32;
  static final int BELL=33,BELL_OFF=34,SPEED=35,ALBUM=36,ADD_ALBUM=37,SHUFFLE=38,COMMENTS=39,FOLLOW=40,FOLLOWED=41,REPEAT=42,REPEAT_ONE=43;
+ static final int GRIP=44;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final int kind, offsetY;
  NavIcon(int kind,int color){this(kind,color,0);}
@@ -15,6 +16,8 @@ final class NavIcon extends Drawable {
   float side=Math.min(b.width(),b.height());c.translate(b.left+(b.width()-side)/2f,b.top+(b.height()-side)/2f+offsetY);c.scale(side/24f,side/24f);
   p.setStyle(Paint.Style.STROKE);Path path=new Path();
   switch(kind){
+   case GRIP:
+    for(int y=6;y<=18;y+=6)c.drawLine(5,y,19,y,p);break;
    case ALBUM:
    case ADD_ALBUM:
     c.drawRoundRect(3,4,20,20,3,3,p);c.drawCircle(11,12,4,p);

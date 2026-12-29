@@ -92,6 +92,24 @@ final class LibraryManagerProbe {
   check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK),"close manager");
   test.waitForIdleSync();SystemClock.sleep(150);
  }
+ private void hold(String title,int expected,int total){
+  Rect r=bounds(exact(title));long now=SystemClock.uptimeMillis();
+  test.sendPointerSync(MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,r.centerX(),r.centerY(),0));
+  SystemClock.sleep(650);test.sendPointerSync(MotionEvent.obtain(now,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,r.centerX(),r.centerY(),0));
+  test.waitForIdleSync();SystemClock.sleep(300);exact(string(R.string.manage_selected_count,expected,total));
+ }
+ private void dragInline(String from,String to){
+  Rect a=bounds(exact(from)),b=bounds(exact(to));
+  var grip=node(n->string(R.string.manage_drag_hint).equals(Objects.toString(n.getContentDescription(),""))&&Math.abs(bounds(n).centerY()-a.centerY())<80);
+  Rect g=bounds(grip);int x=g.centerX(),start=g.centerY(),end=b.centerY()+Integer.signum(b.centerY()-a.centerY())*24;
+  long down=SystemClock.uptimeMillis();test.sendPointerSync(MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,x,start,0));
+  android.util.Log.i("TubeInlineQA","drag "+from+" "+a+" grip="+g+" target="+b+" state="+editState());
+  for(int i=1;i<=15;i++){SystemClock.sleep(25);test.sendPointerSync(MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,x,start+(end-start)*i/15,0));}
+  android.util.Log.i("TubeInlineQA","before release "+editState());
+  test.sendPointerSync(MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,end,0));test.waitForIdleSync();SystemClock.sleep(350);
+  android.util.Log.i("TubeInlineQA","after release "+editState()+" albums="+MusicAlbums.all(context));
+ }
+ private String editState(){try{var f=MainActivity.class.getDeclaredField("inlineLibrary");f.setAccessible(true);Object edit=f.get(activity);StringBuilder b=new StringBuilder();for(String key:List.of("dragging","from","target","settling")){var row=edit.getClass().getDeclaredField(key);row.setAccessible(true);b.append(key).append("=").append(row.get(edit)).append(" ");}return b.toString();}catch(Exception e){return e.toString();}}
  private static String channel(int n){return String.format(Locale.ROOT,"UC%022d",n);}
  private void verify(Bundle result)throws Exception{
   SharedPreferences follows=context.getSharedPreferences("local_follows",0),albums=context.getSharedPreferences(MusicAlbums.PREF,0);
@@ -125,17 +143,30 @@ final class LibraryManagerProbe {
    check(FollowStore.selectedIds(context).equals(Set.of(channel(0))),"alert selection removed atomically");
    check(FollowStore.all(context).get(0).seen==8,"unselected metadata preserved");
    close();main(()->{invoke(activity,"selectTab",new Class<?>[]{int.class},2);invoke(activity,"showAlbums",new Class<?>[]{String.class},(String)null);});
-   showManager(R.string.manage_albums);drag("QA Album A","QA Album C");
+   dragInline("QA Album A","QA Album C");
    check(MusicAlbums.all(context).stream().map(MusicAlbums.Album::id).collect(java.util.stream.Collectors.toList()).equals(List.of(b.id(),c.id(),a.id())),"album drag order persisted");
-   selectRow("QA Album B",1);selectRow("QA Album C",2);tapButton(string(R.string.manage_delete_count,2));tapButton(string(R.string.ui_delete));
-   check(MusicAlbums.all(context).equals(List.of(a)),"selected albums deleted without changing tracks");
-   close();main(()->invoke(activity,"showAlbums",new Class<?>[]{String.class},a.id()));
-   showManager(R.string.manage_tracks);drag("QA Track One","QA Track Three");
+   dragInline("QA Album A","QA Album B");
+   check(MusicAlbums.all(context).equals(List.of(a,b,c)),"upward album drag persisted");
+   dragInline("QA Album A","QA Album C");
+   hold("QA Album C",1,3);tapButton(string(R.string.ui_delete));tapButton(string(R.string.ui_delete));
+   check(MusicAlbums.all(context).equals(List.of(b,a)),"selected album deleted without changing tracks");
+   main(()->invoke(activity,"showAlbums",new Class<?>[]{String.class},a.id()));
+   dragInline("QA Track One","QA Track Three");
    check(MusicAlbums.find(context,a.id()).tracks().stream().map(MusicAlbums.Track::id).collect(java.util.stream.Collectors.toList()).equals(List.of("qaManager02","qaManager03","qaManager01")),"track drag persisted");
-   selectRow("QA Track Two",1);selectRow("QA Track Three",2);tapButton(string(R.string.manage_delete_count,2));tapButton(string(R.string.ui_delete));
+   dragInline("QA Track One","QA Track Two");
+   check(MusicAlbums.find(context,a.id()).tracks().equals(a.tracks()),"upward track drag persisted");
+   dragInline("QA Track One","QA Track Three");
+   hold("QA Track Two",1,3);tap("QA Track Three");exact(string(R.string.manage_selected_count,2,3));
+   tapButton(string(R.string.manage_move));tapButton("QA Album B");
+   check(MusicAlbums.find(context,b.id()).tracks().equals(List.of(a.tracks().get(1),a.tracks().get(2))),"selected track move retains ordering");
    check(MusicAlbums.find(context,a.id()).tracks().equals(List.of(a.tracks().get(0))),"bulk track deletion local to album");
-   close();
-   result.putString("stream","PASS: actual subscription manager across 5000 items and two searches, selected bulk delete and alerts update, actual album and track drag reorder, selected bulk removal, preserved unrelated state");
+   hold("QA Track One",1,1);tapButton(string(R.string.ui_delete));tapButton(string(R.string.ui_delete));
+   check(MusicAlbums.find(context,a.id()).tracks().isEmpty(),"inline track delete");
+   MusicAlbums.add(context,a.id(),a.tracks().get(1));
+   check(MusicAlbums.moveTracks(context,a.id(),b.id(),Set.of(a.tracks().get(1).id())),"move existing destination track");
+   check(MusicAlbums.find(context,a.id()).tracks().isEmpty()&&MusicAlbums.find(context,b.id()).tracks().size()==2,"duplicate destination preserved once");
+   check(!MusicAlbums.moveTracks(context,b.id(),"missing",Set.of(a.tracks().get(1).id()))&&MusicAlbums.find(context,b.id()).tracks().size()==2,"invalid move leaves data intact");
+   result.putString("stream","PASS: subscription manager, inline album/track drag, long-press selection, inline move and delete");
   }finally{
    if(activity!=null)test.runOnMainSync(activity::finish);
    var editor=follows.edit();

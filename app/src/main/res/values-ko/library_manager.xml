@@ -11,4 +11,7 @@
  <string name="manage_no_results">표시할 항목이 없어요</string>
  <string name="manage_checked">선택됨</string>
  <string name="manage_unchecked">선택 안 됨</string>
+ <string name="manage_move">이동하기</string>
+ <string name="manage_choose_destination">이동할 앨범 선택</string>
+ <string name="manage_moved">앨범으로 이동했어요</string>
 </resources>
