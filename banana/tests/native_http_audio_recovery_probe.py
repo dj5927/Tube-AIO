@@ -3,7 +3,7 @@ The fixture variant differs from production only in source acceptance (an owned
 local MP4 rather than HTTPS). This probe injects SIGSEGV into its own process.
 It does not make network requests, play copyrighted media or test the speaker.
 """
-import argparse, ctypes, json, os, queue, resource, select, shutil, signal, socket, struct, subprocess, threading, time
+import argparse, json, os, queue, resource, select, shutil, signal, socket, struct, subprocess, threading, time
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from urllib.request import Request,urlopen
@@ -16,6 +16,8 @@ def main():
     p.add_argument('--base',required=True,type=Path)
     p.add_argument('--worker',required=True,type=Path)
     p.add_argument('--fixture',required=True,type=Path)
+    p.add_argument('--before-frames',type=int,default=240000)
+    p.add_argument('--after-frames',type=int,default=48000)
     o=p.parse_args()
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))
     assert os.geteuid()==0
@@ -104,10 +106,10 @@ def main():
                     assert time.monotonic()<end,(counts,[c.poll() for c in children])
                     tick();time.sleep(.20)
             try:
-                until(lambda:len(counts)==1 and counts[0][0]>=12000 and counts[0][2]>0,10)
+                until(lambda:len(counts)==1 and counts[0][0]>=o.before_frames and counts[0][2]>0,30)
                 old=children[0];assert old.poll() is None
                 old.send_signal(signal.SIGSEGV);assert old.wait(timeout=3)==-11
-                until(lambda:len(counts)==2 and counts[1][0]>=12000 and counts[1][2]>0,15)
+                until(lambda:len(counts)==2 and counts[1][0]>=o.after_frames and counts[1][2]>0,25)
                 assert len(children)==2 and resolve.call_count==1
                 assert children[1].poll() is None
                 print('HTTP_ARM64_PCM_CRASH_RESUME_PASS',counts,'resolve_count',resolve.call_count,flush=True)
