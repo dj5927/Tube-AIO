@@ -62,6 +62,12 @@ class DirectAudio:
         self.sequence = self.serial = -1
         self.position = 0
         self.playing = False
+        self.epoch = 0
+        self.source = None
+        self.retry_used = False
+        self.recovering = False
+        self.failure = 0
+        self.pipe_errors = 0
 
     @staticmethod
     def _reap(p):
@@ -84,8 +90,10 @@ class DirectAudio:
         with self.lock:
             if sequence is not None and self.sequence!=sequence:return
             p,self.worker=self.worker,None
+            self.epoch+=1
             self.sequence=self.serial=-1
-            self.playing=False
+            self.source=None;self.retry_used=False;self.recovering=False;self.failure=0
+            self.playing=False;self.position=0;self.pipe_errors=0
         if p is None:return
         try:p.stdin.close()
         except OSError:pass
@@ -101,8 +109,18 @@ class DirectAudio:
         self.spawner.shutdown(wait=True)
 
     def start(self, seq, source):
-        import subprocess, select, time
         self.close()
+        with self.lock:
+            if self.stopped:return False
+            self.sequence=seq;self.source=dict(source);epoch=self.epoch
+        success=self._launch(seq,source,epoch)
+        if not success:
+            with self.lock:
+                if self.epoch==epoch:self.failure=1
+        return success
+
+    def _launch(self, seq, source, epoch):
+        import subprocess, select, time
         root=Path('/run/banana/tube-runtime')
         binary=root/'app/bin/tube-direct-audio'
         run=os.environ.get('XDG_RUNTIME_DIR')
@@ -118,13 +136,13 @@ class DirectAudio:
         except ValueError:return False
         env=dict(PATH='/usr/bin:/bin', HOME=home, LANG='C.UTF-8', XDG_RUNTIME_DIR=run,
                  LD_LIBRARY_PATH=str(root/'lib'), ALSA_CONFIG_PATH=run+'/tube-video.conf')
+        p=None
         try:
             with self.lock:
-                if self.stopped:return False
+                if self.stopped or self.epoch!=epoch or self.sequence!=seq:return False
                 p=self.spawner.submit(subprocess.Popen,[str(binary)],stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,bufsize=0).result()
-                self.worker=p;self.sequence=seq;self.serial=-1
-                self.position=0;self.playing=False
+                    stdout=subprocess.PIPE,stderr=None,env=env,bufsize=0).result()
+                self.worker=p;self.playing=False;self.pipe_errors=0
             encoded=(url+'\n').encode('ascii')
             with self.lock:
                 if self.worker is not p:return False
@@ -150,43 +168,85 @@ class DirectAudio:
                 answer+=part
             with self.lock:
                 success=self.worker is p and p.poll() is None and answer==b'ready\n'
-            if not success:self.close(sequence=seq)
+            if not success:self._discard_launch(p,epoch)
             return success
         except (OSError,ValueError,subprocess.SubprocessError):
-            self.close(sequence=seq)
+            if p is not None:self._discard_launch(p,epoch)
             return False
+
+    def _discard_launch(self,p,epoch):
+        with self.lock:
+            if self.epoch!=epoch or self.worker is not p:return
+            self.worker=None
+        self._reap(p)
+
+    def _recover(self,seq,source,epoch,old):
+        # Only one restart of the local crashed decoder, same selected source.
+        # No media resolution, alternate client, refusal retry or new URL.
+        self._reap(old)
+        success=self._launch(seq,source,epoch)
+        with self.lock:
+            if self.epoch!=epoch:return
+            self.recovering=False
+            if not success:self.failure=-11
+            print("Tube audio: crash recovery " + ("ready" if success else "failed"),flush=True)
 
     def _command(self, session, playing):
         import time
         p=self.worker
         if p is None:return {}
-        if p.poll() is not None:return {'audio_error':p.returncode or 1}
+        if p.poll() is not None:
+            if p.returncode==-signal.SIGSEGV and not self.retry_used and self.source is not None:return {}
+            return {'audio_error':p.returncode or 1}
         gain=100 if session.mode=='in-game' else session.gains['video']
         try:
             # This short pipe record fits PIPE_BUF, so it is atomic.
             os.write(p.stdin.fileno(),
                 f'{self.position/1000:.3f} {int(playing)} {gain} {time.monotonic():.6f}\n'.encode('ascii'))
-            self.playing=playing
+            self.playing=playing;self.pipe_errors=0
         except BlockingIOError:
             pass # transient backpressure; next heartbeat carries fresh state
+        except BrokenPipeError:
+            # Exit status may not yet be observable at the pipe-close boundary.
+            self.pipe_errors+=1
+            if self.pipe_errors<=2:return {}
+            return {'audio_error':13}
         except OSError:
+            # The child can exit after poll() but before write(). Let the next
+            # heartbeat classify SIGSEGV; never mask an actual access failure.
+            if p.poll()==-signal.SIGSEGV and not self.retry_used and self.source is not None:return {}
             return {'audio_error':13}
         return {}
 
     def tick(self, session, value):
         with self.lock:
             if value.get('sequence')!=self.sequence or session.sequence!=self.sequence:return {}
-            if self.worker is None:return {}
             pos,serial=value.get('ms'),value.get('serial')
             if type(pos)!=int or not 0<=pos<=86400000 or type(serial)!=int or not self.serial<serial<=2**53-1:return {}
             self.serial=serial;self.position=pos
             playing=bool(value.get('playing') is True and session.opened and not session.menu_suspended and session.resume_intent)
+            if self.recovering:return {"audio_recovering":True}
+            if self.failure:return {"audio_error":self.failure}
+            p=self.worker
+            if p is None:return {}
+            rc=p.poll()
+            if rc==-signal.SIGSEGV and not self.retry_used and self.source is not None:
+                if not playing:return {} # wait for a deliberate resume
+                from threading import Thread
+                self.retry_used=True;self.recovering=True;self.worker=None;self.playing=False
+                print(f"Tube audio: local decoder SIGSEGV; one scoped recovery mode={session.mode} position_ms={self.position}",flush=True)
+                Thread(target=self._recover,args=(self.sequence,dict(self.source),self.epoch,p),daemon=True).start()
+                return {"audio_recovering":True}
+            if rc is not None:
+                self.failure=rc or 1
+                print(f"Tube audio: decoder stopped rc={self.failure} position_ms={self.position} recovered_before={self.retry_used}",flush=True)
+                return {"audio_error":self.failure}
             return self._command(session,playing)
 
     def sync_session(self, session):
         cancel=None
         with self.lock:
-            if self.worker is None:return
+            if self.worker is None and not self.recovering and self.sequence<0:return
             if self.sequence!=session.sequence or not session.opened or not session.selected:
                 cancel=self.sequence
             elif self.playing and (session.menu_suspended or not session.resume_intent):
