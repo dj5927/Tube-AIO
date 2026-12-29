@@ -1946,6 +1946,7 @@ public class MainActivity extends Activity {
   if(chosen==null){
    top.addView(topIcon(NavIcon.ADD_ALBUM,UiText.t(R.string.album_new),()->albumNameDialog(null,null)),new LinearLayout.LayoutParams(dp(48),dp(48)));
    List<MusicAlbums.Album> albums=MusicAlbums.all(this);
+   if(!albums.isEmpty())button(body,UiText.t(R.string.manage_albums),()->openAlbumManager(null),false);
    if(albums.isEmpty()){TextView empty=label(UiText.t(R.string.album_empty),15,muted);empty.setGravity(Gravity.CENTER);empty.setPadding(0,dp(46),0,dp(15));body.addView(empty);button(body,"+ "+UiText.t(R.string.album_new),()->albumNameDialog(null,null),false);}
    for(var a:albums){
     LinearLayout line=row();line.setPadding(dp(5),dp(10),dp(5),dp(10));setIconRipple(line,0xff252329,13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);body.addView(line,lp);
@@ -1967,6 +1968,7 @@ public class MainActivity extends Activity {
   Button shuffle=albumPlayButton(controls,NavIcon.SHUFFLE,R.string.album_shuffle,()->startAlbum(chosen,true,0),false);
   all.setEnabled(!chosen.tracks().isEmpty());shuffle.setEnabled(!chosen.tracks().isEmpty());
   if(chosen.tracks().isEmpty())body.addView(label(UiText.t(R.string.album_tracks_empty),14,muted));
+  else button(body,UiText.t(R.string.manage_tracks),()->openAlbumManager(chosen.id()),false);
   for(int i=0;i<chosen.tracks().size();i++){
    int index=i;MusicAlbums.Track track=chosen.tracks().get(i);
    LinearLayout line=albumTrackRow(body,track,i+1,()->startAlbum(chosen,false,index));
@@ -1975,6 +1977,20 @@ public class MainActivity extends Activity {
    },this::restorePlaybackBars)),new LinearLayout.LayoutParams(dp(44),dp(44)));
   }
  }
+ private void openAlbumManager(String id){
+  List<LibraryManager.Entry> rows=new ArrayList<>();
+  if(id==null){
+   for(var a:MusicAlbums.all(this))rows.add(new LibraryManager.Entry(a.id(),a.name(),getString(R.string.album_count,a.tracks().size())));
+   LibraryManager.show(this,UiText.t(R.string.manage_albums),rows,false,ids->MusicAlbums.deleteAll(this,ids),
+     ids->MusicAlbums.reorder(this,ids),this::refreshAlbumManager);
+  }else{
+   MusicAlbums.Album album=MusicAlbums.find(this,id);if(album==null)return;
+   for(var t:album.tracks())rows.add(new LibraryManager.Entry(t.id(),t.title(),t.artist()));
+   LibraryManager.show(this,UiText.t(R.string.manage_tracks),rows,false,ids->MusicAlbums.removeAll(this,id,ids),
+     ids->MusicAlbums.reorderTracks(this,id,ids),this::refreshAlbumManager);
+  }
+ }
+ private void refreshAlbumManager(){albumCached=null;albumArtworkKey=null;refreshAlbumBrowser();restorePlaybackBars();}
  private ImageView albumThumb(String art){
   ImageView image=new ImageView(this);image.setBackground(shape(0xff39313e,10));image.setClipToOutline(true);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
   if(art==null||art.isBlank()){image.setImageDrawable(new NavIcon(NavIcon.ALBUM,0xffbda9c2));image.setPadding(dp(10),dp(10),dp(10),dp(10));image.setScaleType(ImageView.ScaleType.FIT_CENTER);}
@@ -2403,6 +2419,7 @@ public class MainActivity extends Activity {
   }
   HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
   LinearLayout bar=row();strip.addView(bar);results.addView(strip);
+  button(bar,UiText.t(R.string.manage_subscriptions),this::openSubscriptionManager,false);
   if(channels.size()>FollowBatch.SIZE)button(bar,getString(R.string.follow_all_channels,channels.size()),()->showAllFollowChannels(channels),false);
   for(var ch:channels.subList(0,Math.min(channels.size(),channels.size()>FollowBatch.SIZE?12:channels.size())))button(bar,ch.name,()->openChannel(ch.url(),ch.name),false);
   var future=exploreCache().follows(channels,refresh);
@@ -2423,6 +2440,12 @@ public class MainActivity extends Activity {
    if(next!=null)next.setEnabled(true);
    renderFollowMenu(listing,error==null?posts:null,saved);
   }));
+ }
+ private void openSubscriptionManager(){
+  List<LibraryManager.Entry> rows=new ArrayList<>();
+  for(var ch:FollowStore.all(this))rows.add(new LibraryManager.Entry(ch.id,ch.name,""));
+  LibraryManager.show(this,UiText.t(R.string.manage_subscriptions),rows,true,
+    ids->FollowStore.removeAll(this,ids),null,()->{onSubscriptionsImported();restorePlaybackBars();});
  }
  private void showAllFollowChannels(List<FollowStore.Channel> channels){
   final AlertDialog[] holder={null};

@@ -1,0 +1,14 @@
+<resources>
+ <string name="manage_subscriptions">管理订阅</string>
+ <string name="manage_albums">整理专辑</string>
+ <string name="manage_tracks">整理歌曲</string>
+ <string name="manage_drag_hint">按住 ≡ 上下拖动以调整顺序</string>
+ <string name="manage_selected_count">已选 %1$d 项 / 共 %2$d 项</string>
+ <string name="manage_select_all">全选当前显示</string>
+ <string name="manage_unselect_all">取消当前显示的选择</string>
+ <string name="manage_delete_count">删除所选 (%1$d)</string>
+ <string name="manage_delete_confirm">从应用中删除所选的 %1$d 项吗？</string>
+ <string name="manage_no_results">没有可显示的项目</string>
+ <string name="manage_checked">已选择</string>
+ <string name="manage_unchecked">未选择</string>
+</resources>

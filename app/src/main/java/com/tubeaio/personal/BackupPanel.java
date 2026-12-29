@@ -15,6 +15,10 @@ final class BackupPanel {
  private final MainActivity a;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private volatile BackupLan sender;
+ private volatile BackupPinLan pinSender;
+ private final java.util.ArrayList<BackupDiscovery> discoveries=new java.util.ArrayList<>();
+ private volatile CompletableFuture<String> pinInput;
+ private volatile CompletableFuture<Boolean> approval;
  private volatile Socket receiver;
  private AlertDialog active,applying;
  private int generation;
@@ -137,47 +141,146 @@ final class BackupPanel {
     }).setNegativeButton(android.R.string.cancel,null).show();
   }catch(Exception e){toast(R.string.backup_failed);}
  }
- private record Wifi(Network network,Inet4Address address,int prefix){}
- private Wifi wifi()throws IOException{
-  ConnectivityManager cm=a.getSystemService(ConnectivityManager.class);
-  for(Network n:cm.getAllNetworks()){
-   NetworkCapabilities cap=cm.getNetworkCapabilities(n);LinkProperties lp=cm.getLinkProperties(n);
-   if(cap==null||lp==null||!cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN))continue;
-   for(LinkAddress l:lp.getLinkAddresses())if(l.getAddress() instanceof Inet4Address ip&&ip.isSiteLocalAddress())
-    return new Wifi(n,ip,l.getPrefixLength());
-  }throw new IOException("wifi");
- }
  private void send(){
+  stopLan();
+  try{
+   var interfaces=BackupDiscovery.interfaces(a);
+   if(interfaces.size()==1){sendPin(interfaces.get(0));return;}
+   String[] labels=new String[interfaces.size()];
+   for(int i=0;i<labels.length;i++)labels[i]=t(interfaces.get(i).network()==null?R.string.backup_hotspot:R.string.backup_wifi)+" "+(i+1);
+   new AlertDialog.Builder(a).setTitle(t(R.string.backup_network_select)).setItems(labels,(d,n)->sendPin(interfaces.get(n)))
+    .setNegativeButton(android.R.string.cancel,null).show();
+  }catch(Exception e){toast(R.string.backup_wifi_required);}
+ }
+ private TextView lanText(String text){
+  TextView view=new TextView(a);view.setText(text);int pad=(int)(24*a.getResources().getDisplayMetrics().density);view.setPadding(pad,pad,pad,pad);view.setTextSize(17);return view;
+ }
+ private void sendPin(BackupDiscovery.Wifi wifi){
   stopLan();int token=++generation;
   try{
-   Wifi wifi=wifi();
+   UserDataBackup.Backup backup=UserDataBackup.capture(a);
+   BackupPinLan s=new BackupPinLan(wifi.address(),wifi.prefix(),backup.bytes());pinSender=s;
+   String name=BackupDiscovery.name();
+   String waiting=a.getString(R.string.backup_pin_waiting,name);
+   TextView status=lanText(waiting);
+   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_send)).setView(status)
+    .setPositiveButton(t(R.string.backup_confirm_send),null).setNeutralButton(t(R.string.backup_qr_mode),null)
+    .setNegativeButton(android.R.string.cancel,null).create();
+   active.setOnDismissListener(d->{if(pinSender==s)stopLan();});active.show();
+   Button approve=active.getButton(AlertDialog.BUTTON_POSITIVE);approve.setEnabled(false);
+   approve.setOnClickListener(v->{var f=approval;if(f!=null&&f.complete(true)){approve.setEnabled(false);status.setText(t(R.string.backup_sending));active.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);}});
+   active.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->sendQr(wifi));
+   BackupDiscovery discovery=new BackupDiscovery(a,wifi);discoveries.add(discovery);discovery.advertise(name,s.port());
+   new Handler(Looper.getMainLooper()).postDelayed(()->{if(alive(token)&&pinSender==s){stopLan();toast(R.string.backup_expired);}},BackupPinLan.EXPIRY_MS);
+   worker.execute(()->{
+    try{finish(token,s.send(new BackupPinLan.SenderUi(){
+     public void pin(String pin){a.runOnUiThread(()->{if(alive(token)){status.setText(a.getString(R.string.backup_pin_show,name,pin));approve.setEnabled(false);}});}
+     public boolean approve(String pin,long wait)throws Exception{
+      CompletableFuture<Boolean> f=new CompletableFuture<>();approval=f;
+      try{
+       a.runOnUiThread(()->{if(!alive(token)){f.complete(false);return;}status.setText(a.getString(R.string.backup_pin_approve,pin));approve.setEnabled(true);});
+       return Boolean.TRUE.equals(f.get(wait,TimeUnit.MILLISECONDS));
+      }catch(TimeoutException e){return false;}finally{if(approval==f)approval=null;}
+     }
+     public void reset(){a.runOnUiThread(()->{if(alive(token)){status.setText(waiting);approve.setEnabled(false);}});}
+    })?R.string.backup_sent:R.string.backup_expired);}catch(Exception e){finish(token,errorMessage(e,R.string.backup_failed));}
+   });
+  }catch(Exception e){stopLan();toast(errorMessage(e,R.string.backup_wifi_required));}
+ }
+ private void sendQr(BackupDiscovery.Wifi wifi){
+  stopLan();int token=++generation;
+  try{
    UserDataBackup.Backup b=UserDataBackup.capture(a);
-   BackupLan s=new BackupLan(wifi.address(),b.bytes());sender=s;
+   BackupLan s=new BackupLan(wifi.address(),wifi.prefix(),b.bytes());sender=s;
    String code=s.code();
-   TextView text=new TextView(a);text.setText(t(R.string.backup_send_help)+"\n\n"+code);text.setTextIsSelectable(true);text.setPadding(32,16,32,16);
+   TextView text=lanText(t(R.string.backup_qr_send_help));
    LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.addView(text);
    ImageView qr=new ImageView(a);qr.setImageBitmap(qr(code));qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
    int side=(int)(240*a.getResources().getDisplayMetrics().density);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(side,side);qp.gravity=android.view.Gravity.CENTER_HORIZONTAL;content.addView(qr,qp);
-   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_send)).setView(content)
-    .setPositiveButton(t(R.string.backup_copy),null).setNegativeButton(android.R.string.cancel,null).create();
+   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_send)).setView(content).setNegativeButton(android.R.string.cancel,null).create();
    active.setOnDismissListener(d->{if(sender==s)stopLan();});active.show();
-   active.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-    android.content.ClipboardManager clipboard=a.getSystemService(android.content.ClipboardManager.class);
-    ClipData clip=ClipData.newPlainText("Tube-AIO",code);
-    if(Build.VERSION.SDK_INT>=24){PersistableBundle extras=new PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}
-    clipboard.setPrimaryClip(clip);toast(R.string.backup_copied);
-   });
    new Handler(Looper.getMainLooper()).postDelayed(()->{if(alive(token)&&sender==s){stopLan();toast(R.string.backup_expired);}},120000);
    worker.execute(()->{try{finish(token,s.send()?R.string.backup_sent:R.string.backup_expired);}catch(Exception e){finish(token,errorMessage(e,R.string.backup_failed));}});
   }catch(Exception e){stopLan();toast(errorMessage(e,R.string.backup_wifi_required));}
  }
+ private void launchQr(){
+  stopLan();
+  try{a.startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),SCAN);}
+  catch(Exception e){toast(R.string.backup_scan_failed);receive();}
+ }
+ private record Choice(BackupDiscovery.Wifi wifi,BackupDiscovery.Endpoint endpoint){}
  private void receive(){
-  stopLan();EditText code=new EditText(a);code.setSingleLine(false);code.setHint("192.168.x.x:port:code");code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-  new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setMessage(t(R.string.backup_receive_help)).setView(code)
-   .setPositiveButton(t(R.string.backup_receive),(d,w)->receiveCode(code.getText().toString()))
-   .setNeutralButton(t(R.string.backup_scan),(d,w)->{
-    try{a.startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),SCAN);}catch(Exception e){toast(R.string.backup_scan_failed);receive();}
-   }).setNegativeButton(android.R.string.cancel,null).show();
+  stopLan();int token=++generation;
+  try{
+   var interfaces=BackupDiscovery.interfaces(a);
+   var entries=new java.util.ArrayList<Choice>();var labels=new java.util.ArrayList<String>();
+   ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_list_item_1,labels);
+   ListView list=new ListView(a);list.setAdapter(adapter);
+   TextView status=lanText(t(R.string.backup_discovering));
+   LinearLayout layout=new LinearLayout(a);layout.setOrientation(LinearLayout.VERTICAL);layout.addView(status);
+   int h=(int)(180*a.getResources().getDisplayMetrics().density);
+   layout.addView(list,new LinearLayout.LayoutParams(-1,h));
+   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setView(layout)
+    .setNeutralButton(t(R.string.backup_scan),(d,w)->launchQr()).setNegativeButton(android.R.string.cancel,null).create();
+   active.setOnDismissListener(d->{if(alive(token))stopLan();});active.show();
+   list.setOnItemClickListener((parent,view,index,id)->{if(alive(token)&&index<entries.size())receivePin(entries.get(index));});
+   for(BackupDiscovery.Wifi wifi:interfaces){
+    BackupDiscovery discovery=new BackupDiscovery(a,wifi);discoveries.add(discovery);
+    discovery.discover(endpoint->{
+     if(!alive(token)||entries.size()>=32)return;
+     for(Choice c:entries)if(c.endpoint().address().equals(endpoint.address())&&c.endpoint().port()==endpoint.port())return;
+     entries.add(new Choice(wifi,endpoint));adapter.add(endpoint.name());status.setText(t(R.string.backup_select_sender));
+    });
+   }
+   new Handler(Looper.getMainLooper()).postDelayed(()->{if(alive(token)&&entries.isEmpty())status.setText(t(R.string.backup_discover_empty));},8000);
+   new Handler(Looper.getMainLooper()).postDelayed(()->{if(alive(token)){stopLan();toast(R.string.backup_expired);}},120000);
+  }catch(Exception e){
+   stopLan();new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setMessage(t(R.string.backup_wifi_required))
+    .setNeutralButton(t(R.string.backup_scan),(d,w)->launchQr()).setNegativeButton(android.R.string.cancel,null).show();
+  }
+ }
+ private void receivePin(Choice choice){
+  stopLan();int token=++generation;
+  try{
+   var wifi=choice.wifi();var endpoint=choice.endpoint();
+   if(!wifi.contains(endpoint.address()))throw new IOException("subnet");
+   Socket s=wifi.socket();receiver=s;
+   LinearLayout layout=new LinearLayout(a);layout.setOrientation(LinearLayout.VERTICAL);
+   TextView status=lanText(t(R.string.backup_connecting));layout.addView(status);
+   EditText digits=new EditText(a);digits.setSingleLine(true);digits.setTextSize(24);digits.setHint("0000");
+   digits.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+   digits.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+   digits.setGravity(android.view.Gravity.CENTER);digits.setEnabled(false);layout.addView(digits);
+   active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setView(layout)
+    .setPositiveButton(t(R.string.backup_pair),null).setNegativeButton(android.R.string.cancel,null).create();
+   active.setOnDismissListener(d->{if(receiver==s)stopLan();});active.show();
+   Button pair=active.getButton(AlertDialog.BUTTON_POSITIVE);pair.setEnabled(false);
+   pair.setOnClickListener(v->{
+    var f=pinInput;String typed=digits.getText().toString();
+    if(typed.matches("[0-9]{4}")&&f!=null&&f.complete(typed)){pair.setEnabled(false);digits.setEnabled(false);status.setText(t(R.string.backup_pin_entered));}
+    else digits.setError(t(R.string.backup_pin_four));
+   });
+   worker.execute(()->{
+    try{
+     int[] count={0};
+     byte[] clear=BackupPinLan.receive(endpoint.address(),endpoint.port(),s,wait->{
+      CompletableFuture<String> f=new CompletableFuture<>();pinInput=f;
+      try{
+       int attempt=++count[0];
+       a.runOnUiThread(()->{if(!alive(token)){f.complete(null);return;}
+        status.setText(t(attempt==1?R.string.backup_pin_enter:R.string.backup_pin_wrong));
+        digits.setText("");digits.setEnabled(true);digits.requestFocus();pair.setEnabled(true);
+        android.view.inputmethod.InputMethodManager ime=a.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if(ime!=null)ime.showSoftInput(digits,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+       });
+       return f.get(wait,TimeUnit.MILLISECONDS);
+      }catch(TimeoutException e){return null;}finally{if(pinInput==f)pinInput=null;}
+     });
+     UserDataBackup.Backup b=UserDataBackup.decode(clear);
+     a.runOnUiThread(()->{if(alive(token)){stopLan();confirm(b);}});
+    }catch(Exception e){finish(token,errorMessage(e,"pin".equals(e.getMessage())?R.string.backup_pin_failed:R.string.backup_failed));}
+   });
+  }catch(Exception e){stopLan();toast(R.string.backup_failed);}
  }
  static android.graphics.Bitmap qr(String code)throws Exception{
   var matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(code,com.google.zxing.BarcodeFormat.QR_CODE,384,384,
@@ -194,9 +297,9 @@ final class BackupPanel {
  }
  private void receiveCode(String text){
   try{
-   Wifi wifi=wifi();BackupLan.Address address=BackupLan.parse(text);
-   if(!BackupLan.sameSubnet(wifi.address(),address.ip(),wifi.prefix())||wifi.address().equals(address.ip()))throw new IOException("subnet");
-   int token=++generation;Socket s=wifi.network().getSocketFactory().createSocket();receiver=s;
+   BackupLan.Address address=BackupLan.parse(text);
+   var wifi=BackupDiscovery.interfaces(a).stream().filter(w->w.contains(address.ip())).findFirst().orElseThrow(()->new IOException("subnet"));
+   int token=++generation;Socket s=wifi.socket();receiver=s;
    active=new AlertDialog.Builder(a).setTitle(t(R.string.backup_receive)).setMessage(t(R.string.backup_receiving)).setNegativeButton(android.R.string.cancel,null).create();
    active.setOnDismissListener(d->{if(receiver==s)stopLan();});active.show();
    worker.execute(()->{try{
@@ -207,6 +310,10 @@ final class BackupPanel {
  }
  void stopLan(){
   generation++;BackupLan s=sender;sender=null;if(s!=null)s.close();
+  BackupPinLan p=pinSender;pinSender=null;if(p!=null)p.close();
+  for(BackupDiscovery discovery:discoveries)discovery.close();discoveries.clear();
+  var input=pinInput;pinInput=null;if(input!=null)input.complete(null);
+  var approve=approval;approval=null;if(approve!=null)approve.complete(false);
   Socket r=receiver;receiver=null;if(r!=null)try{r.close();}catch(IOException ignored){}
   AlertDialog d=active;active=null;if(d!=null)d.dismiss();
  }

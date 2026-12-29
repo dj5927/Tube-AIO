@@ -66,12 +66,32 @@ final class MusicAlbums {
    songs.add(track);list.set(i,new Album(a.id(),a.name(),songs));save(c,list);return true;}
   return false;
  }
- static synchronized void remove(Context c,String album,String id){
-  List<Album> list=all(c);
-  for(int i=0;i<list.size();i++){Album a=list.get(i);if(!a.id().equals(album))continue;
-   List<Track> songs=new ArrayList<>(a.tracks());if(songs.removeIf(t->t.id().equals(id))){list.set(i,new Album(a.id(),a.name(),songs));save(c,list);}return;}
+ static synchronized void remove(Context c,String album,String id){removeAll(c,album,Set.of(id));}
+ static synchronized void delete(Context c,String album){deleteAll(c,Set.of(album));}
+ static synchronized void deleteAll(Context c,Set<String> ids){
+  List<Album> list=all(c),kept=LibraryOrder.delete(list,ids,Album::id);
+  if(!list.equals(kept))save(c,kept);
  }
- static synchronized void delete(Context c,String album){List<Album> list=all(c);if(list.removeIf(a->a.id().equals(album)))save(c,list);}
+ static synchronized void removeAll(Context c,String album,Set<String> ids){
+  List<Album> list=all(c);
+  for(int i=0;i<list.size();i++){
+   Album a=list.get(i);if(!a.id().equals(album))continue;
+   List<Track> kept=LibraryOrder.delete(a.tracks(),ids,Track::id);
+   if(!a.tracks().equals(kept)){list.set(i,new Album(a.id(),a.name(),kept));save(c,list);}return;
+  }
+ }
+ static synchronized void reorder(Context c,List<String> ids){
+  List<Album> list=all(c),ordered=LibraryOrder.reorder(list,ids,Album::id);
+  if(!list.equals(ordered))save(c,ordered);
+ }
+ static synchronized void reorderTracks(Context c,String album,List<String> ids){
+  List<Album> list=all(c);
+  for(int i=0;i<list.size();i++){
+   Album a=list.get(i);if(!a.id().equals(album))continue;
+   List<Track> ordered=LibraryOrder.reorder(a.tracks(),ids,Track::id);
+   if(!a.tracks().equals(ordered)){list.set(i,new Album(a.id(),a.name(),ordered));save(c,list);}return;
+  }
+ }
  static List<Track> order(Album a,boolean shuffle,Random random){
   List<Track> selected=new ArrayList<>(a.tracks());if(shuffle)Collections.shuffle(selected,random);return selected;
  }

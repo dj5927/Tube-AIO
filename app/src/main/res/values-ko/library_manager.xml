@@ -1,0 +1,14 @@
+<resources>
+ <string name="manage_subscriptions">구독 관리</string>
+ <string name="manage_albums">앨범 정리</string>
+ <string name="manage_tracks">곡 정리</string>
+ <string name="manage_drag_hint">≡을 잡고 위아래로 움직여 순서를 바꾸세요</string>
+ <string name="manage_selected_count">%1$d개 선택 / 전체 %2$d개</string>
+ <string name="manage_select_all">보이는 항목 전체 선택</string>
+ <string name="manage_unselect_all">보이는 항목 선택 해제</string>
+ <string name="manage_delete_count">선택 삭제 (%1$d)</string>
+ <string name="manage_delete_confirm">선택한 %1$d개 항목을 앱에서 삭제할까요?</string>
+ <string name="manage_no_results">표시할 항목이 없어요</string>
+ <string name="manage_checked">선택됨</string>
+ <string name="manage_unchecked">선택 안 됨</string>
+</resources>

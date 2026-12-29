@@ -13,10 +13,13 @@ final class BackupLan implements AutoCloseable {
  private static final byte[] AAD="Tube-AIO backup LAN v1".getBytes(StandardCharsets.UTF_8);
  private static final SecureRandom RNG=new SecureRandom();
  private final ServerSocket server;
+ private final int prefix;
  private final byte[] key=new byte[32],nonce=new byte[12],sealed;
  private volatile Socket active;
  private volatile boolean closed;
- BackupLan(Inet4Address address,byte[] data)throws Exception{
+ BackupLan(Inet4Address address,byte[] data)throws Exception{this(address,32,data);}
+ BackupLan(Inet4Address address,int prefix,byte[] data)throws Exception{
+  if(prefix<1||prefix>32)throw new IOException("subnet");this.prefix=prefix;
   if(data.length==0||data.length>UserDataBackup.MAX_BYTES)throw new IOException("size");
   RNG.nextBytes(key);RNG.nextBytes(nonce);
   sealed=crypt(Cipher.ENCRYPT_MODE,key,nonce,data);
@@ -35,11 +38,15 @@ final class BackupLan implements AutoCloseable {
  boolean send()throws Exception{
   long deadline=System.nanoTime()+120_000_000_000L;
   try{
-   while(!closed&&System.nanoTime()<deadline){
+   int attempts=0;
+   while(!closed&&System.nanoTime()<deadline&&attempts<3){
     Socket s;
-    try{s=server.accept();}catch(SocketTimeoutException e){continue;}
+    try{s=server.accept();}catch(SocketTimeoutException e){continue;}catch(IOException e){if(closed)return false;throw e;}
     active=s;
+    boolean released=false;
     try(s){
+     if(!(s.getInetAddress() instanceof Inet4Address peer)||!sameSubnet((Inet4Address)server.getInetAddress(),peer,prefix))continue;
+     attempts++;
      if(closed)return false;
      s.setSoTimeout(3000);
      DataInputStream in=new DataInputStream(s.getInputStream());
@@ -47,10 +54,11 @@ final class BackupLan implements AutoCloseable {
      DataOutputStream out=new DataOutputStream(s.getOutputStream());out.write(challenge);out.flush();
      in.readFully(response);
      if(!MessageDigest.isEqual(response,proof(key,challenge,(byte)1)))continue;
+     released=true;
      out.writeInt(sealed.length);out.write(nonce);out.write(sealed);out.flush();
      s.setSoTimeout(8000);in.readFully(response);
-     if(MessageDigest.isEqual(response,proof(key,challenge,(byte)2)))return true;
-    }catch(IOException e){if(closed)return false;}finally{active=null;}
+     return MessageDigest.isEqual(response,proof(key,challenge,(byte)2));
+    }catch(IOException e){if(closed||released)return false;}finally{active=null;}
    }
    return false;
   }finally{close();}

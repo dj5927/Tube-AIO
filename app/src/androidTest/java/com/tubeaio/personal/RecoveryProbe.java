@@ -13,7 +13,7 @@ import java.util.Collections;
 @androidx.media3.common.util.UnstableApi
 public final class RecoveryProbe extends Instrumentation {
  private boolean music,screenOff,denied,ota,metadata,metadataFixture,viewCountFixture,albumUiFixture;
- private String candidate,locale; private boolean backupFixture,newPipeFixture;
+ private String candidate,locale; private boolean backupFixture,newPipeFixture,libraryFixture,pinFixture;
  @Override public void onCreate(Bundle args){
   super.onCreate(args);
   music="true".equals(args.getString("music"));screenOff="true".equals(args.getString("screenOff"));
@@ -23,6 +23,7 @@ public final class RecoveryProbe extends Instrumentation {
   viewCountFixture="true".equals(args.getString("viewCountFixture"));
   albumUiFixture="true".equals(args.getString("albumUiFixture"));
   candidate=args.getString("candidate");backupFixture="true".equals(args.getString("backupFixture"));newPipeFixture="true".equals(args.getString("newPipeFixture"));
+  libraryFixture="true".equals(args.getString("libraryFixture"));pinFixture="true".equals(args.getString("pinFixture"));
   start();
  }
  private void check(boolean value,String message){if(!value)throw new AssertionError(message);}
@@ -809,6 +810,8 @@ public final class RecoveryProbe extends Instrumentation {
  @Override public void onStart(){
   Bundle result=new Bundle();
   try{
+   if(pinFixture){BackupPinProbe.run();result.putString("stream","PASS: PIN pairing, encryption, approval, wrong PIN, denial, one-use, attempts and subnet scope");finish(Activity.RESULT_OK,result);return;}
+   if(libraryFixture){LibraryManagerProbe.run(this,result);finish(Activity.RESULT_OK,result);return;}
    if(newPipeFixture){verifyNewPipeImport(result);finish(Activity.RESULT_OK,result);return;}
    if(backupFixture){verifyBackup(result);finish(Activity.RESULT_OK,result);return;}
    if(ota){verifyOta(result);finish(Activity.RESULT_OK,result);return;}
@@ -852,6 +855,6 @@ public final class RecoveryProbe extends Instrumentation {
    runOnMainSync(()->resumed[0]=PlaybackService.player.getCurrentPosition());
    result.putString("stream","\nPASS: Activity destroyed, music="+music+", screenOff="+screenOff+", synthetic HTTP 503, real stream refresh and continued playback; position "+position[0]+" -> "+resumed[0]+" ms\n");
    finish(Activity.RESULT_OK,result);
-  }catch(Throwable failure){result.putString("stream","\nFAIL "+failure+"\n");finish(Activity.RESULT_CANCELED,result);}
+  }catch(Throwable failure){java.io.StringWriter trace=new java.io.StringWriter();failure.printStackTrace(new java.io.PrintWriter(trace));result.putString("stream","\nFAIL "+trace+"\n");finish(Activity.RESULT_CANCELED,result);}
  }
 }

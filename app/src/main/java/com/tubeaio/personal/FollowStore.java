@@ -46,12 +46,18 @@ final class FollowStore {
   List<Channel> list=all(c);if(!valid(id)||list.size()>=MAX_CHANNELS||has(c,id))return false;
   long now=System.currentTimeMillis();list.add(new Channel(id,name,avatar,now,now));save(c,list);return true;
  }
- static synchronized void remove(Context c,String id){
+ static synchronized void remove(Context c,String id){removeAll(c,Set.of(id));}
+ static synchronized void removeAll(Context c,Set<String> ids){
   Set<String> selected=selectedIds(c);
-  List<Channel> list=all(c);if(list.removeIf(ch->ch.id.equals(id))){
-   selected.remove(id);save(c,list);prefs(c).edit().putStringSet("alert_channels",selected).apply();
-   c.getSystemService(android.app.NotificationManager.class).cancel("follow_"+id,1);
-  }
+  List<Channel> list=all(c);Set<String> removed=new HashSet<>();
+  list.removeIf(ch->{if(!ids.contains(ch.id))return false;removed.add(ch.id);return true;});
+  if(removed.isEmpty())return;
+  selected.removeAll(removed);
+  // Update channels and notification preferences in one write, so alert jobs
+  // cannot retain a removed channel in a half-updated store.
+  prefs(c).edit().putString("channels",encode(list)).putStringSet("alert_channels",selected).apply();
+  android.app.NotificationManager manager=c.getSystemService(android.app.NotificationManager.class);
+  if(manager!=null)for(String id:removed)manager.cancel("follow_"+id,1);
  }
  static synchronized boolean record(Context c,Channel checked,long last){
   List<Channel> list=all(c);

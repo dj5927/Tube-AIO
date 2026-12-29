@@ -1,0 +1,14 @@
+<resources>
+ <string name="manage_subscriptions">Manage subscriptions</string>
+ <string name="manage_albums">Manage albums</string>
+ <string name="manage_tracks">Manage tracks</string>
+ <string name="manage_drag_hint">Hold ≡ and drag up or down to reorder</string>
+ <string name="manage_selected_count">%1$d selected / %2$d total</string>
+ <string name="manage_select_all">Select all shown</string>
+ <string name="manage_unselect_all">Clear shown</string>
+ <string name="manage_delete_count">Delete selected (%1$d)</string>
+ <string name="manage_delete_confirm">Delete the %1$d selected items from this app?</string>
+ <string name="manage_no_results">No items to show</string>
+ <string name="manage_checked">Selected</string>
+ <string name="manage_unchecked">Not selected</string>
+</resources>

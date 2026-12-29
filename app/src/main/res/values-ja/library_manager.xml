@@ -1,0 +1,14 @@
+<resources>
+ <string name="manage_subscriptions">登録チャンネル管理</string>
+ <string name="manage_albums">アルバム整理</string>
+ <string name="manage_tracks">曲の整理</string>
+ <string name="manage_drag_hint">≡を押したまま上下にドラッグして並べ替え</string>
+ <string name="manage_selected_count">%1$d件選択 / 全%2$d件</string>
+ <string name="manage_select_all">表示中を全選択</string>
+ <string name="manage_unselect_all">表示中を選択解除</string>
+ <string name="manage_delete_count">選択項目を削除 (%1$d)</string>
+ <string name="manage_delete_confirm">選択した%1$d件をアプリから削除しますか？</string>
+ <string name="manage_no_results">表示する項目がありません</string>
+ <string name="manage_checked">選択済み</string>
+ <string name="manage_unchecked">未選択</string>
+</resources>
