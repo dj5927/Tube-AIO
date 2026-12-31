@@ -42,10 +42,43 @@ the Debian security tracker explicitly lists it as not security-supported.
 It may be used only for isolated offline ABI experiments; no old engine
 is to be released as the network player.
 
+## Generic runtime status (2026-12-31)
+- Pinned WPE 2.50.5, GStreamer, FFmpeg, SDL2, ALSA, generic helpers and
+  glib-networking completed in the ARMv8-A Buildroot configuration.
+- Exact Beta86 stage passed Cortex-A53 QEMU execution of the standalone owner,
+  bwrap, setpriv, xdg-dbus-proxy, WPE worker, audio worker and Java, and
+  loader dependency checks for WPE web/network and GStreamer scanner.
+- Test-only native AAC fixture decoded real PCM. Pause, resume, seek and
+  gain 100%/50% passed (samples 52800/0/52800/48000; two flushes).
+- Generic GStreamer VP8 decoder returned 40 actual RGB frames (20 red,
+  20 blue), compared against synthetic local video. This is a codec check,
+  not proof of WPE rendering or the physical Adreno GPU.
+- GIO OpenSSL TLS backend validated the exact Beta86 CA bundle and a
+  non-media HTTPS HEAD to example.com returned 200. The staged WPE
+  sandbox's networking path is a separate check.
+- Generated Apps tile handles rollback to an old slot with no launcher;
+  an existing unrelated tile is not overwritten. Synthetic test passed.
+- Physical display/input/audio and long-running YouTube playback remain
+  device tests; no claim of hardware verification or public OTA.
+
+## Private test image
+- Exact Beta86 original file inventory compared against the candidate.
+  No missing files; only group/passwd/shadow and rcS registration hook
+  changed. Added paths are the isolated Tube runtime, launcher, and helpers.
+- Root A is 701825024 bytes within a 1 GiB slot. Root B is the exact
+  original Beta86 squashfs; FAT16 boot, GPT, payload readback, and gzip
+  decompression/hash verified.
+- Image SHA-256: 2597269429192e1c0b8d3c045deb7ffccbd3f8459ac972196e3e895e3a66c1d7.
+- Full-system Cortex-A53 QA with a separate Debian kernel and ext4
+  virtual disk reached WebKit's sandboxed web subprocess; the headless
+  guest has no Adreno DRM render node or software Mesa driver, so EGL
+  initialization failed before WPE could export frames. This is not a
+  passing browser display test, and is not evidence of physical target
+  GPU failure. Sandbox remained enabled.
+- Do not flash over a working SD card. Use a separate card and
+  Raspberry Pi Imager custom image. Launch Tube-AIO (BananaOS) from Apps.
+  Check both displays, physical input, live video and speaker/headphone
+  audio, exit/reopen and Wi-Fi. No OTA/public distribution of this trial.
+
 ## Remaining
-Complete the generic userspace build, qualify every shipped helper and
-worker on Cortex-A53 with actual Beta86 libraries and local synthetic
-media. Rebuild the private ALSA plugin and retain the RGDS Java/metadata
-logic. Then create a new private SD image with an original Beta86 root B.
-Physical device boot, actual Adreno display, userspace sandbox, audio and
-network playback must be checked before any public OTA.
+Physical device boot, Adreno display, sandboxed network playback, audio and input require an actual Duo Lite before any public OTA.
