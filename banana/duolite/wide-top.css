@@ -1,0 +1,5 @@
+/* Duo Lite standalone upper: a virtual 16:9 canvas is compressed horizontally
+   into the existing 640x480 IPC frame. Native scanout expands and rotates it.
+   Browser pointer hit testing follows the CSS transform. Lower panel unchanged. */
+#app.single:has(>.upper){width:100vw;height:100vh;overflow:hidden}
+#app.single>.upper{width:133.333333vw;height:100vh;transform:scaleX(.75);transform-origin:0 0}

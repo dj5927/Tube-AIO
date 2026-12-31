@@ -18,10 +18,18 @@ inline int panelForTouchPath(std::string_view path,bool dsi2First) noexcept {
     // Verified RG DS DTBs: DSI-2 upper GT911 on I2C3, DSI-1 lower
     // GT911 on I2C5. Plus has only the lower touch controller. The
     // upper panel's inversion is already handled by the kernel DT.
+    #ifdef TUBE_DUOLITE
+    (void)dsi2First;
+    const bool upper=path.find("/4a88000.i2c/")!=std::string_view::npos;
+    const bool lower=path.find("/4c80000.i2c/")!=std::string_view::npos;
+    if(upper==lower)return -1;
+    return upper?0:1;
+#else
     const bool upper=path.find("/fe5c0000.i2c/")!=std::string_view::npos;
     const bool lower=path.find("/fe5e0000.i2c/")!=std::string_view::npos;
     if(upper==lower)return -1;
     return (upper==dsi2First)?0:1;
+#endif
 }
 inline int panelForEvdevTouch(std::int64_t touchId,bool dsi2First) noexcept {
     if(touchId<0||touchId>INT_MAX)return -1;
