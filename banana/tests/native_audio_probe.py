@@ -19,6 +19,7 @@ p.add_argument("--lib",required=True,type=Path)
 p.add_argument("--base",required=True,type=Path)
 p.add_argument("--worker",required=True,type=Path)
 p.add_argument("--fixture",required=True,type=Path)
+p.add_argument("--cpu",default="",help="Optional QEMU CPU model (e.g. cortex-a53 for Duo Lite)")
 o=p.parse_args()
 assert os.geteuid()==0
 uid,gid=102,103
@@ -42,7 +43,7 @@ try:
     shutil.copyfile(o.fixture,tone);os.chown(tone,uid,gid);tone.chmod(0o600)
     drop=["setpriv","--reuid="+str(uid),"--regid="+str(gid),"--clear-groups","--no-new-privs","--"]
     env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","HOME":str(app),"XDG_RUNTIME_DIR":str(app),"ALSA_CONFIG_PATH":str(config)}
-    cmd=drop+["qemu-aarch64","-L",str(o.base),str(o.base/"lib/ld-linux-aarch64.so.1"),
+    cmd=drop+["qemu-aarch64"]+(["-cpu",o.cpu] if o.cpu else [])+["-L",str(o.base),str(o.base/"lib/ld-linux-aarch64.so.1"),
               "--library-path",str(o.lib)+":"+str(o.base/"lib")+":"+str(o.base/"usr/lib"),str(o.worker)]
     with tempfile.TemporaryFile() as log:
         proc=subprocess.Popen(cmd,env=env,stdout=log,stderr=log,stdin=subprocess.PIPE)

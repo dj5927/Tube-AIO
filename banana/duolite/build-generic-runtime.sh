@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run on a scratch ext4 build volume; do not modify a previous build output.
 set -eu
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 if [ "$#" != 5 ]; then
  echo "usage: $0 <Buildroot source> <BANANA external> <new output> <download-cache> <ccache>" >&2;exit 2
 fi
